@@ -523,7 +523,25 @@ import type { Candle } from "../analyze/indicators.ts";
 // 120 bars of the chart, the bar's close as the price in, no take-profit, no
 // stop, one email). Nothing of the fade is measured on shares. The other
 // rules are as they were. (The date below is set again at the release.)
-const FUNCTION_VERSION = "signal-alerts-v43-2026-11-27";
+// v44: more shares on their own charts (the owner, 2026-11-29: 「ホンダは5分足で
+// 判断してメール。」, 「三菱商事は5分足で判断して。」, 「任天堂は一時間足で判断して」;
+// 「レーザーテックは15分足で判断して。」 and 「日立製作所 は15分足で判断して」 keep
+// those two as they are): Honda Motor (7267.T) and Mitsubishi Corporation
+// (8058.T) judged on their 5-minute bars, Nintendo (7974.T) on its 1-hour
+// bars as 4063.T (v43's read, closes and v6 id). The same map (stocks.ts
+// STOCKMACD_CHART_OF) gives it: the "stocks" run reads a 5-minute share's bars
+// (Yahoo's `5m` over `1mo`, the live chart's read of that chart), due at its
+// 5-minute closes (stocks.ts CLOSES_5M), makes its signal on '5min' and
+// records it under stockmacd_12_26_9_w600_5min_fade96of120_in_v7. Their
+// follows stay their '15min' rows, as 4063.T's; the status call's `charts`
+// names them ({"4063.T": "1h", "7267.T": "5min", "7974.T": "1h", "8058.T":
+// "5min"}) and the screen says each one's chart. Their 15-minute emails stop
+// when v44 starts (a replacement). Yahoo's
+// Tokyo prices come some 15 minutes late (measured on the 1-hour reads,
+// docs §8.141): on the 5-minute chart some three bars; not measured on
+// 5-minute reads. Nothing else changes: the five pairs, gold and every other
+// share are judged as in v43.
+const FUNCTION_VERSION = "signal-alerts-v44-2026-11-29";
 
 const MIN = 60_000;
 // What one sweep may spend on the feed before it stops starting new charts
@@ -1852,7 +1870,11 @@ Deno.serve(async (req: Request) => {
     // its 1-hour bars (Yahoo's `60m` over `1y`), read in the half hour after
     // each of its 1-hour closes only, the others on their 15-minute bars as
     // before; the budget and the order of the reads are unchanged. The rows
-    // read are the '15min' follows of every share, 4063.T's included.
+    // read are the '15min' follows of every share, 4063.T's included. v44:
+    // and 7267.T and 8058.T on their 5-minute bars (Yahoo's `5m` over `1mo`),
+    // due at their 5-minute closes (read about once a minute through the
+    // session, as a 15-minute share is), and 7974.T on its 1-hour bars as
+    // 4063.T; their '15min' follows read as the others'.
     const stockSweep = async (): Promise<JsonRecord> => {
       const nowMs = Date.now();
       const summary: JsonRecord = { ok: true, mode: "stocks", version: FUNCTION_VERSION, email_configured: emailConfigured };
@@ -2000,7 +2022,9 @@ Deno.serve(async (req: Request) => {
         const readFrom = Date.now();
         const cut = AbortSignal.timeout(Math.min(5_000, STOCK_RUN_BUDGET_MS - (Date.now() - nowMs)));
         // v43: the share's own chart (Yahoo's `60m` over `1y` for 4063.T, `15m`
-        // over `60d` for the others), the one the answer is read on and parsed on
+        // over `60d` for the others; v44: `5m` over `1mo` for 7267.T and 8058.T,
+        // `60m` over `1y` for 7974.T), the one
+        // the answer is read on and parsed on
         const chart = stockmacdChartOf(sym);
         try {
           const r = await fetch(yahooChartUrl(sym, chart), { headers: YAHOO_HEADERS, signal: cut });
@@ -2669,7 +2693,9 @@ Deno.serve(async (req: Request) => {
           // cap of 50 for all users together and its count, the own shares' names
           // and notes). v43: `charts`, the shares judged on another chart than
           // the column's ({"4063.T": "1h"}: its '15min' tick is the follow, its
-          // emails are judged on its 1-hour bars), for the screen to say so
+          // emails are judged on its 1-hour bars; v44: and 7267.T's and
+          // 8058.T's "5min", 7974.T's "1h"),
+          // for the screen to say so
           stockmacd: { pairs, intervals: STOCKMACD_INTERVALS, charts: STOCKMACD_CHART_OF, cap: STOCKMACD_CAP, followed, shares },
           // #395: a sharp rise or fall: the six's 1-hour chart
           spike: { pairs: SPIKE_PAIRS, intervals: SPIKE_INTERVALS },

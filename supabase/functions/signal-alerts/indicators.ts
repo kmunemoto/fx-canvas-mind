@@ -69,7 +69,8 @@ import { isStockmacdChart, renderStockMail, stockmacdRuleId } from "./stocks.ts"
 // the fade on their 15-minute bars; v42: any share Yahoo's search finds, up to
 // 50 for all users together, research/allstocks-prod-spec.md), judged by the
 // "stocks" run on Yahoo's bars (v43: 4063.T on its 1-hour bars, the other
-// shares on their 15-minute bars, stocks.ts STOCKMACD_CHART_OF)
+// shares on their 15-minute bars, stocks.ts STOCKMACD_CHART_OF; v44: 7267.T on
+// its 5-minute bars)
 // #395: and "spike", a sharp rise or fall of the 1-hour bar, seen as the bar
 // forms (_shared/spike.ts; docs §8.138)
 export const INDICATOR_RULES = ["qtrend", "ultra", "macdx", "sweepx", "amdpo3", "emarm", "stockmacd", "spike"] as const;
@@ -244,7 +245,8 @@ export const SPIKE_RULE_ID = `spike_1h_x${SPIKE.k}_r${SPIKE.bars}_v1`;
 // each under its own; v40: the fade's one id). v41: 'macdx' has one id per
 // chart (macdhRuleId, by the signal's interval), so it has no answer here: it
 // throws, and signalRuleId (its only caller) takes the chart's id. v43:
-// 'stockmacd' likewise (stocks.ts stockmacdRuleId: v5 on '15min', v6 on '1h')
+// 'stockmacd' likewise (stocks.ts stockmacdRuleId: v5 on '15min', v6 on '1h';
+// v44: v7 on '5min', 7267.T's)
 export const indicatorRuleId = (rule: IndicatorRule): string => {
   if (rule === "macdx") throw new Error("indicatorRuleId: 'macdx' has one id per chart (macdhRuleId of the signal's interval)");
   if (rule === "stockmacd") throw new Error("indicatorRuleId: 'stockmacd' has one id per chart (stockmacdRuleId of the signal's interval)");
@@ -269,7 +271,8 @@ export const indicatorRuleId = (rule: IndicatorRule): string => {
 // (research/macdfade15min-prod-spec.md 3.2 item 4); it throws for a chart
 // with no version. v43: v13 on '5min' (the five pairs), v11 on '1h' (gold);
 // and a 'stockmacd' signal's is its chart's too (stocks.ts stockmacdRuleId:
-// v5 on '15min', v6 on '1h', 4063.T's), so a share's row carries the id of
+// v5 on '15min', v6 on '1h', 4063.T's; v44: v7 on '5min', 7267.T's), so a
+// share's row carries the id of
 // the chart it was judged on, whatever row it is followed by
 export const signalRuleId = (s: Pick<IndicatorSignal, "rule" | "interval">): string =>
   s.rule === "macdx" ? macdhRuleId(s.interval) : s.rule === "stockmacd" ? stockmacdRuleId(s.interval) : indicatorRuleId(s.rule);
