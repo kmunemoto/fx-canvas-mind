@@ -7,21 +7,25 @@ to_char(to_timestamp((end_ms - 1 + 10800000) / 1000.0) at time zone 'UTC', 'YYYY
 (end_ms - start_ms = 86400000 and start_ms % 86400000 = 75600000) as range_ok
 from p
 ),
-ch as (select * from (values ('4063.T', '1h', 'stockmacd_12_26_9_w600_1h_fade96of120_in_v6', 3600), ('7267.T', '5min', 'stockmacd_12_26_9_w600_5min_fade96of120_in_v7', 600),
-('7974.T', '1h', 'stockmacd_12_26_9_w600_1h_fade96of120_in_v6', 3600), ('8058.T', '5min', 'stockmacd_12_26_9_w600_5min_fade96of120_in_v7', 600)) v(pair, chart, rule, max_len)),
+ch as (select * from (values ('4063.T', '1h', 'stockmacd_12_26_9_w600_1h_fade96of120_in_v6', 3600), ('6861.T', '1h', 'stockmacd_12_26_9_w600_1h_fade96of120_in_v6', 3600),
+('7203.T', '30min', 'stockmacd_12_26_9_w600_30min_fade96of120_in_v8', 1800), ('7267.T', '5min', 'stockmacd_12_26_9_w600_5min_fade96of120_in_v7', 600),
+('7974.T', '1h', 'stockmacd_12_26_9_w600_1h_fade96of120_in_v6', 3600), ('8035.T', '1h', 'stockmacd_12_26_9_w600_1h_fade96of120_in_v6', 3600),
+('8058.T', '5min', 'stockmacd_12_26_9_w600_5min_fade96of120_in_v7', 600), ('8306.T', '30min', 'stockmacd_12_26_9_w600_30min_fade96of120_in_v8', 1800),
+('9983.T', '5min', 'stockmacd_12_26_9_w600_5min_fade96of120_in_v7', 600), ('META', '1h', 'stockmacd_12_26_9_w600_1h_fade96of120_in_v6', 3600),
+('MSFT', '30min', 'stockmacd_12_26_9_w600_30min_fade96of120_in_v8', 1800), ('TSLA', '1h', 'stockmacd_12_26_9_w600_1h_fade96of120_in_v6', 3600)) v(pair, chart, rule, max_len)),
 sr as (
 select a.pair, a.side, (extract(epoch from a.bar_time) * 1000)::bigint as ot, a.interval as iv, a.rule, a.entry, a.stop, a.target, a.status,
 extract(epoch from (a.closed_at - a.bar_time)) as len_s, extract(epoch from (a.sent_at - a.closed_at)) as lag_s,
 coalesce(c.chart, '15min') as chart, coalesce(c.rule, 'stockmacd_12_26_9_w600_15min_fade96of120_in_v5') as want_rule, coalesce(c.max_len, 900) as max_len
 from public.signal_alerts a left join ch c on c.pair = a.pair, pp
-where a.kind = 'signal' and a.rule in ('stockmacd_12_26_9_w600_15min_fade96of120_in_v5', 'stockmacd_12_26_9_w600_1h_fade96of120_in_v6', 'stockmacd_12_26_9_w600_5min_fade96of120_in_v7')
+where a.kind = 'signal' and a.rule in ('stockmacd_12_26_9_w600_15min_fade96of120_in_v5', 'stockmacd_12_26_9_w600_1h_fade96of120_in_v6', 'stockmacd_12_26_9_w600_5min_fade96of120_in_v7', 'stockmacd_12_26_9_w600_30min_fade96of120_in_v8')
 and a.bar_time >= to_timestamp(pp.start_ms / 1000.0) and a.bar_time < to_timestamp(pp.end_ms / 1000.0)
 ),
 subs as (select pair, count(*) as n from public.signal_alert_subscriptions where interval = '15min' and rule = 'stockmacd' group by pair),
 othr as (
 select a.pair, count(*) as n
 from public.signal_alerts a, pp
-where a.kind = 'signal' and a.rule like 'stockmacd%' and a.rule not in ('stockmacd_12_26_9_w600_15min_fade96of120_in_v5', 'stockmacd_12_26_9_w600_1h_fade96of120_in_v6', 'stockmacd_12_26_9_w600_5min_fade96of120_in_v7')
+where a.kind = 'signal' and a.rule like 'stockmacd%' and a.rule not in ('stockmacd_12_26_9_w600_15min_fade96of120_in_v5', 'stockmacd_12_26_9_w600_1h_fade96of120_in_v6', 'stockmacd_12_26_9_w600_5min_fade96of120_in_v7', 'stockmacd_12_26_9_w600_30min_fade96of120_in_v8')
 and a.bar_time >= to_timestamp(pp.start_ms / 1000.0) and a.bar_time < to_timestamp(pp.end_ms / 1000.0)
 group by a.pair
 ),
@@ -92,7 +96,7 @@ json_strip_nulls(json_build_object(
 from ln l
 union all
 select 0, 0, 0, 'RUN', null, null, null, 'info',
-json_build_object('sql', 'stocks.sql v13', 'rule', 'stockmacd_12_26_9_w600_15min_fade96of120_in_v5', 'rule_1h', 'stockmacd_12_26_9_w600_1h_fade96of120_in_v6', 'rule_5min', 'stockmacd_12_26_9_w600_5min_fade96of120_in_v7',
+json_build_object('sql', 'stocks.sql v13', 'rule', 'stockmacd_12_26_9_w600_15min_fade96of120_in_v5', 'rule_1h', 'stockmacd_12_26_9_w600_1h_fade96of120_in_v6', 'rule_5min', 'stockmacd_12_26_9_w600_5min_fade96of120_in_v7', 'rule_30min', 'stockmacd_12_26_9_w600_30min_fade96of120_in_v8',
 'charts', (select string_agg(pair || ':' || chart, ',' order by pair) from ch), 'keys', pp.k_first || '..' || pp.k_last,
 'range_utc', to_char(to_timestamp(pp.start_ms / 1000.0) at time zone 'UTC', 'YYYY-MM-DD HH24:MI') || ' .. ' || to_char(to_timestamp(pp.end_ms / 1000.0) at time zone 'UTC', 'YYYY-MM-DD HH24:MI'),
 'range_is_one_gmo_day', pp.range_ok, 'db_now_utc', to_char(now() at time zone 'UTC', 'YYYY-MM-DD HH24:MI:SS'),

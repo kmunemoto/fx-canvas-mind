@@ -127,68 +127,80 @@ const V43: Record<"timing" | "pairs" | "other" | "win" | "honest" | "intro" | "n
 // for word, as the describes below check. Every v43 side names Shin-Etsu Chemical. v44 (the owner, 2026-11-29:
 // 「ホンダは5分足で判断してメール。」): Honda Motor's (7267.T) on 5-minute bars, named beside Shin-Etsu Chemical in each v43
 // side (the sides below are v44's), and three swaps more, each marked "v44"
-const V43S: Record<"stockNote" | "faq" | "intro" | "notes0" | "notes1" | "notes2" | "notes3", Record<"ja" | "en", readonly Swap[]>> = {
+const V43S: Record<"stockNote" | "faq" | "intro" | "notes0" | "notes1" | "notes2" | "notes3" | "notes5", Record<"ja" | "en", readonly Swap[]>> = {
   // the chart's stock data note: its last parenthesis
   stockNote: {
-    ja: [["（Yahoo の検索で見つかる株の15分足。使う人全員で合わせて50銘柄まで）", "（Yahoo の検索で見つかる株の15分足。信越化学工業・任天堂は1時間足、ホンダ・三菱商事は5分足。使う人全員で合わせて50銘柄まで）"]],
-    en: [["(the 15-minute chart of a stock Yahoo's search finds; up to 50 stocks for all users together)", "(the 15-minute chart of a stock Yahoo's search finds, the 1-hour chart for Shin-Etsu Chemical and Nintendo and the 5-minute chart for Honda Motor and Mitsubishi Corporation; up to 50 stocks for all users together)"]],
+    ja: [["（Yahoo の検索で見つかる株の15分足。使う人全員で合わせて50銘柄まで）", "（Yahoo の検索で見つかる株の15分足。信越化学工業・任天堂・東京エレクトロン・キーエンス・テスラ・メタは1時間足、三菱UFJフィナンシャル・グループ・トヨタ自動車・マイクロソフトは30分足、ホンダ・三菱商事・ファーストリテイリングは5分足。使う人全員で合わせて50銘柄まで）"]],
+    en: [["(the 15-minute chart of a stock Yahoo's search finds; up to 50 stocks for all users together)", "(the 15-minute chart of a stock Yahoo's search finds, the 1-hour chart for Shin-Etsu Chemical, Nintendo, Tokyo Electron, Keyence, Tesla and Meta, the 30-minute chart for Mitsubishi UFJ Financial Group, Toyota Motor and Microsoft and the 5-minute chart for Honda Motor, Mitsubishi Corporation and Fast Retailing; up to 50 stocks for all users together)"]],
   },
   // the FAQ's 「メールはいつ届きますか？」: when the shares are judged
   faq: {
     ja: [
-      ["、株は15分足の確定の後の読み込みで判定して送ります。", "、株は15分足（信越化学工業・任天堂は1時間足、ホンダ・三菱商事は5分足）の確定の後の読み込みで判定して送ります。"],
+      ["、株は15分足の確定の後の読み込みで判定して送ります。", "、株は15分足（信越化学工業・任天堂・東京エレクトロン・キーエンス・テスラ・メタは1時間足、三菱UFJフィナンシャル・グループ・トヨタ自動車・マイクロソフトは30分足、ホンダ・三菱商事・ファーストリテイリングは5分足）の確定の後の読み込みで判定して送ります。"],
       // v44
-      ["確定の15分ほど後です（15分足では、まだ測っていません）", "確定の15分ほど後です（15分足と5分足では、まだ測っていません）"],
+      ["確定の15分ほど後です（15分足では、まだ測っていません）", "確定の15分ほど後です（15分足・30分足・5分足では、まだ測っていません）"],
     ],
     en: [
-      ["and on stocks at a read after each 15-minute close;", "and on stocks at a read after each 15-minute close (each 1-hour close for Shin-Etsu Chemical and Nintendo, each 5-minute close for Honda Motor and Mitsubishi Corporation);"],
+      ["and on stocks at a read after each 15-minute close;", "and on stocks at a read after each 15-minute close (each 1-hour close for Shin-Etsu Chemical, Nintendo, Tokyo Electron, Keyence, Tesla and Meta, each 30-minute close for Mitsubishi UFJ Financial Group, Toyota Motor and Microsoft, each 5-minute close for Honda Motor, Mitsubishi Corporation and Fast Retailing);"],
       // v44
-      ["(not yet measured on 15-minute bars)", "(not yet measured on 15-minute or 5-minute bars)"],
+      ["(not yet measured on 15-minute bars)", "(not yet measured on 15-minute, 30-minute or 5-minute bars)"],
     ],
   },
   // the stock tab's intro
   intro: {
-    ja: [["米国株と日本株の15分足で、", "米国株と日本株の15分足（信越化学工業〈4063.T〉・任天堂〈7974.T〉は1時間足、ホンダ〈7267.T〉・三菱商事〈8058.T〉は5分足）で、"], ["（1つの足で1通だけ）。15分足が確定した時に、", "（1つの足で1通だけ）。足が確定した時に、"]],
-    en: [["on US and Japanese stocks' 15-minute charts. When a 15-minute bar closes with", "on US and Japanese stocks' 15-minute charts (the 1-hour chart for Shin-Etsu Chemical, 4063.T, and Nintendo, 7974.T, and the 5-minute chart for Honda Motor, 7267.T, and Mitsubishi Corporation, 8058.T). When a bar closes with"]],
+    ja: [["米国株と日本株の15分足で、", "米国株と日本株の15分足（信越化学工業〈4063.T〉・任天堂〈7974.T〉・東京エレクトロン〈8035.T〉・キーエンス〈6861.T〉・テスラ〈TSLA〉・メタ〈META〉は1時間足、三菱UFJフィナンシャル・グループ〈8306.T〉・トヨタ自動車〈7203.T〉・マイクロソフト〈MSFT〉は30分足、ホンダ〈7267.T〉・三菱商事〈8058.T〉・ファーストリテイリング〈9983.T〉は5分足）で、"], ["（1つの足で1通だけ）。15分足が確定した時に、", "（1つの足で1通だけ）。足が確定した時に、"]],
+    en: [["on US and Japanese stocks' 15-minute charts. When a 15-minute bar closes with", "on US and Japanese stocks' 15-minute charts (the 1-hour chart for Shin-Etsu Chemical, 4063.T, Nintendo, 7974.T, Tokyo Electron, 8035.T, Keyence, 6861.T, Tesla, TSLA, and Meta, META, the 30-minute chart for Mitsubishi UFJ Financial Group, 8306.T, Toyota Motor, 7203.T, and Microsoft, MSFT, and the 5-minute chart for Honda Motor, 7267.T, Mitsubishi Corporation, 8058.T, and Fast Retailing, 9983.T). When a bar closes with"]],
   },
   // stockmacdNotes [0]: which shares, on which chart
   notes0: {
-    ja: [["東証の銘柄）の15分足で判定します。", "東証の銘柄）の15分足で判定します（信越化学工業〈4063.T〉と任天堂〈7974.T〉は1時間足で、ホンダ〈7267.T〉と三菱商事〈8058.T〉は5分足で判定します。信越化学工業は 2026-11-27 に、ほかの3銘柄は 2026-11-29 にオーナーが決めました）。"]],
-    en: [["Tokyo Stock Exchange). Find one", "Tokyo Stock Exchange); Shin-Etsu Chemical (4063.T) and Nintendo (7974.T) are judged on the 1-hour chart and Honda Motor (7267.T) and Mitsubishi Corporation (8058.T) on the 5-minute chart (the owner's choices: Shin-Etsu Chemical on 2026-11-27, the other three on 2026-11-29). Find one"]],
+    ja: [["東証の銘柄）の15分足で判定します。", "東証の銘柄）の15分足で判定します（信越化学工業〈4063.T〉・任天堂〈7974.T〉・東京エレクトロン〈8035.T〉・キーエンス〈6861.T〉・テスラ〈TSLA〉・メタ〈META〉は1時間足で、三菱UFJフィナンシャル・グループ〈8306.T〉・トヨタ自動車〈7203.T〉・マイクロソフト〈MSFT〉は30分足で、ホンダ〈7267.T〉・三菱商事〈8058.T〉・ファーストリテイリング〈9983.T〉は5分足で判定します。信越化学工業は 2026-11-27 に、ほかの11銘柄は 2026-11-29 にオーナーが決めました）。"]],
+    en: [["Tokyo Stock Exchange). Find one", "Tokyo Stock Exchange); Shin-Etsu Chemical (4063.T), Nintendo (7974.T), Tokyo Electron (8035.T), Keyence (6861.T), Tesla (TSLA) and Meta (META) are judged on the 1-hour chart, Mitsubishi UFJ Financial Group (8306.T), Toyota Motor (7203.T) and Microsoft (MSFT) on the 30-minute chart and Honda Motor (7267.T), Mitsubishi Corporation (8058.T) and Fast Retailing (9983.T) on the 5-minute chart (the owner's choices: Shin-Etsu Chemical on 2026-11-27, the other eleven on 2026-11-29). Find one"]],
   },
   // [1]: the closes looked at
   notes1: {
-    ja: [["見るのは15分足の確定ごとです。", "見るのは15分足（信越化学工業・任天堂は1時間足、ホンダ・三菱商事は5分足）の確定ごとです。"]],
-    en: [["a stock is looked at at each 15-minute close. ", "a stock is looked at at each 15-minute close (Shin-Etsu Chemical and Nintendo at each 1-hour close, Honda Motor and Mitsubishi Corporation at each 5-minute close). "]],
+    ja: [["見るのは15分足の確定ごとです。", "見るのは15分足（信越化学工業・任天堂・東京エレクトロン・キーエンス・テスラ・メタは1時間足、三菱UFJフィナンシャル・グループ・トヨタ自動車・マイクロソフトは30分足、ホンダ・三菱商事・ファーストリテイリングは5分足）の確定ごとです。"]],
+    en: [["a stock is looked at at each 15-minute close. ", "a stock is looked at at each 15-minute close (Shin-Etsu Chemical, Nintendo, Tokyo Electron, Keyence, Tesla and Meta at each 1-hour close, Mitsubishi UFJ Financial Group, Toyota Motor and Microsoft at each 30-minute close, Honda Motor, Mitsubishi Corporation and Fast Retailing at each 5-minute close). "]],
   },
   // [2]: 4063.T's 1-hour closes (v40's), the 15-minute bars' 11:30 row named as theirs, and the Tokyo delay seen on the
   // 1-hour reads (docs §8.141)
   notes2: {
     ja: [
-      ["日本株は 9:15〜11:30 と 12:45〜15:30 の15分ごとに足が確定し、", "日本株は 9:15〜11:30 と 12:45〜15:30 の15分ごとに足が確定し（信越化学工業・任天堂は1時間足で、10:00・11:00・11:30・13:00・14:00・15:00・15:30 に確定します。11:00 の足は昼休みの 11:30 まで、12:00 と書かれた足は 12:30〜13:00、15:00 の足は大引けの 15:30 までです。ホンダ・三菱商事は5分足で、足は 9:05〜11:25 と 12:30〜15:20 に始まり、それぞれ5分後に確定します。15:20 の足は取引時間の最後の足で、大引けの 15:30 に確定します。前場の引け（11:30）の値段は1本の足〈11:30〜11:35〉になります。9:00 の足は、見た2日とも Yahoo では空でした。その日のうちは、大引けの 15:30 の値段が 15:20 の足の終値になります（取引時間の後の答えで見たもので、取引時間中の答えでは、まだ見ていません）。2026-11-29 に、Yahoo のホンダ・三菱商事の5分足の時刻の並びだけを見ました）、"],
+      ["日本株は 9:15〜11:30 と 12:45〜15:30 の15分ごとに足が確定し、", "日本株は 9:15〜11:30 と 12:45〜15:30 の15分ごとに足が確定し（1時間足の信越化学工業・任天堂・東京エレクトロン・キーエンスは、10:00・11:00・11:30・13:00・14:00・15:00・15:30 に確定します。11:00 の足は昼休みの 11:30 まで、12:00 と書かれた足は 12:30〜13:00、15:00 の足は大引けの 15:30 までです。30分足の三菱UFJフィナンシャル・グループ・トヨタ自動車は、9:30〜11:30 と 13:00〜15:30 の30分ごとに確定します。前場の引け（11:30）の値段は1本の足〈11:30〜12:00〉になり、12:00 の行は Yahoo では空でした。15:00 の足は大引けの 15:30 までです〈2026-11-29 に、Yahoo の三菱UFJフィナンシャル・グループの30分足の時刻の並びだけを見ました〉。5分足のホンダ・三菱商事・ファーストリテイリングは、足が 9:05〜11:25 と 12:30〜15:20 に始まり、それぞれ5分後に確定します。15:20 の足は取引時間の最後の足で、大引けの 15:30 に確定します。前場の引け（11:30）の値段は1本の足〈11:30〜11:35〉になります。9:00 の足は、見た2日とも Yahoo では空でした。その日のうちは、大引けの 15:30 の値段が 15:20 の足の終値になります（取引時間の後の答えで見たもので、取引時間中の答えでは、まだ見ていません）。2026-11-29 に、Yahoo のホンダ・三菱商事の5分足の時刻の並びだけを見ました〈ファーストリテイリングの5分足は見ていません〉）、"],
+      // v45: Tesla's 1-hour and Microsoft's 30-minute closes, and the 30-minute bars not seen in a US share's mail yet
+      ["米国株はニューヨークの 9:45〜16:00 の15分ごと、", "米国株はニューヨークの 9:45〜16:00 の15分ごと（1時間足のテスラ・メタは 10:30・11:30・12:30・13:30・14:30・15:30・16:00 に確定し、15:30 の足は 16:00 までです。30分足のマイクロソフトは 10:00〜16:00 の30分ごとに確定します）、"],
+      ["15分足では、まだ見ていません）。受信箱", "15分足と、30分足のマイクロソフトでは、まだ見ていません）。受信箱"],
       ["確定から45分を過ぎた足は送りません。日本株の前場の引け（11:30）の値段は、", "確定から45分を過ぎた足は送りません。15分足では、日本株の前場の引け（11:30）の値段は、"],
-      ["15分ほど後に判定して送ります（15分足で実際に何分後になるかは、まだ測っていません）。", "15分ほど後に判定して送ります（1時間足では、2026-11-06 に、確定の約15分後に判定していました。15分足と5分足（ホンダ・三菱商事）で実際に何分後になるかは、まだ測っていません。5分足（ホンダ・三菱商事）では、15分の遅れは足3本ほどです。読み込みで判定するのは、その時に確定している一番新しい足だけなので、5分足（ホンダ・三菱商事）では、読み込みが5分ほど止まると、その間の足のメールは出ません）。"],
+      ["15分ほど後に判定して送ります（15分足で実際に何分後になるかは、まだ測っていません）。", "15分ほど後に判定して送ります（1時間足では、2026-11-06 に、確定の約15分後に判定していました。15分足と、30分足（三菱UFJフィナンシャル・グループ・トヨタ自動車）と5分足（ホンダ・三菱商事・ファーストリテイリング）で実際に何分後になるかは、まだ測っていません。5分足（ホンダ・三菱商事・ファーストリテイリング）では、15分の遅れは足3本ほどです。読み込みで判定するのは、その時に確定している一番新しい足だけなので、5分足（ホンダ・三菱商事・ファーストリテイリング）では、読み込みが5分ほど止まると、その間の足のメールは出ません）。"],
       // v44: 7267.T's 5-minute auction bar, never mailed
-      ["まだ見ていません）。東証の値段は", "まだ見ていません）。ホンダ・三菱商事の5分足でも同じく、11:30〜11:35 の足ではメールを送りません（コードから数えたもので、昼休みの間の Yahoo の答えは、まだ見ていません）。東証の値段は"],
+      ["まだ見ていません）。東証の値段は", "まだ見ていません）。5分足（ホンダ・三菱商事・ファーストリテイリング）の 11:30〜11:35 の足と、30分足（三菱UFJフィナンシャル・グループ・トヨタ自動車）の 11:30〜12:00 の足でも同じく、メールを送りません（コードから数えたもので、昼休みの間の Yahoo の答えは、まだ見ていません）。東証の値段は"],
     ],
     en: [
-      ["from 12:45 to 15:30 Tokyo time; a bar is judged", "from 12:45 to 15:30 Tokyo time (Shin-Etsu Chemical's and Nintendo's, on the 1-hour chart, at 10:00, 11:00, 11:30, 13:00, 14:00, 15:00 and 15:30: the 11:00 bar ends at the lunch break, 11:30, the bar stamped 12:00 runs from 12:30 to 13:00, and the 15:00 bar ends at the closing auction, 15:30; Honda Motor's and Mitsubishi Corporation's, on the 5-minute chart, bars opening from 9:05 to 11:25 and from 12:30 to 15:20, each closing 5 minutes after it opens but the 15:20 bar, the session's last, which closes at the closing auction, 15:30; the morning's closing price, 11:30, is a bar of its own, 11:30 to 11:35; the 9:00 bar was empty on Yahoo on both days seen; on the session's own day the 15:30 closing price is the 15:20 bar's close (seen in answers after the session, not yet in one during it); only the times of Yahoo's 5-minute rows of Honda Motor and Mitsubishi Corporation were looked at, on 2026-11-29); a bar is judged"],
+      ["from 12:45 to 15:30 Tokyo time; a bar is judged", "from 12:45 to 15:30 Tokyo time (Shin-Etsu Chemical's, Nintendo's, Tokyo Electron's and Keyence's, on the 1-hour chart, at 10:00, 11:00, 11:30, 13:00, 14:00, 15:00 and 15:30: the 11:00 bar ends at the lunch break, 11:30, the bar stamped 12:00 runs from 12:30 to 13:00, and the 15:00 bar ends at the closing auction, 15:30; Mitsubishi UFJ Financial Group's and Toyota Motor's, on the 30-minute chart, every 30 minutes from 9:30 to 11:30 and from 13:00 to 15:30: the morning's closing price, 11:30, is a bar of its own, 11:30 to 12:00, the 12:00 row was empty on Yahoo, and the 15:00 bar ends at the closing auction, 15:30, only the times of Yahoo's 30-minute rows of Mitsubishi UFJ Financial Group having been looked at, on 2026-11-29; Honda Motor's, Mitsubishi Corporation's and Fast Retailing's, on the 5-minute chart, bars opening from 9:05 to 11:25 and from 12:30 to 15:20, each closing 5 minutes after it opens but the 15:20 bar, the session's last, which closes at the closing auction, 15:30; the morning's closing price, 11:30, is a bar of its own, 11:30 to 11:35; the 9:00 bar was empty on Yahoo on both days seen; on the session's own day the 15:30 closing price is the 15:20 bar's close (seen in answers after the session, not yet in one during it); only the times of Yahoo's 5-minute rows of Honda Motor and Mitsubishi Corporation were looked at, on 2026-11-29, not Fast Retailing's); a bar is judged"],
+      // v45
+      ["US bars close every 15 minutes from 9:45 to 16:00 New York time, ", "US bars close every 15 minutes from 9:45 to 16:00 New York time (Tesla's and Meta's, on the 1-hour chart, at 10:30, 11:30, 12:30, 13:30, 14:30, 15:30 and 16:00, the 15:30 bar ending at 16:00; Microsoft's, on the 30-minute chart, every 30 minutes from 10:00 to 16:00), "],
+      ["not yet seen on 15-minute bars). How long", "not yet seen on 15-minute bars or on Microsoft's 30-minute bars). How long"],
       ["is not mailed. Tokyo's morning closing price (11:30)", "is not mailed. On 15-minute bars, Tokyo's morning closing price (11:30)"],
-      ["after the bar closed (how many minutes on 15-minute bars has not been measured yet);", "after the bar closed (on 1-hour bars they were judged some 15 minutes after the close on 2026-11-06; how many minutes on 15-minute bars and on the 5-minute bars of Honda Motor and Mitsubishi Corporation has not been measured yet; on those 5-minute bars a 15-minute delay is some three bars, and as a read judges only the newest bar closed by then, a pause of some 5 minutes in the reads leaves those bars' emails unsent);"],
+      ["after the bar closed (how many minutes on 15-minute bars has not been measured yet);", "after the bar closed (on 1-hour bars they were judged some 15 minutes after the close on 2026-11-06; how many minutes on 15-minute bars, on the 30-minute bars of Mitsubishi UFJ Financial Group and Toyota Motor and on the 5-minute bars of Honda Motor, Mitsubishi Corporation and Fast Retailing has not been measured yet; on those 5-minute bars a 15-minute delay is some three bars, and as a read judges only the newest bar closed by then, a pause of some 5 minutes in the reads leaves those bars' emails unsent);"],
       // v44
-      ["has not been seen yet). Yahoo's Tokyo prices", "has not been seen yet). On Honda Motor's and Mitsubishi Corporation's 5-minute bars, likewise, no email is sent on the 11:30 to 11:35 bar (counted from the code; Yahoo's answer during the lunch break has not been seen yet). Yahoo's Tokyo prices"],
+      ["has not been seen yet). Yahoo's Tokyo prices", "has not been seen yet). Likewise, no email is sent on the 11:30 to 11:35 bar of the 5-minute bars (Honda Motor, Mitsubishi Corporation and Fast Retailing) nor on the 11:30 to 12:00 bar of the 30-minute bars (Mitsubishi UFJ Financial Group and Toyota Motor) (counted from the code; Yahoo's answer during the lunch break has not been seen yet). Yahoo's Tokyo prices"],
     ],
   },
   // [3]: the owner's choices, 4063.T's 1-hour bars among them, and its pane stated
   notes3: {
     ja: [
-      ["株を15分足で判定すること・", "株を15分足で判定すること（信越化学工業は1時間足。2026-11-27。任天堂は1時間足、ホンダと三菱商事は5分足。2026-11-29）・"],
-      ["この枠は、アプリの15分足のチャートの枠と同じです。", "この枠は、アプリの15分足のチャートの枠と同じです。信越化学工業・任天堂の MACD の枠は1時間足の新しい120本で、アプリの1時間足のチャートの枠と同じです。ホンダ・三菱商事の MACD の枠は5分足の新しい120本で、アプリの5分足のチャートの枠と同じです。"],
+      ["株を15分足で判定すること・", "株を15分足で判定すること（信越化学工業は1時間足。2026-11-27。任天堂・東京エレクトロン・キーエンス・テスラ・メタは1時間足、三菱UFJフィナンシャル・グループ・トヨタ自動車・マイクロソフトは30分足、ホンダ・三菱商事・ファーストリテイリングは5分足。2026-11-29）・"],
+      ["この枠は、アプリの15分足のチャートの枠と同じです。", "この枠は、アプリの15分足のチャートの枠と同じです。信越化学工業・任天堂・東京エレクトロン・キーエンス・テスラ・メタの MACD の枠は1時間足の新しい120本で、アプリの1時間足のチャートの枠と同じです。三菱UFJフィナンシャル・グループ・トヨタ自動車・マイクロソフトの MACD の枠は30分足の新しい120本で、アプリの30分足のチャートの枠と同じです。ホンダ・三菱商事・ファーストリテイリングの MACD の枠は5分足の新しい120本で、アプリの5分足のチャートの枠と同じです。"],
     ],
     en: [
-      ["judging shares on 15-minute bars,", "judging shares on 15-minute bars (Shin-Etsu Chemical on 1-hour bars, 2026-11-27; Nintendo on 1-hour bars and Honda Motor and Mitsubishi Corporation on 5-minute bars, 2026-11-29),"],
-      ["That pane is the same as the app's 15-minute chart's.", "That pane is the same as the app's 15-minute chart's. Shin-Etsu Chemical's and Nintendo's MACD pane is the newest 120 bars of the 1-hour chart, the same as the app's 1-hour chart's. Honda Motor's and Mitsubishi Corporation's MACD pane is the newest 120 bars of the 5-minute chart, the same as the app's 5-minute chart's."],
+      ["judging shares on 15-minute bars,", "judging shares on 15-minute bars (Shin-Etsu Chemical on 1-hour bars, 2026-11-27; Nintendo, Tokyo Electron, Keyence, Tesla and Meta on 1-hour bars, Mitsubishi UFJ Financial Group, Toyota Motor and Microsoft on 30-minute bars and Honda Motor, Mitsubishi Corporation and Fast Retailing on 5-minute bars, 2026-11-29),"],
+      ["That pane is the same as the app's 15-minute chart's.", "That pane is the same as the app's 15-minute chart's. The MACD pane of Shin-Etsu Chemical, Nintendo, Tokyo Electron, Keyence, Tesla and Meta is the newest 120 bars of the 1-hour chart, the same as the app's 1-hour chart's. The MACD pane of Mitsubishi UFJ Financial Group, Toyota Motor and Microsoft is the newest 120 bars of the 30-minute chart, the same as the app's 30-minute chart's. The MACD pane of Honda Motor, Mitsubishi Corporation and Fast Retailing is the newest 120 bars of the 5-minute chart, the same as the app's 5-minute chart's."],
     ],
+  },
+  // v45 (the review of 2026-11-29): [5], a US half day's last bar by the chart: Microsoft's 30-minute one, and Tesla's
+  // and Meta's 1-hour one, judged at the 13:30 read (13:00 is not one of CLOSES_1H.us; stockmacd-alerts.test.tsx pins it)
+  notes5: {
+    ja: [["米国の取引が早く終わる日は、最後の足（終わりの15分）も、ほかの足と同じく確定の後の読み込みで判定します（本物の早く終わる日では、まだ見ていません）。", "米国の取引が早く終わる日は、最後の足（15分足では終わりの15分、30分足のマイクロソフトでは終わりの30分）も、ほかの足と同じく確定の後の読み込みで判定します（本物の早く終わる日では、まだ見ていません）。1時間足のテスラ・メタでは、13:00 に終わる日の最後の足は 12:30〜13:00 で、13:00 は1時間足の確定の時刻ではないため、ふつうは 13:30 の読み込みで、確定の約30分後に判定します。確定から45分以内なので、メールは送ります（コードから数えたもので、本物の早く終わる日では、まだ見ていません）。"]],
+    en: [["On a US half day the last bar (the last 15 minutes) is judged at a read after its close like any other (not yet seen on a real half day).", "On a US half day the last bar (the last 15 minutes; on Microsoft's 30-minute chart the last 30 minutes) is judged at a read after its close like any other (not yet seen on a real half day). On Tesla's and Meta's 1-hour chart, the last bar of a day that ends at 13:00 runs from 12:30 to 13:00, and 13:00 is not a 1-hour close, so it is usually judged at the 13:30 read, some 30 minutes after its close; that is within 45 minutes, so it is mailed (counted from the code; not yet seen on a real half day)."]],
   },
 };
 // the other way: the text before with v43's swaps made (each of its sides found once)
@@ -899,10 +911,10 @@ describe("#275 the MACD ride (once the peak-and-valley rule) in the email-alert 
     expect(faq(ja)).toContain("MACD の逆張りのサインをドル/円・ユーロ/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルの5分足と、金の1時間足から選べます。");
     expect(faq(en)).toContain("and for the MACD fade signals on the 5-minute bars of USD/JPY, EUR/JPY, AUD/JPY, EUR/USD and AUD/USD and the 1-hour bars of gold.");
     expect(faq(ja)).toContain(
-      "足が確定した後の読み込みで判定して送ります（MACD の逆張りは、ドル/円・ユーロ/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルは5分足の確定の直後・1分後・3分後の読み込みで、金は1時間足の確定の1分後から30分後までの間に、株は15分足（信越化学工業・任天堂は1時間足、ホンダ・三菱商事は5分足）の確定の後の読み込みで判定して送ります。日本株は Yahoo の値段が約15分遅れて届くため、確定の15分ほど後です（15分足と5分足では、まだ測っていません）。MACD の逆張りが実際に何分で届くかは測っていません）。",
+      "足が確定した後の読み込みで判定して送ります（MACD の逆張りは、ドル/円・ユーロ/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルは5分足の確定の直後・1分後・3分後の読み込みで、金は1時間足の確定の1分後から30分後までの間に、株は15分足（信越化学工業・任天堂・東京エレクトロン・キーエンス・テスラ・メタは1時間足、三菱UFJフィナンシャル・グループ・トヨタ自動車・マイクロソフトは30分足、ホンダ・三菱商事・ファーストリテイリングは5分足）の確定の後の読み込みで判定して送ります。日本株は Yahoo の値段が約15分遅れて届くため、確定の15分ほど後です（15分足・30分足・5分足では、まだ測っていません）。MACD の逆張りが実際に何分で届くかは測っていません）。",
     );
     expect(faq(en)).toContain(
-      "It is judged and sent at a read after the bar closes (the MACD fade is judged and sent on USD/JPY, EUR/JPY, AUD/JPY, EUR/USD and AUD/USD at the reads right after the 5-minute close and 1 and 3 minutes after, on gold between 1 and 30 minutes after the 1-hour close, and on stocks at a read after each 15-minute close (each 1-hour close for Shin-Etsu Chemical and Nintendo, each 5-minute close for Honda Motor and Mitsubishi Corporation); Yahoo's Tokyo prices come about 15 minutes late, so Japanese stocks' emails come some 15 minutes after the close (not yet measured on 15-minute or 5-minute bars); how long the MACD fade's emails take to arrive has not been measured).",
+      "It is judged and sent at a read after the bar closes (the MACD fade is judged and sent on USD/JPY, EUR/JPY, AUD/JPY, EUR/USD and AUD/USD at the reads right after the 5-minute close and 1 and 3 minutes after, on gold between 1 and 30 minutes after the 1-hour close, and on stocks at a read after each 15-minute close (each 1-hour close for Shin-Etsu Chemical, Nintendo, Tokyo Electron, Keyence, Tesla and Meta, each 30-minute close for Mitsubishi UFJ Financial Group, Toyota Motor and Microsoft, each 5-minute close for Honda Motor, Mitsubishi Corporation and Fast Retailing); Yahoo's Tokyo prices come about 15 minutes late, so Japanese stocks' emails come some 15 minutes after the close (not yet measured on 15-minute, 30-minute or 5-minute bars); how long the MACD fade's emails take to arrive has not been measured).",
     );
     // the old leads are gone
     expect(faq(ja)).not.toContain("足が確定してから数分で届きます");
@@ -1282,13 +1294,13 @@ describe("#275 the MACD ride (once the peak-and-valley rule) in the email-alert 
     "96%・足の確定で判定すること・時間足・逆張りの向き・利確と損切りの値段を書かないことは、アプリのオーナーが決めたものです。",
     "96%・足の確定で判定すること・時間足（ドル/円・ユーロ/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルは5分足、金は1時間足）・逆張りの向き・利確と損切りの値段を書かないことは、アプリのオーナーが決めたものです。",
     // (v43: 4063.T's 1-hour bars named in it)
-    "96%・足の確定で判定すること・株を15分足で判定すること（信越化学工業は1時間足。2026-11-27。任天堂は1時間足、ホンダと三菱商事は5分足。2026-11-29）・MACD の枠を15分足の新しい120本にすること・逆張りの向き（株にも当てはめること）・利確と損切りの値段を書かないことは、アプリのオーナーが決めたものです。",
+    "96%・足の確定で判定すること・株を15分足で判定すること（信越化学工業は1時間足。2026-11-27。任天堂・東京エレクトロン・キーエンス・テスラ・メタは1時間足、三菱UFJフィナンシャル・グループ・トヨタ自動車・マイクロソフトは30分足、ホンダ・三菱商事・ファーストリテイリングは5分足。2026-11-29）・MACD の枠を15分足の新しい120本にすること・逆張りの向き（株にも当てはめること）・利確と損切りの値段を書かないことは、アプリのオーナーが決めたものです。",
   ];
   const SENTENCES_EN = [
     "There is no take-profit price and no stop price.",
     "96%, judging at the bar's close, the timeframes, the fade side and stating no take-profit or stop price are the app owner's choices.",
     "96%, judging at the bar's close, the timeframes (5-minute bars for USD/JPY, EUR/JPY, AUD/JPY, EUR/USD and AUD/USD, 1-hour bars for gold), the fade side and stating no take-profit or stop price are the app owner's choices.",
-    "96%, judging at the bar's close, judging shares on 15-minute bars (Shin-Etsu Chemical on 1-hour bars, 2026-11-27; Nintendo on 1-hour bars and Honda Motor and Mitsubishi Corporation on 5-minute bars, 2026-11-29), the MACD pane of the newest 120 15-minute bars, the fade side (shares included) and stating no take-profit or stop price are the app owner's choices.",
+    "96%, judging at the bar's close, judging shares on 15-minute bars (Shin-Etsu Chemical on 1-hour bars, 2026-11-27; Nintendo, Tokyo Electron, Keyence, Tesla and Meta on 1-hour bars, Mitsubishi UFJ Financial Group, Toyota Motor and Microsoft on 30-minute bars and Honda Motor, Mitsubishi Corporation and Fast Retailing on 5-minute bars, 2026-11-29), the MACD pane of the newest 120 15-minute bars, the fade side (shares included) and stating no take-profit or stop price are the app owner's choices.",
   ];
   const ALLOWED_JA = [...SENTENCES_JA, FADE_MEASURED_NOTES["15min"].ja, FADE_MEASURED_NOTES["1h"].ja, "利確・損切りなし"];
   const ALLOWED_EN = [...SENTENCES_EN, FADE_MEASURED_NOTES["15min"].en, FADE_MEASURED_NOTES["1h"].en, "no take profit, no stop"];
@@ -1481,7 +1493,7 @@ describe("#275 the MACD ride (once the peak-and-valley rule) in the email-alert 
     const intro = screen.getByTestId("signal-alerts-indicator-intro").textContent!;
     expect(intro).toBe(ja.alerts.indicatorIntro.stockmacd);
     // (v43: 4063.T on 1-hour bars, the intro's one 1-hour word)
-    expect(intro).toContain("米国株と日本株の15分足（信越化学工業〈4063.T〉・任天堂〈7974.T〉は1時間足、ホンダ〈7267.T〉・三菱商事〈8058.T〉は5分足）で、FX と同じ「MACD の逆張り」のメールを送ります（1つの足で1通だけ）。足が確定した時に、");
+    expect(intro).toContain("米国株と日本株の15分足（信越化学工業〈4063.T〉・任天堂〈7974.T〉・東京エレクトロン〈8035.T〉・キーエンス〈6861.T〉・テスラ〈TSLA〉・メタ〈META〉は1時間足、三菱UFJフィナンシャル・グループ〈8306.T〉・トヨタ自動車〈7203.T〉・マイクロソフト〈MSFT〉は30分足、ホンダ〈7267.T〉・三菱商事〈8058.T〉・ファーストリテイリング〈9983.T〉は5分足）で、FX と同じ「MACD の逆張り」のメールを送ります（1つの足で1通だけ）。足が確定した時に、");
     expect(intro.split("1時間足").length - 1).toBe(1);
     expect(intro).toContain("一つ前の足の終わりでは96%に届いていなかった時は売り（株の売りは空売りです）");
     expect(intro).toContain("入りの値段は、その足の終値です。青い線が96%以上にいる間は、次のメールは送りません。同じ株・同じ向きに前の合図があっても、次の合図は送ります。");
@@ -1495,7 +1507,7 @@ describe("#275 the MACD ride (once the peak-and-valley rule) in the email-alert 
     expect(en.alerts.stockmacdNotes).toHaveLength(7);
     expect(notes).toBe(items.join(""));
     expect(items[1]).toBe(
-      "決まりは FX の「MACD の逆張り」と同じで、見るのは15分足（信越化学工業・任天堂は1時間足、ホンダ・三菱商事は5分足）の確定ごとです。" +
+      "決まりは FX の「MACD の逆張り」と同じで、見るのは15分足（信越化学工業・任天堂・東京エレクトロン・キーエンス・テスラ・メタは1時間足、三菱UFJフィナンシャル・グループ・トヨタ自動車・マイクロソフトは30分足、ホンダ・三菱商事・ファーストリテイリングは5分足）の確定ごとです。" +
         "その足で終わる確定足600本から計算した MACD(12・26・9)の青い線が、新しい120本の枠の上の端の96%以上にいて、一つ前の足の終わりでは96%に届いていなかった足で売り、下の端の96%以上にいて、一つ前の足の終わりでは96%に届いていなかった足で買いです（逆張りの向きです。株の売りは空売りで、メールにもそう書きます）。" +
         "メールは1つの足で1通だけで、入りの値段はその足の終値です。青い線が96%以上にいる間は、次のメールは送りません。一度96%より下で確定し、また96%以上で確定した時に、次のメールを送ります。同じ株・同じ向きに前の合図があっても、次の合図は送ります。" +
         "届いた時の値段は、メールに書いた終値と違うことがあります（その差は測っていません）。",
@@ -1511,7 +1523,7 @@ describe("#275 the MACD ride (once the peak-and-valley rule) in the email-alert 
     expect(back43(items[2], V43S.notes2.ja)).toBe(
       "足と値段は Yahoo Finance の公開データで、チャートの株の足と同じです（公式の配信ではないため、止まることがあります）。足が確定してから送ります。米国株はニューヨークの 9:45〜16:00 の15分ごと、日本株は 9:15〜11:30 と 12:45〜15:30 の15分ごとに足が確定し、Yahoo の最後の約定の時刻がそれを過ぎたら判定します。確定から45分を過ぎた足は送りません。日本株の前場の引け（11:30）の値段は、Yahoo では1本の足（11:30〜11:45）になり、チャートと MACD の600本に入りますが、その足ではメールを送りません。その足を判定できるのは 12:45 からの午後の読み込みで、確定から45分を過ぎているためです（コードから数えたもので、昼休みの間の Yahoo の答えは、まだ見ていません）。東証の値段は Yahoo では約15分遅れて届きます（2026-11-06 に、1時間足の読み込みで測りました）。そのため、日本株のメールは足が確定してから15分ほど後に判定して送ります（15分足で実際に何分後になるかは、まだ測っていません）。米国株は、1時間足の時に、確定の数秒後に送っていました（2026-11-05 の2通。15分足では、まだ見ていません）。受信箱に届くまでの時間は確かめていません。",
     );
-    expect(items[5]).toBe("週末と、足が無い日（祝日など）は判定しません。米国の取引が早く終わる日は、最後の足（終わりの15分）も、ほかの足と同じく確定の後の読み込みで判定します（本物の早く終わる日では、まだ見ていません）。");
+    expect(back43(items[5], V43S.notes5.ja)).toBe("週末と、足が無い日（祝日など）は判定しません。米国の取引が早く終わる日は、最後の足（終わりの15分）も、ほかの足と同じく確定の後の読み込みで判定します（本物の早く終わる日では、まだ見ていません）。");
     expect(items[6]).toBe("通知は注文の指示ではありません。届いたサインの勝ち負けの記録は付けていません。");
     // docs §8.133's numbers belong to an earlier rule; v9's two emails are gone
     for (const no of ["1,696回", "99.36%", "−1,837.40%", "1,709通", "95%", "90%", "山・谷", "1通目", "2通目", "損切りも目標もありません", "損切り・利確の目安は付けていません", "MACD の流れ"]) expect(notes, no).not.toContain(no);
@@ -1522,7 +1534,7 @@ describe("#275 the MACD ride (once the peak-and-valley rule) in the email-alert 
     expect(screen.getByTestId("signal-alerts-rule-stockmacd").textContent).toBe("Stock MACD");
     const introEn = screen.getByTestId("signal-alerts-indicator-intro").textContent!;
     expect(introEn).toBe(en.alerts.indicatorIntro.stockmacd);
-    expect(introEn).toContain("The MACD fade (the same email as on the currency pairs, one a bar) on US and Japanese stocks' 15-minute charts (the 1-hour chart for Shin-Etsu Chemical, 4063.T, and Nintendo, 7974.T, and the 5-minute chart for Honda Motor, 7267.T, and Mitsubishi Corporation, 8058.T). When a bar closes with");
+    expect(introEn).toContain("The MACD fade (the same email as on the currency pairs, one a bar) on US and Japanese stocks' 15-minute charts (the 1-hour chart for Shin-Etsu Chemical, 4063.T, Nintendo, 7974.T, Tokyo Electron, 8035.T, Keyence, 6861.T, Tesla, TSLA, and Meta, META, the 30-minute chart for Mitsubishi UFJ Financial Group, 8306.T, Toyota Motor, 7203.T, and Microsoft, MSFT, and the 5-minute chart for Honda Motor, 7267.T, Mitsubishi Corporation, 8058.T, and Fast Retailing, 9983.T). When a bar closes with");
     expect(introEn.split("1-hour").length - 1).toBe(1);
     expect(introEn).toContain("and it was below 96% at the close of the bar before, a SELL (a SELL on a stock is a short sale)");
     expect(introEn).toContain("The price in is the bar's close. No further email while the blue line stays at 96% or more. A later signal on the same stock and side is sent too, whatever came before it.");
@@ -1535,7 +1547,7 @@ describe("#275 the MACD ride (once the peak-and-valley rule) in the email-alert 
     expect(notesEn).toBe(itemsEn.join(""));
     expect(itemsEn[0]).toBe(fwd43(V42_NOTE0_EN, V43S.notes0.en));
     expect(itemsEn[1]).toBe(
-      "The rule is the same as the currency pairs' MACD fade; a stock is looked at at each 15-minute close (Shin-Etsu Chemical and Nintendo at each 1-hour close, Honda Motor and Mitsubishi Corporation at each 5-minute close). " +
+      "The rule is the same as the currency pairs' MACD fade; a stock is looked at at each 15-minute close (Shin-Etsu Chemical, Nintendo, Tokyo Electron, Keyence, Tesla and Meta at each 1-hour close, Mitsubishi UFJ Financial Group, Toyota Motor and Microsoft at each 30-minute close, Honda Motor, Mitsubishi Corporation and Fast Retailing at each 5-minute close). " +
         "The MACD(12, 26, 9) blue line, computed on the 600 closed bars ending at the bar, is at 96% or more of the top of the newest 120 bars' pane and was below 96% at the close of the bar before: a SELL; at 96% or more of its bottom and below 96% at the close of the bar before: a BUY (the fade side; a SELL on a stock is a short sale, and the email says so). " +
         "One email a bar, with the bar's close as the price in. No further email while the blue line stays at 96% or more; the next comes after a close below 96% and then a close at 96% or more. A later signal on the same stock and side is sent too, whatever came before it. " +
         "The price when it arrives may differ from the close in the email (the difference has not been measured).",
@@ -1545,7 +1557,7 @@ describe("#275 the MACD ride (once the peak-and-valley rule) in the email-alert 
     expect(back43(itemsEn[2], V43S.notes2.en)).toBe(
       "The bars and the price are Yahoo Finance's public data, the same as the app's stock chart (not an official feed; it may stop). Mailed once the bar has closed: US bars close every 15 minutes from 9:45 to 16:00 New York time, Japanese ones every 15 minutes from 9:15 to 11:30 and from 12:45 to 15:30 Tokyo time; a bar is judged once Yahoo's last trade is past its close. A bar that closed more than 45 minutes ago is not mailed. Tokyo's morning closing price (11:30) is a bar of its own on Yahoo (11:30 to 11:45); it is in the chart and in the MACD's 600 bars, but no email is sent on that bar. It can be judged only at the afternoon's reads, from 12:45, more than 45 minutes after it closed (counted from the code; Yahoo's answer during the lunch break has not been seen yet). Yahoo's Tokyo prices come about 15 minutes late (measured on 2026-11-06, on the 1-hour reads), so Japanese stocks' emails are judged and sent some 15 minutes after the bar closed (how many minutes on 15-minute bars has not been measured yet); US stocks' were sent a few seconds after the close on 1-hour bars (the two on 2026-11-05; not yet seen on 15-minute bars). How long they take to reach the inbox has not been checked.",
     );
-    expect(itemsEn[5]).toBe("Not judged at weekends or on a day with no bars (a holiday). On a US half day the last bar (the last 15 minutes) is judged at a read after its close like any other (not yet seen on a real half day).");
+    expect(back43(itemsEn[5], V43S.notes5.en)).toBe("Not judged at weekends or on a day with no bars (a holiday). On a US half day the last bar (the last 15 minutes) is judged at a read after its close like any other (not yet seen on a real half day).");
     for (const no of ["1,696", "99.36%", "1,837.40%", "95%", "90%", "peak", "valley", "Email 1", "Email 2", "There is no stop and no target", "MACD ride"]) expect(notesEn, no).not.toContain(no);
     expectFadeGuards(notesEn, "en", "the stock notes (en)");
   });
@@ -1738,8 +1750,8 @@ describe("v41 the screen's texts on the fade, word for word against research/mac
     inJa(back43(ja.alerts.stockmacdNotes[3], V43S.notes3.ja));
     inEn(back43(en.alerts.stockmacdNotes[3], V43S.notes3.en));
     expect(specJa).toContain("「米国の取引が早く終わる日は、最後の足（終わりの15分）も、ほかの足と同じく確定の後の読み込みで判定します（本物の早く終わる日では、まだ見ていません）。」");
-    expect(ja.alerts.stockmacdNotes[5]).toContain("米国の取引が早く終わる日は、最後の足（終わりの15分）も、ほかの足と同じく確定の後の読み込みで判定します（本物の早く終わる日では、まだ見ていません）。");
-    expect(en.alerts.stockmacdNotes[5]).toContain("On a US half day the last bar (the last 15 minutes) is judged at a read after its close like any other (not yet seen on a real half day).");
+    expect(back43(ja.alerts.stockmacdNotes[5], V43S.notes5.ja)).toContain("米国の取引が早く終わる日は、最後の足（終わりの15分）も、ほかの足と同じく確定の後の読み込みで判定します（本物の早く終わる日では、まだ見ていません）。");
+    expect(back43(en.alerts.stockmacdNotes[5], V43S.notes5.en)).toContain("On a US half day the last bar (the last 15 minutes) is judged at a read after its close like any other (not yet seen on a real half day).");
     // v42 (research/allstocks-prod-spec.md 6.4): [0] replaced; word for word against that spec in its own describe below
     expect(back43(ja.alerts.stockmacdNotes[0], V43S.notes0.ja)).toBe(V42_NOTE0_JA);
     expect(back43(en.alerts.stockmacdNotes[0], V43S.notes0.en)).toBe(V42_NOTE0_EN);
@@ -1749,8 +1761,8 @@ describe("v41 the screen's texts on the fade, word for word against research/mac
     expect(specEn).toContain("\"The rule is the same as the currency pairs' MACD fade; a stock is looked at at each 15-minute close.\"");
     expect(back43(en.alerts.stockmacdNotes[1], V43S.notes1.en).startsWith("The rule is the same as the currency pairs' MACD fade; a stock is looked at at each 15-minute close. ")).toBe(true);
     // v43's own: [1] names 4063.T's 1-hour closes
-    expect(ja.alerts.stockmacdNotes[1]).toContain("見るのは15分足（信越化学工業・任天堂は1時間足、ホンダ・三菱商事は5分足）の確定ごとです");
-    expect(en.alerts.stockmacdNotes[1].startsWith("The rule is the same as the currency pairs' MACD fade; a stock is looked at at each 15-minute close (Shin-Etsu Chemical and Nintendo at each 1-hour close, Honda Motor and Mitsubishi Corporation at each 5-minute close). ")).toBe(true);
+    expect(ja.alerts.stockmacdNotes[1]).toContain("見るのは15分足（信越化学工業・任天堂・東京エレクトロン・キーエンス・テスラ・メタは1時間足、三菱UFJフィナンシャル・グループ・トヨタ自動車・マイクロソフトは30分足、ホンダ・三菱商事・ファーストリテイリングは5分足）の確定ごとです");
+    expect(en.alerts.stockmacdNotes[1].startsWith("The rule is the same as the currency pairs' MACD fade; a stock is looked at at each 15-minute close (Shin-Etsu Chemical, Nintendo, Tokyo Electron, Keyence, Tesla and Meta at each 1-hour close, Mitsubishi UFJ Financial Group, Toyota Motor and Microsoft at each 30-minute close, Honda Motor, Mitsubishi Corporation and Fast Retailing at each 5-minute close). ")).toBe(true);
     // the owner's sentence of 4.4 item 10, with no 「も」 / "too" (the third review)
     expect(ja.alerts.stockmacdNotes[3]).not.toContain("株も");
     expect(en.alerts.stockmacdNotes[3]).not.toContain("15-minute bars too");
@@ -1769,8 +1781,8 @@ describe("v41 the screen's texts on the fade, word for word against research/mac
     // v42 (research/allstocks-prod-spec.md 6.5): the stock data note's last parenthesis (v43: V43S's swap put back)
     expect(back43(ja.live.stockNote, V43S.stockNote.ja).endsWith("「株の MACD」で選べます（Yahoo の検索で見つかる株の15分足。使う人全員で合わせて50銘柄まで）。")).toBe(true);
     expect(back43(en.live.stockNote, V43S.stockNote.en).endsWith("→ Stock MACD (the 15-minute chart of a stock Yahoo's search finds; up to 50 stocks for all users together).")).toBe(true);
-    expect(ja.live.stockNote.endsWith("「株の MACD」で選べます（Yahoo の検索で見つかる株の15分足。信越化学工業・任天堂は1時間足、ホンダ・三菱商事は5分足。使う人全員で合わせて50銘柄まで）。")).toBe(true);
-    expect(en.live.stockNote.endsWith("→ Stock MACD (the 15-minute chart of a stock Yahoo's search finds, the 1-hour chart for Shin-Etsu Chemical and Nintendo and the 5-minute chart for Honda Motor and Mitsubishi Corporation; up to 50 stocks for all users together).")).toBe(true);
+    expect(ja.live.stockNote.endsWith("「株の MACD」で選べます（Yahoo の検索で見つかる株の15分足。信越化学工業・任天堂・東京エレクトロン・キーエンス・テスラ・メタは1時間足、三菱UFJフィナンシャル・グループ・トヨタ自動車・マイクロソフトは30分足、ホンダ・三菱商事・ファーストリテイリングは5分足。使う人全員で合わせて50銘柄まで）。")).toBe(true);
+    expect(en.live.stockNote.endsWith("→ Stock MACD (the 15-minute chart of a stock Yahoo's search finds, the 1-hour chart for Shin-Etsu Chemical, Nintendo, Tokyo Electron, Keyence, Tesla and Meta, the 30-minute chart for Mitsubishi UFJ Financial Group, Toyota Motor and Microsoft and the 5-minute chart for Honda Motor, Mitsubishi Corporation and Fast Retailing; up to 50 stocks for all users together).")).toBe(true);
     expect(JSON.stringify(ja)).not.toContain("（決まった22銘柄の15分足だけ）");
     expect(JSON.stringify(en)).not.toContain("(the 22 listed stocks' 15-minute charts only)");
     // indicatorIntro.macdx after section 5's four replacements (v41's: v43's swaps put back): 「15分足」 / "15-minute"
@@ -1851,27 +1863,37 @@ describe("v41 the screen's texts on the fade, word for word against research/mac
     // 「1時間足」 / "1-hour" in a sentence that names Shin-Etsu Chemical
     const strip = (t: string, keep: string[]) => keep.reduce((x, k) => x.split(k).join(""), t);
     // (v44: or that names Nintendo, also judged on 1-hour bars)
-    const hourLeft = (t: string, sep: RegExp, word: string, name: string, also = "") => t.split(sep).filter((x) => x.includes(word) && !x.includes(name) && (also === "" || !x.includes(also)));
+    // v45: or that names one of the five on 1-hour bars (names: the shares judged on that chart)
+    const hourLeft = (t: string, sep: RegExp, word: string, ...names: string[]) => t.split(sep).filter((x) => x.includes(word) && !names.some((n) => x.includes(n)));
+    const H1_JA = ["信越化学工業", "任天堂", "東京エレクトロン", "キーエンス", "テスラ", "メタ"];
+    const H1_EN = ["Shin-Etsu Chemical", "Nintendo", "Tokyo Electron", "Keyence", "Tesla", "Meta"];
     const jaShares = strip([ja.alerts.indicatorIntro.stockmacd, ...ja.alerts.stockmacdNotes].join("\n"), ["1時間足の読み込みで測りました", "1時間足の時に、確定の数秒後に送っていました", "1時間足では、2026-11-06 に、確定の約15分後に判定していました"]);
-    expect(hourLeft(jaShares, /。|\n/, "1時間足", "信越化学工業", "任天堂")).toEqual([]);
+    expect(hourLeft(jaShares, /。|\n/, "1時間足", ...H1_JA)).toEqual([]);
     // (the intro, [0], [1] and [2] once each, [3] four times: the owner's choice twice, 4063.T's and, v44, 7974.T's, the
     // pane, the app's chart)
-    expect(jaShares.split("1時間足").length - 1).toBe(8);
+    // (v45: and [2] once more, Tesla's 1-hour closes; and [5] twice, Tesla's and Meta's half-day bar, the review of
+    // 2026-11-29)
+    expect(jaShares.split("1時間足").length - 1).toBe(11);
     const enShares = strip([en.alerts.indicatorIntro.stockmacd, ...en.alerts.stockmacdNotes].join("\n"), ["on the 1-hour reads", "after the close on 1-hour bars", "on 1-hour bars they were judged some 15 minutes after the close on 2026-11-06"]);
-    expect(hourLeft(enShares, /\. |\n/, "1-hour", "Shin-Etsu Chemical", "Nintendo")).toEqual([]);
-    expect(enShares.split("1-hour").length - 1).toBe(8);
+    expect(hourLeft(enShares, /\. |\n/, "1-hour", ...H1_EN)).toEqual([]);
+    // v45: 「30分足」 / "30-minute" in the shares' texts only in a sentence that names one of the three on 30-minute bars
+    expect(hourLeft(jaShares, /。|\n/, "30分足", "三菱UFJフィナンシャル・グループ", "トヨタ自動車", "マイクロソフト")).toEqual([]);
+    expect(hourLeft(enShares, /\. |\n/, "30-minute", "Mitsubishi UFJ Financial Group", "Toyota Motor", "Microsoft")).toEqual([]);
+    expect(hourLeft("ソニーグループは30分足で判定します。", /。|\n/, "30分足", "三菱UFJフィナンシャル・グループ", "トヨタ自動車", "マイクロソフト")).not.toEqual([]);
+    expect(enShares.split("1-hour").length - 1).toBe(11);
     // v44: 「5分足」 / "5-minute" in the shares' texts only in a sentence that names Honda Motor (「5分足」 not inside
     // 「15分足」)
     const fiveLeft = (t: string, sep: RegExp, word: RegExp, name: string) => t.split(sep).filter((x) => word.test(x) && !x.includes(name));
     expect(fiveLeft(jaShares, /。|\n/, /(?<!1)5分足/, "ホンダ")).toEqual([]);
     expect(fiveLeft(enShares, /\. |\n/, /(?<!1)5-minute/, "Honda Motor")).toEqual([]);
     // (the intro, [0] and [1] once each, [2] six times, [3] three times: the owner's choice, the pane, the app's chart)
-    expect(jaShares.match(/(?<!1)5分足/g)).toHaveLength(12);
+    // (v45: and [2] once more, Fast Retailing's 5-minute rows not seen)
+    expect(jaShares.match(/(?<!1)5分足/g)).toHaveLength(13);
     expect(fiveLeft("トヨタ自動車は5分足で判定します。", /。|\n/, /(?<!1)5分足/, "ホンダ")).not.toEqual([]);
     expect(fiveLeft("トヨタ自動車は15分足で判定します。", /。|\n/, /(?<!1)5分足/, "ホンダ")).toEqual([]);
     // with V43S's swaps put back, v41's and v42's texts: no 1-hour word but the two reads
     const before = (d: typeof ja | typeof en, lang: "ja" | "en") =>
-      [back43(d.alerts.indicatorIntro.stockmacd, V43S.intro[lang]), ...d.alerts.stockmacdNotes.map((t, k) => (k <= 3 ? back43(t, V43S[`notes${k}` as "notes0"][lang]) : t))].join("\n");
+      [back43(d.alerts.indicatorIntro.stockmacd, V43S.intro[lang]), ...d.alerts.stockmacdNotes.map((t, k) => (k <= 3 || k === 5 ? back43(t, V43S[`notes${k}` as "notes0"][lang]) : t))].join("\n");
     expect(strip(before(ja, "ja"), ["1時間足の読み込みで測りました", "1時間足の時に、確定の数秒後に送っていました"])).not.toContain("1時間足");
     expect(strip(before(en, "en"), ["on the 1-hour reads", "after the close on 1-hour bars"])).not.toContain("1-hour");
     // the check catches a share on 1-hour bars that names no 4063.T
@@ -1945,6 +1967,39 @@ describe("v41 the screen's texts on the fade, word for word against research/mac
       "NVDA 15分 買い（株の MACD・逆張り）",
       "USD/JPY 1時間 買い（MACD の逆張り）",
     ]);
+  });
+
+  it("v45's 30-minute share rows (v8) read 「30分」 / \"30m\" from their interval, as the 5-minute (v7) and 1-hour (v6) share rows read theirs", async () => {
+    const rows = [
+      { id: "s30-tokyo", kind: "signal", rule: "stockmacd_12_26_9_w600_30min_fade96of120_in_v8", pair: "8306.T", interval: "30min", side: "BUY", closed_at: "2026-11-30T01:00:00.000Z", entry: 2001.5, stop: null, target: null, status: "sent", created_at: "2026-11-30T01:15:40.000Z" },
+      { id: "s30-ny", kind: "signal", rule: "stockmacd_12_26_9_w600_30min_fade96of120_in_v8", pair: "MSFT", interval: "30min", side: "SELL", closed_at: "2026-11-30T15:30:00.000Z", entry: 401.25, stop: null, target: null, status: "sent", created_at: "2026-11-30T15:30:40.000Z" },
+      { id: "s5", kind: "signal", rule: "stockmacd_12_26_9_w600_5min_fade96of120_in_v7", pair: "9983.T", interval: "5min", side: "SELL", closed_at: "2026-11-30T00:35:00.000Z", entry: 50010, stop: null, target: null, status: "sent", created_at: "2026-11-30T00:50:40.000Z" },
+      { id: "s1h", kind: "signal", rule: "stockmacd_12_26_9_w600_1h_fade96of120_in_v6", pair: "TSLA", interval: "1h", side: "BUY", closed_at: "2026-11-30T15:30:00.000Z", entry: 350.5, stop: null, target: null, status: "sent", created_at: "2026-11-30T15:30:40.000Z" },
+    ];
+    const s = settings({ alerts: rows });
+    expect(s.alerts.map((r) => [r.rule, r.interval, r.fade])).toEqual([
+      ["stockmacd", "30min", { pct: 96 }],
+      ["stockmacd", "30min", { pct: 96 }],
+      ["stockmacd", "5min", { pct: 96 }],
+      ["stockmacd", "1h", { pct: 96 }],
+    ]);
+    const { unmount } = render(<SignalAlertSettings call={async () => settings({ alerts: rows })} />);
+    let shown = await screen.findAllByTestId("signal-alert-row");
+    expect(shown.map((r) => (r.querySelector("span:not(.font-mono)") as HTMLElement).textContent)).toEqual([
+      "8306.T 30分 買い（株の MACD・逆張り）",
+      "MSFT 30分 売り（株の MACD・逆張り）",
+      "9983.T 5分 売り（株の MACD・逆張り）",
+      "TSLA 1時間 買い（株の MACD・逆張り）",
+    ]);
+    // no row shows the interval as it is stored
+    for (const r of shown) expect(r.textContent).not.toContain("30min");
+    expect(ja.alerts.intervals["30min"]).toBe("30分");
+    unmount();
+    render(<SignalAlertSettings call={async () => settings({ alerts: rows })} />, "en");
+    shown = await screen.findAllByTestId("signal-alert-row");
+    const labels = shown.map((r) => (r.querySelector("span:not(.font-mono)") as HTMLElement).textContent ?? "");
+    expect(labels.map((t) => t.split(" ").slice(0, 2).join(" "))).toEqual(["8306.T 30m", "MSFT 30m", "9983.T 5m", "TSLA 1h"]);
+    expect(en.alerts.intervals["30min"]).toBe("30m");
   });
 });
 // the intro's owner sentence (section 5's third replacement, after the sentence before it)

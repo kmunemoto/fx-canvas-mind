@@ -297,8 +297,9 @@ const alertRow = (v: unknown): AlertRow | null => {
   };
 };
 
-// signal-alerts v43: the charts a share's email may be judged on (stocks.ts StockmacdChart; v44: and "5min", 7267.T's)
-const STOCKMACD_JUDGED_CHARTS: readonly string[] = ["5min", "15min", "1h"];
+// signal-alerts v43: the charts a share's email may be judged on (stocks.ts StockmacdChart; v44: and "5min", 7267.T's;
+// v45: and "30min", 8306.T's)
+const STOCKMACD_JUDGED_CHARTS: readonly string[] = ["5min", "15min", "30min", "1h"];
 // v42 (research/allstocks-prod-spec.md 6.1): the stock MACD block, read from the server's object keyed by the symbol
 // with snake_case fields; a key that is not a share symbol, or a value that is not an object, is dropped, and so is a
 // field of the wrong kind (it reads as null, `stale` as false)

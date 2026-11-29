@@ -43,6 +43,7 @@ RULE_V11 = "macdx_12_26_9_w600_1h_fade96of120_in_v11"
 SRULE = "stockmacd_12_26_9_w600_15min_fade96of120_in_v5"
 SRULE_1H = "stockmacd_12_26_9_w600_1h_fade96of120_in_v6"
 SRULE_5MIN = "stockmacd_12_26_9_w600_5min_fade96of120_in_v7"  # signal-alerts v44: 7267.T and 8058.T on '5min'
+SRULE_30MIN = "stockmacd_12_26_9_w600_30min_fade96of120_in_v8"  # signal-alerts v45: 8306.T, 7203.T and MSFT on '30min'
 SRULE_V40 = "stockmacd_12_26_9_w600_1h_fade96of120_in_v4"
 FIVE = {"USD/JPY", "EUR/JPY", "AUD/JPY", "EUR/USD", "AUD/USD"}
 fmt = lambda ms: dt.datetime.fromtimestamp(ms / 1000, UTC).strftime("%Y-%m-%d %H:%M")
@@ -482,7 +483,7 @@ SH = {"pair": "AAPL", "bar": S0, "side": "SELL"}
 
 
 def srow(side="SELL", entry=231.45, who="u1", bar=S0, closed=None, interval="15min", status="sent", stop="null", target="null", rule=SRULE, pair="AAPL", lag=61000):
-    closed = bar + {"5min": M5, "15min": M15, "1h": HOUR}.get(interval, M15) if closed is None else closed
+    closed = bar + {"5min": M5, "15min": M15, "30min": 2 * M15, "1h": HOUR}.get(interval, M15) if closed is None else closed
     return (f"insert into public.signal_alerts (kind, pair, interval, bar_time, closed_at, side, entry, stop, target, rule, status, sent_at, who) values "
             f"('signal', '{pair}', '{interval}', '{iso(bar)}', '{iso(closed)}', '{side}', {entry}, {stop}, {target}, '{rule}', '{status}', '{iso(closed + lag)}', '{who}');")
 
@@ -495,7 +496,7 @@ SUBS = subs("AAPL")
 CLEAN = SUBS + srow() + srow(who="u2")
 scen("s00 control: two followers, one side, one entry, no stop or target, on '15min' under v5", "stocks", None, CLEAN,
      both(expect_line(SH, "ok", mail_rows=2, entries=1, subscriptions=2, chart="15min"), summary_ok("AAPL"), summary_has("AAPL", chart="15min"),
-          run_has(sql="stocks.sql v13", rule=SRULE, rule_1h=SRULE_1H, rule_5min=SRULE_5MIN, charts="4063.T:1h,7267.T:5min,7974.T:1h,8058.T:5min", shares_followed_15min=1, subscriptions_15min=2, stockmacd_subscriptions_not_15min=0)),
+          run_has(sql="stocks.sql v13", rule=SRULE, rule_1h=SRULE_1H, rule_5min=SRULE_5MIN, charts="4063.T:1h,6861.T:1h,7203.T:30min,7267.T:5min,7974.T:1h,8035.T:1h,8058.T:5min,8306.T:30min,9983.T:5min,META:1h,MSFT:30min,TSLA:1h", shares_followed_15min=1, subscriptions_15min=2, stockmacd_subscriptions_not_15min=0)),
      s=SS, e=SE)
 scen("s01 both sides in one bar (other_side)", "stocks", None, CLEAN + srow(side="BUY", who="u3"),
      both(expect_line(SH, "check", side="BUY,SELL", why=lambda w: w and "other_side" in w), attention_has("AAPL", "other_side=1")), s=SS, e=SE)
@@ -521,10 +522,10 @@ S1 = ms_of(2026, 12, 2, 20, 45)  # New York's 15:45 bar, the session's last (clo
 scen("s09 New York's last bar (15:45, closed at 16:00): ok", "stocks", None, SUBS + srow(bar=S1) + srow(bar=S1, who="u2"),
      both(expect_line(dict(SH, bar=S1), "ok", mail_rows=2), summary_ok("AAPL")), s=SS, e=SE)
 S2 = ms_of(2026, 12, 2, 2, 15)  # a Tokyo bar: 11:15 JST (the morning session's last, closed 11:30), judged about 16 minutes later (Yahoo's delay)
-T0 = {"pair": "7203.T", "bar": S2, "side": "BUY"}
+T0 = {"pair": "9432.T", "bar": S2, "side": "BUY"}  # v45: NTT (7203.T is on '30min' since v45)
 scen("s10 a Tokyo share's 11:15 bar mailed 16 minutes after its close: ok (the lag is told, not judged)", "stocks", None,
-     subs("7203.T", 1) + srow(pair="7203.T", bar=S2, side="BUY", entry=2875.5, lag=16 * 60000),
-     both(expect_line(T0, "ok", mail_rows=1, lag_min_s=960.0, chart="15min"), summary_ok("7203.T")), s=SS, e=SE)
+     subs("9432.T", 1) + srow(pair="9432.T", bar=S2, side="BUY", entry=150.5, lag=16 * 60000),
+     both(expect_line(T0, "ok", mail_rows=1, lag_min_s=960.0, chart="15min"), summary_ok("9432.T")), s=SS, e=SE)
 scen("s11 not_sent", "stocks", None, SUBS + srow() + srow(who="u2", status="failed"),
      both(expect_line(SH, "check", why="not_sent"), attention_has("AAPL", "not_sent_rows=1")), s=SS, e=SE)
 scen("s12 dup", "stocks", None, CLEAN + srow(who="u3"), both(expect_line(SH, "check", why="dup"), attention_has("AAPL", "dup=1")), s=SS, e=SE)
@@ -546,7 +547,7 @@ jrow = lambda **kw: srow(pair="4063.T", bar=kw.pop("bar", J0), side="BUY", entry
 scen("s17 4063.T: two followers by their '15min' rows, a '1h' row each under v6, closed an hour after the open: ok (its follow is expected, not a finding)", "stocks", None,
      JSUBS + jrow() + jrow(who="u2"),
      both(expect_line(JS, "ok", mail_rows=2, subscriptions=2, chart="1h"), summary_ok("4063.T"), summary_has("4063.T", chart="1h", subscriptions=2),
-          run_has(charts="4063.T:1h,7267.T:5min,7974.T:1h,8058.T:5min", shares_followed_15min=1, subscriptions_15min=2, stockmacd_subscriptions_not_15min=0)), s=SS, e=SE)
+          run_has(charts="4063.T:1h,6861.T:1h,7203.T:30min,7267.T:5min,7974.T:1h,8035.T:1h,8058.T:5min,8306.T:30min,9983.T:5min,META:1h,MSFT:30min,TSLA:1h", shares_followed_15min=1, subscriptions_15min=2, stockmacd_subscriptions_not_15min=0)), s=SS, e=SE)
 J1 = ms_of(2026, 12, 2, 2, 0)  # the 11:00 JST bar, ended at the lunch break 11:30 (half an hour)
 scen("s18 4063.T's 11:00 JST bar, closed at 11:30 (a half bar): ok", "stocks", None, JSUBS + jrow(bar=J1, closed=J1 + 30 * 60000) + jrow(bar=J1, closed=J1 + 30 * 60000, who="u2"),
      both(expect_line(dict(JS, bar=J1), "ok", mail_rows=2), summary_ok("4063.T")), s=SS, e=SE)
@@ -576,7 +577,7 @@ krow = lambda **kw: srow(pair=kw.pop("pair", "7267.T"), bar=kw.pop("bar", K0), s
 scen("s24 7267.T: two followers by their '15min' rows, a '5min' row each under v7, closed 5 minutes after the open: ok (its follow is expected, not a finding)", "stocks", None,
      KSUBS + krow() + krow(who="u2"),
      both(expect_line(KS, "ok", mail_rows=2, subscriptions=2, chart="5min"), summary_ok("7267.T"), summary_has("7267.T", chart="5min", subscriptions=2),
-          run_has(rule_5min=SRULE_5MIN, charts="4063.T:1h,7267.T:5min,7974.T:1h,8058.T:5min", shares_followed_15min=1, subscriptions_15min=2, stockmacd_subscriptions_not_15min=0)), s=SS, e=SE)
+          run_has(rule_5min=SRULE_5MIN, charts="4063.T:1h,6861.T:1h,7203.T:30min,7267.T:5min,7974.T:1h,8035.T:1h,8058.T:5min,8306.T:30min,9983.T:5min,META:1h,MSFT:30min,TSLA:1h", shares_followed_15min=1, subscriptions_15min=2, stockmacd_subscriptions_not_15min=0)), s=SS, e=SE)
 K1 = ms_of(2026, 12, 2, 6, 20)  # 7267.T's 15:20 JST bar, the session's last, ended at the closing auction 15:30 (10 minutes)
 scen("s25 7267.T's 15:20 JST bar, closed at 15:30 (10 minutes): ok", "stocks", None, KSUBS + krow(bar=K1, closed=K1 + 10 * 60000) + krow(bar=K1, closed=K1 + 10 * 60000, who="u2"),
      both(expect_line(dict(KS, bar=K1), "ok", mail_rows=2), summary_ok("7267.T")), s=SS, e=SE)
@@ -634,6 +635,40 @@ scen("s38 7974.T: closed_at 61 minutes after the open: closed_at_not_within_its_
      subs("7974.T") + nrow() + nrow(who="u2", closed=J0 + 61 * 60000),
      both(expect_line(NS, "check", closed_at_not_within_its_bar_rows=1, why=lambda w: w and "closed_at_not_within_its_bar" in w and "interval_not_its_chart" not in w),
           attention_has("7974.T", "closed_at_not_within_its_bar=1")), s=SS, e=SE)
+
+# signal-alerts v45 (the owner, 2026-11-29): Mitsubishi UFJ Financial Group (8306.T), Toyota Motor (7203.T) and Microsoft (MSFT) on their 30-minute chart under v8,
+# each followed by its '15min' rows. Made-up entries (no real price). stockBarEnd on '30min': 30 minutes after the open (Tokyo's 11:30 auction bar to 12:00)
+U0 = ms_of(2026, 12, 2, 4, 30)  # 8306.T's bar opened 13:30 JST, closed 14:00 JST
+US_ = {"pair": "8306.T", "bar": U0, "side": "BUY"}
+urow = lambda **kw: srow(pair=kw.pop("pair", "8306.T"), bar=kw.pop("bar", U0), side="BUY", entry=kw.pop("entry", 1000.5), interval=kw.pop("interval", "30min"),
+                         rule=kw.pop("rule", SRULE_30MIN), lag=kw.pop("lag", 15 * 60000 + 2000), **kw)
+scen("s39 8306.T: two followers by their '15min' rows, a '30min' row each under v8, closed 30 minutes after the open: ok", "stocks", None,
+     subs("8306.T") + urow() + urow(who="u2"),
+     both(expect_line(US_, "ok", mail_rows=2, subscriptions=2, chart="30min"), summary_ok("8306.T"), summary_has("8306.T", chart="30min", subscriptions=2),
+          run_has(rule_30min=SRULE_30MIN)), s=SS, e=SE)
+U1 = ms_of(2026, 12, 2, 2, 30)  # 8306.T's 11:30 JST auction bar, to 12:00
+scen("s40 8306.T's 11:30 JST auction bar, closed at 12:00 (30 minutes): ok", "stocks", None, subs("8306.T") + urow(bar=U1) + urow(bar=U1, who="u2"),
+     both(expect_line(dict(US_, bar=U1), "ok", mail_rows=2), summary_ok("8306.T")), s=SS, e=SE)
+scen("s41 8306.T: closed_at 31 minutes after the open: closed_at_not_within_its_bar (30 minutes)", "stocks", None,
+     subs("8306.T") + urow() + urow(who="u2", closed=U0 + 31 * 60000),
+     both(expect_line(US_, "check", closed_at_not_within_its_bar_rows=1, why=lambda w: w and "closed_at_not_within_its_bar" in w and "interval_not_its_chart" not in w),
+          attention_has("8306.T", "closed_at_not_within_its_bar=1")), s=SS, e=SE)
+scen("s42 8306.T: a row in v44's form (on '15min' under v5, closed 15 minutes after the open): interval_not_its_chart and rule_not_its_chart", "stocks", None,
+     subs("8306.T") + urow() + urow(who="u2", interval="15min", rule=SRULE, closed=U0 + M15),
+     both(expect_line(US_, "check", interval_not_its_chart_rows=1, rule_not_its_chart_rows=1), attention_has("8306.T", "interval_not_its_chart=1", "rule_not_its_chart=1")),
+     s=SS, e=SE)
+YS = {"pair": "7203.T", "bar": U0, "side": "BUY"}
+scen("s43 7203.T: a row on '30min' under v6 (the 1-hour id): rule_not_its_chart", "stocks", None, subs("7203.T") + urow(pair="7203.T") + urow(pair="7203.T", who="u2", rule=SRULE_1H),
+     both(expect_line(YS, "check", rule_not_its_chart_rows=1, chart="30min", why=lambda w: w and "rule_not_its_chart" in w and "interval_not_its_chart" not in w),
+          attention_has("7203.T", "rule_not_its_chart=1")), s=SS, e=SE)
+MF = {"pair": "MSFT", "bar": S0, "side": "BUY"}
+scen("s44 MSFT: two followers, a '30min' row each under v8 on New York's 9:30 bar, closed at 10:00: ok", "stocks", None,
+     subs("MSFT") + urow(pair="MSFT", bar=S0, lag=61000) + urow(pair="MSFT", bar=S0, who="u2", lag=61000),
+     both(expect_line(MF, "ok", mail_rows=2, chart="30min"), summary_ok("MSFT")), s=SS, e=SE)
+scen("s45 another share's row on '30min' under v8: interval_not_its_chart and rule_not_its_chart", "stocks", None,
+     SUBS + srow() + srow(who="u2", interval="30min", rule=SRULE_30MIN, closed=S0 + M15),
+     both(expect_line(SH, "check", interval_not_its_chart_rows=1, rule_not_its_chart_rows=1), attention_has("AAPL", "interval_not_its_chart=1", "rule_not_its_chart=1")),
+     s=SS, e=SE)
 
 with concurrent.futures.ThreadPoolExecutor(max_workers=int(opt("--jobs", "4"))) as pool:
     results = list(pool.map(lambda t: t(), tasks))

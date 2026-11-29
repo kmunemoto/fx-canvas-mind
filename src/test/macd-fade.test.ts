@@ -144,7 +144,9 @@ describe("the MACD fade's constants and rule ids (spec 3.1, 3.7)", () => {
     expect(five).toBe("macdx_12_26_9_w600_5min_fade96of120_in_v13");
     expect(macdhRuleId("5min")).toBe(five);
     expect(STOCKMACD_INTERVALS[0]).toBe("15min");
-    expect(STOCKMACD_FADE_VERSION_OF).toEqual({ "5min": 7, "15min": 5, "1h": 6 });
+    expect(STOCKMACD_FADE_VERSION_OF).toEqual({ "5min": 7, "15min": 5, "30min": 8, "1h": 6 });
+    // v45: the shares' 30-minute chart
+    expect(fadeRuleId("stockmacd", "30min", STOCKMACD_FADE_VERSION_OF["30min"])).toBe("stockmacd_12_26_9_w600_30min_fade96of120_in_v8");
     const pairs = fadeRuleId("macdx", "15min", 12);
     const hour = fadeRuleId("macdx", "1h", 11);
     const shares = fadeRuleId("stockmacd", STOCKMACD_INTERVALS[0], STOCKMACD_FADE_VERSION_OF["15min"]);
@@ -162,7 +164,9 @@ describe("the MACD fade's constants and rule ids (spec 3.1, 3.7)", () => {
     expect(stockmacdRuleId("15min")).toBe(shares);
     expect(stockmacdRuleId("1h")).toBe(shareHour);
     expect(stockmacdRuleId(stockmacdChartOf("4063.T"))).toBe(shareHour);
-    expect(stockmacdRuleId(stockmacdChartOf("7203.T"))).toBe(shares);
+    expect(stockmacdRuleId(stockmacdChartOf("9432.T"))).toBe(shares);
+    // v45: 7203.T on its 30-minute chart
+    expect(stockmacdRuleId(stockmacdChartOf("7203.T"))).toBe("stockmacd_12_26_9_w600_30min_fade96of120_in_v8");
     expect(stockmacdRuleId("5min")).toBe(shareFive);
     expect(stockmacdRuleId(stockmacdChartOf("7267.T"))).toBe(shareFive);
     expect(() => stockmacdRuleId("1min")).toThrow(/no version/);

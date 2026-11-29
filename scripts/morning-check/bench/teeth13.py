@@ -28,6 +28,7 @@ R11 = "macdx_12_26_9_w600_1h_fade96of120_in_v11"
 V5 = "stockmacd_12_26_9_w600_15min_fade96of120_in_v5"
 V6 = "stockmacd_12_26_9_w600_1h_fade96of120_in_v6"
 V7 = "stockmacd_12_26_9_w600_5min_fade96of120_in_v7"  # signal-alerts v44
+V8 = "stockmacd_12_26_9_w600_30min_fade96of120_in_v8"  # signal-alerts v45
 LIVE = os.environ.get("MC_LIVE_MS", "1795986000000")
 DAY_LATER, DAY_EARLIER = str(int(LIVE) + 86400000), str(int(LIVE) - 86400000)
 SYMS5 = (f"('USD_JPY', 'USD/JPY', 1, {LIVE}::bigint, 3), ('EUR_JPY', 'EUR/JPY', 2, {LIVE}::bigint, 3), ('AUD_JPY', 'AUD/JPY', 3, {LIVE}::bigint, 3),\n"
@@ -102,17 +103,25 @@ CHANGES = [
     ("4063.T not in the chart map (on '15min', v42's)", "stocks", [(f"('4063.T', '1h', '{V6}', 3600)", f"('none', '1h', '{V6}', 3600)", 1)]),
     ("the chart map empty (every share on '15min', v12's)", "stocks", [("v(pair, chart, rule, max_len))", "v(pair, chart, rule, max_len) where false)", 1)]),
     ("4063.T's bars 15 minutes long", "stocks", [(f"('4063.T', '1h', '{V6}', 3600)", f"('4063.T', '1h', '{V6}', 900)", 1)]),
-    ("the 1-hour id not read (v12's rows)", "stocks", [(f"a.rule in ('{V5}', '{V6}', '{V7}')", f"a.rule in ('{V5}', '{V7}')", 1)]),
-    ("the 1-hour id counted as another id", "stocks", [(f"a.rule not in ('{V5}', '{V6}', '{V7}')", f"a.rule not in ('{V5}', '{V7}')", 1)]),
+    ("the 1-hour id not read (v12's rows)", "stocks", [(f"a.rule in ('{V5}', '{V6}', '{V7}', '{V8}')", f"a.rule in ('{V5}', '{V7}', '{V8}')", 1)]),
+    ("the 1-hour id counted as another id", "stocks", [(f"a.rule not in ('{V5}', '{V6}', '{V7}', '{V8}')", f"a.rule not in ('{V5}', '{V7}', '{V8}')", 1)]),
     # signal-alerts v44's shares (README.md v13.8)
     ("7267.T on '15min' under v5 in the chart map (v43's map)", "stocks", [(f"('7267.T', '5min', '{V7}', 600)", f"('7267.T', '15min', '{V5}', 900)", 1)]),
     ("7974.T not in the chart map (v43's map: on '15min')", "stocks", [(f"('7974.T', '1h', '{V6}', 3600)", f"('none', '1h', '{V6}', 3600)", 1)]),
     ("8058.T on '1h' under v6 in the chart map", "stocks", [(f"('8058.T', '5min', '{V7}', 600)", f"('8058.T', '1h', '{V6}', 3600)", 1)]),
-    ("the 5-minute shares' bars 5 minutes long (Tokyo's 15:20 bar forgotten)", "stocks", [(f"'{V7}', 600)", f"'{V7}', 300)", 2)]),
-    ("the 5-minute shares' bars 15 minutes long", "stocks", [(f"'{V7}', 600)", f"'{V7}', 900)", 2)]),
-    ("the 5-minute id not read (v43's rows)", "stocks", [(f"a.rule in ('{V5}', '{V6}', '{V7}')", f"a.rule in ('{V5}', '{V6}')", 1)]),
-    ("the 5-minute id counted as another id", "stocks", [(f"a.rule not in ('{V5}', '{V6}', '{V7}')", f"a.rule not in ('{V5}', '{V6}')", 1)]),
-    ("the 5-minute shares under the 1-hour id in the map", "stocks", [(f"'5min', '{V7}'", f"'5min', '{V6}'", 2)]),
+    ("the 5-minute shares' bars 5 minutes long (Tokyo's 15:20 bar forgotten)", "stocks", [(f"'{V7}', 600)", f"'{V7}', 300)", 3)]),
+    ("the 5-minute shares' bars 15 minutes long", "stocks", [(f"'{V7}', 600)", f"'{V7}', 900)", 3)]),
+    ("the 5-minute id not read (v43's rows)", "stocks", [(f"a.rule in ('{V5}', '{V6}', '{V7}', '{V8}')", f"a.rule in ('{V5}', '{V6}', '{V8}')", 1)]),
+    ("the 5-minute id counted as another id", "stocks", [(f"a.rule not in ('{V5}', '{V6}', '{V7}', '{V8}')", f"a.rule not in ('{V5}', '{V6}', '{V8}')", 1)]),
+    ("the 5-minute shares under the 1-hour id in the map", "stocks", [(f"'5min', '{V7}'", f"'5min', '{V6}'", 3)]),
+    # signal-alerts v45's 30-minute chart (README.md v13.9)
+    ("8306.T on '15min' under v5 in the chart map (v44's map)", "stocks", [(f"('8306.T', '30min', '{V8}', 1800)", f"('8306.T', '15min', '{V5}', 900)", 1)]),
+    ("the 30-minute shares' bars 15 minutes long", "stocks", [(f"'{V8}', 1800)", f"'{V8}', 900)", 3)]),
+    ("the 30-minute shares' bars an hour long", "stocks", [(f"'{V8}', 1800)", f"'{V8}', 3600)", 3)]),
+    ("the 30-minute id not read", "stocks", [(f"a.rule in ('{V5}', '{V6}', '{V7}', '{V8}')", f"a.rule in ('{V5}', '{V6}', '{V7}')", 1)]),
+    ("the 30-minute id counted as another id", "stocks", [(f"a.rule not in ('{V5}', '{V6}', '{V7}', '{V8}')", f"a.rule not in ('{V5}', '{V6}', '{V7}')", 1)]),
+    ("the 30-minute shares under the 15-minute id in the map", "stocks", [(f"'30min', '{V8}'", f"'30min', '{V5}'", 3)]),
+    ("MSFT not in the chart map (on '15min', v44's)", "stocks", [(f"('MSFT', '30min', '{V8}', 1800)", f"('none2', '30min', '{V8}', 1800)", 1)]),
     ("8058.T's bars 15 minutes long", "stocks", [(f"('8058.T', '5min', '{V7}', 600)", f"('8058.T', '5min', '{V7}', 900)", 1)]),
     ("7974.T's bars 2 hours long", "stocks", [(f"('7974.T', '1h', '{V6}', 3600)", f"('7974.T', '1h', '{V6}', 7200)", 1)]),
     ("every row's interval held against '15min' (v12's)", "stocks", [("r.iv is distinct from r.chart", "r.iv is distinct from '15min'", 1)]),

@@ -41,6 +41,7 @@ import {
   CLOSES,
   CLOSES_1H,
   CLOSES_5M,
+  CLOSES_30M,
   STOCK_POLL_MS,
   STOCK_RUN_BUDGET_MS,
   STOCKMACD_CHART_OF,
@@ -106,6 +107,10 @@ const V5_ID = "stockmacd_12_26_9_w600_15min_fade96of120_in_v5";
 const V6_ID = "stockmacd_12_26_9_w600_1h_fade96of120_in_v6";
 // v44: 7267.T's, on the 5-minute chart
 const V7_ID = "stockmacd_12_26_9_w600_5min_fade96of120_in_v7";
+// v45: the 30-minute chart (8306.T, 7203.T, MSFT)
+const V8_ID = "stockmacd_12_26_9_w600_30min_fade96of120_in_v8";
+// v45 (the owner, 2026-11-29): the eleven shares on a chart of their own
+const V45_MAP = { "4063.T": "1h", "6861.T": "1h", "7203.T": "30min", "7267.T": "5min", "7974.T": "1h", "8035.T": "1h", "8058.T": "5min", "8306.T": "30min", "9983.T": "5min", META: "1h", MSFT: "30min", TSLA: "1h" };
 
 describe("#391 when a share's bar closes (signal-alerts/stocks.ts; v41: its 15-minute bars)", () => {
   it("is the chart's list of shares, on the 15-minute chart, under its own id: the fade's one, built from its constants", () => {
@@ -115,22 +120,25 @@ describe("#391 when a share's bar closes (signal-alerts/stocks.ts; v41: its 15-m
     // It starts as the app reads the rule back from it, the app reads it as a fade at 96% (FADE_ID), not as v9's ride
     // (RIDE_ID), and it is none of the earlier ids. v43: one id a chart, v5 on the 15-minute chart as before, v6 on the
     // 1-hour chart (4063.T's; v40's v4 on '1h' not used again). v44: v7 on the 5-minute chart (7267.T's)
-    expect(STOCKMACD_FADE_VERSION_OF).toEqual({ "5min": 7, "15min": 5, "1h": 6 });
+    expect(STOCKMACD_FADE_VERSION_OF).toEqual({ "5min": 7, "15min": 5, "30min": 8, "1h": 6 });
+    // v45: v8 on the 30-minute chart
+    expect(stockmacdRuleId("30min")).toBe(V8_ID);
+    expect(V8_ID).toBe(fadeRuleId("stockmacd", "30min", 8));
     expect(stockmacdRuleId("15min")).toBe(V5_ID);
     expect(stockmacdRuleId("1h")).toBe(V6_ID);
     expect(stockmacdRuleId("5min")).toBe(V7_ID);
     expect(V7_ID).toBe(fadeRuleId("stockmacd", "5min", 7));
     expect(V5_ID).toBe(fadeRuleId("stockmacd", STOCKMACD_INTERVALS[0], STOCKMACD_FADE_VERSION_OF["15min"]));
     expect(V6_ID).toBe(fadeRuleId("stockmacd", "1h", 6));
-    for (const id of [V5_ID, V6_ID, V7_ID]) {
+    for (const id of [V5_ID, V6_ID, V7_ID, V8_ID]) {
       expect(id.startsWith("stockmacd")).toBe(true);
       expect(FADE_ID.exec(id)?.[1]).toBe("96");
       expect(RIDE_ID.test(id)).toBe(false);
     }
     expect(V6_ID).not.toBe(V5_ID);
-    expect(new Set([V5_ID, V6_ID, V7_ID]).size).toBe(3);
+    expect(new Set([V5_ID, V6_ID, V7_ID, V8_ID]).size).toBe(4);
     // a chart with no version has no id
-    for (const no of ["1min", "2min", "30min", "4h", "1day", "", "toString"]) expect(() => stockmacdRuleId(no), no).toThrow(/no version/);
+    for (const no of ["1min", "2min", "4h", "1day", "", "toString"]) expect(() => stockmacdRuleId(no), no).toThrow(/no version/);
     for (const old of [
       "stockmacd_12_26_9_w600_1h_z95of120_v1",
       "stockmacd_12_26_9_w600_1h_ride90to96of120_in_v2",
@@ -153,14 +161,14 @@ describe("#391 when a share's bar closes (signal-alerts/stocks.ts; v41: its 15-m
     expect(signalRuleId({ rule: "stockmacd", interval: "1h" })).toBe(V6_ID);
     expect(() => signalRuleId({ rule: "stockmacd", interval: "4h" })).toThrow(/no version/);
     expect(isIndicatorChartFor("stockmacd", "AAPL", "15min")).toBe(true);
-    expect(isIndicatorChartFor("stockmacd", "7203.T", "15min")).toBe(true);
+    expect(isIndicatorChartFor("stockmacd", "9432.T", "15min")).toBe(true);
     // v42 (research/allstocks-prod-spec.md 4.1): any share of the symbol's shape, not only the 22; not one of another
     // shape (lowercase, no ".T", a trailing space)
     expect(isIndicatorChartFor("stockmacd", "IBM", "15min")).toBe(true);
     for (const no of ["ibm", "7203", "IBM "]) expect(isIndicatorChartFor("stockmacd", no, "15min"), no).toBe(false);
     // the 1-hour chart is not offered any more (a '1h' row gets a '15min' twin by hand, spec 3.6)
     expect(isIndicatorChartFor("stockmacd", "AAPL", "1h")).toBe(false);
-    expect(isIndicatorChartFor("stockmacd", "7203.T", "1h")).toBe(false);
+    expect(isIndicatorChartFor("stockmacd", "9432.T", "1h")).toBe(false);
     expect(isIndicatorChartFor("stockmacd", "USD/JPY", "15min")).toBe(false);
     // the FX rules do not take a share
     expect(isIndicatorChartFor("macdx", "AAPL", "15min")).toBe(false);
@@ -203,18 +211,18 @@ describe("#391 when a share's bar closes (signal-alerts/stocks.ts; v41: its 15-m
     // Saturday
     expect(stockCloseDue("AAPL", at("2026-10-31T14:31:00Z"))).toBeNull();
     // Tokyo, Monday 2026-11-02: 9:15 JST the first close (00:15 UTC)
-    expect(stockCloseDue("7203.T", at("2026-11-02T00:14:00Z"))).toBeNull();
-    expect(stockCloseDue("7203.T", at("2026-11-02T00:15:30Z"))).toBe(at("2026-11-02T00:15:00Z"));
+    expect(stockCloseDue("9432.T", at("2026-11-02T00:14:00Z"))).toBeNull();
+    expect(stockCloseDue("9432.T", at("2026-11-02T00:15:30Z"))).toBe(at("2026-11-02T00:15:00Z"));
     // 11:30 JST, the morning's end, and 11:45 (no close: still the 11:30 one's half hour)
-    expect(stockCloseDue("7203.T", at("2026-11-02T02:35:00Z"))).toBe(at("2026-11-02T02:30:00Z"));
-    expect(stockCloseDue("7203.T", at("2026-11-02T02:45:00Z"))).toBe(at("2026-11-02T02:30:00Z"));
+    expect(stockCloseDue("9432.T", at("2026-11-02T02:35:00Z"))).toBe(at("2026-11-02T02:30:00Z"));
+    expect(stockCloseDue("9432.T", at("2026-11-02T02:45:00Z"))).toBe(at("2026-11-02T02:30:00Z"));
     // 12:05 JST: 35 minutes after the morning's end, nothing due; 12:30 neither (the afternoon's first close is 12:45)
-    expect(stockCloseDue("7203.T", at("2026-11-02T03:05:00Z"))).toBeNull();
-    expect(stockCloseDue("7203.T", at("2026-11-02T03:30:30Z"))).toBeNull();
-    expect(stockCloseDue("7203.T", at("2026-11-02T03:45:10Z"))).toBe(at("2026-11-02T03:45:00Z"));
+    expect(stockCloseDue("9432.T", at("2026-11-02T03:05:00Z"))).toBeNull();
+    expect(stockCloseDue("9432.T", at("2026-11-02T03:30:30Z"))).toBeNull();
+    expect(stockCloseDue("9432.T", at("2026-11-02T03:45:10Z"))).toBe(at("2026-11-02T03:45:00Z"));
     // 15:30 JST, the last
-    expect(stockCloseDue("7203.T", at("2026-11-02T06:45:00Z"))).toBe(at("2026-11-02T06:30:00Z"));
-    expect(stockCloseDue("7203.T", at("2026-11-02T07:01:00Z"))).toBeNull();
+    expect(stockCloseDue("9432.T", at("2026-11-02T06:45:00Z"))).toBe(at("2026-11-02T06:30:00Z"));
+    expect(stockCloseDue("9432.T", at("2026-11-02T07:01:00Z"))).toBeNull();
   });
 
   it("ends each bar 15 minutes after it opens, or at the session's end when that is earlier (spec 3.3 item 4); no half bar", () => {
@@ -225,10 +233,10 @@ describe("#391 when a share's bar closes (signal-alerts/stocks.ts; v41: its 15-m
     expect(stockBarEnd("AAPL", at("2026-11-02T20:45:00Z"))).toBe(at("2026-11-02T21:00:00Z"));
     // Tokyo: the 11:15 bar ends at the lunch break (11:30), the 15:15 bar at the closing auction (15:30), the
     // afternoon's first bar is stamped 12:30 (Yahoo's answer of 2026-11-19) and ends 12:45
-    expect(stockBarEnd("7203.T", at("2026-11-02T02:15:00Z"))).toBe(at("2026-11-02T02:30:00Z"));
-    expect(stockBarEnd("7203.T", at("2026-11-02T06:15:00Z"))).toBe(at("2026-11-02T06:30:00Z"));
-    expect(stockBarEnd("7203.T", at("2026-11-02T03:30:00Z"))).toBe(at("2026-11-02T03:45:00Z"));
-    expect(stockBarEnd("7203.T", at("2026-11-02T00:00:00Z"))).toBe(at("2026-11-02T00:15:00Z"));
+    expect(stockBarEnd("9432.T", at("2026-11-02T02:15:00Z"))).toBe(at("2026-11-02T02:30:00Z"));
+    expect(stockBarEnd("9432.T", at("2026-11-02T06:15:00Z"))).toBe(at("2026-11-02T06:30:00Z"));
+    expect(stockBarEnd("9432.T", at("2026-11-02T03:30:00Z"))).toBe(at("2026-11-02T03:45:00Z"));
+    expect(stockBarEnd("9432.T", at("2026-11-02T00:00:00Z"))).toBe(at("2026-11-02T00:15:00Z"));
     // a session that ends at 13:00 local (a US half day): its 12:45 bar ends then; a session's end that is earlier than
     // a bar's 15 minutes cuts it; one later, or a bar opened at or past it, does not
     expect(stockBarEnd("AAPL", at("2026-11-27T17:45:00Z"), at("2026-11-27T18:00:00Z"))).toBe(at("2026-11-27T18:00:00Z"));
@@ -241,10 +249,10 @@ describe("#391 when a share's bar closes (signal-alerts/stocks.ts; v41: its 15-m
     expect(stockBarBreak("AAPL", at("2026-10-30T19:45:00Z"))).toBe("close");
     expect(stockBarBreak("AAPL", at("2026-11-02T20:45:00Z"))).toBe("close");
     for (const t of ["2026-10-30T19:30:00Z", "2026-10-30T19:15:00Z", "2026-10-30T13:30:00Z", "2026-11-02T19:45:00Z"]) expect(stockBarBreak("AAPL", at(t)), t).toBeNull();
-    expect(stockBarBreak("7203.T", at("2026-11-02T02:15:00Z"))).toBe("lunch");
-    expect(stockBarBreak("7203.T", at("2026-11-02T06:15:00Z"))).toBe("close");
+    expect(stockBarBreak("9432.T", at("2026-11-02T02:15:00Z"))).toBe("lunch");
+    expect(stockBarBreak("9432.T", at("2026-11-02T06:15:00Z"))).toBe("close");
     // (v40's hourly breaks, Tokyo's 11:00 and 15:00 bars and New York's 15:30, are inside the session now)
-    for (const t of ["2026-11-02T02:00:00Z", "2026-11-02T06:00:00Z", "2026-11-02T03:30:00Z", "2026-11-02T02:30:00Z"]) expect(stockBarBreak("7203.T", at(t)), t).toBeNull();
+    for (const t of ["2026-11-02T02:00:00Z", "2026-11-02T06:00:00Z", "2026-11-02T03:30:00Z", "2026-11-02T02:30:00Z"]) expect(stockBarBreak("9432.T", at(t)), t).toBeNull();
     expect(stockBarBreak("AAPL", at("2026-10-30T19:30:00Z"))).toBeNull();
   });
 
@@ -323,7 +331,13 @@ describe("#391 when a share's bar closes (signal-alerts/stocks.ts; v41: its 15-m
 // bars, every other share on its 15-minute bars; the follow stays the share's '15min' row
 describe("v43 one share on the 1-hour chart: 4063.T (stocks.ts STOCKMACD_CHART_OF)", () => {
   it("the map names 4063.T on '1h' (v44: and 7974.T on '1h', 7267.T and 8058.T on '5min'); every other share of the 22 (6920.T and 6501.T among them), and any other share, is judged on '15min'", () => {
-    expect(STOCKMACD_CHART_OF).toEqual({ "4063.T": "1h", "7267.T": "5min", "7974.T": "1h", "8058.T": "5min" });
+    expect(STOCKMACD_CHART_OF).toEqual(V45_MAP);
+    // v45: Tokyo Electron, Keyence and Tesla on 1-hour bars, Fast Retailing on 5-minute bars, Mitsubishi UFJ Financial
+    // Group, Toyota Motor and Microsoft on 30-minute bars; SoftBank Group, Sony Group, Amazon, Alphabet, Apple and Intel stay
+    for (const [s, c] of Object.entries(V45_MAP)) expect(stockmacdChartOf(s), s).toBe(c);
+    for (const s of ["9984.T", "6758.T", "AMZN", "GOOGL", "AAPL", "INTC", "NVDA", "9432.T"]) expect(stockmacdChartOf(s), s).toBe("15min");
+    // and Meta on 1-hour bars (the owner, 2026-11-29: 「メタは1時間足で」)
+    expect(stockmacdChartOf("META")).toBe("1h");
     expect(stockmacdChartOf("4063.T")).toBe("1h");
     expect(stockmacdChartOf("7974.T")).toBe("1h");
     expect(stockmacdChartOf("7267.T")).toBe("5min");
@@ -331,7 +345,7 @@ describe("v43 one share on the 1-hour chart: 4063.T (stocks.ts STOCKMACD_CHART_O
     // v44: Lasertec and Hitachi stay on the 15-minute chart (the owner, 2026-11-29)
     expect(stockmacdChartOf("6920.T")).toBe("15min");
     expect(stockmacdChartOf("6501.T")).toBe("15min");
-    const own = new Set(["4063.T", "7267.T", "7974.T", "8058.T"]);
+    const own = new Set(Object.keys(V45_MAP));
     for (const s of STOCKMACD_PAIRS.filter((p) => !own.has(p))) expect(stockmacdChartOf(s), s).toBe("15min");
     for (const s of ["IBM", "BRK-B", "130A.T", "4062.T"]) expect(stockmacdChartOf(s), s).toBe("15min");
     // no name of Object.prototype reads as a share's chart
@@ -344,8 +358,8 @@ describe("v43 one share on the 1-hour chart: 4063.T (stocks.ts STOCKMACD_CHART_O
     // the chart judged on: 4063.T's '1h' only, every other share's '15min' only
     expect(isStockmacdJudged("4063.T", "1h")).toBe(true);
     expect(isStockmacdJudged("4063.T", "15min")).toBe(false);
-    expect(isStockmacdJudged("7203.T", "15min")).toBe(true);
-    expect(isStockmacdJudged("7203.T", "1h")).toBe(false);
+    expect(isStockmacdJudged("9432.T", "15min")).toBe(true);
+    expect(isStockmacdJudged("9432.T", "1h")).toBe(false);
     expect(isStockmacdJudged("AAPL", "15min")).toBe(true);
     expect(isStockmacdJudged("AAPL", "1h")).toBe(false);
     expect(isStockmacdJudged("ibm", "15min")).toBe(false);
@@ -358,14 +372,14 @@ describe("v43 one share on the 1-hour chart: 4063.T (stocks.ts STOCKMACD_CHART_O
     expect(isStockmacdJudged("7267.T", "15min")).toBe(false);
     expect(isStockmacdJudged("7267.T", "1h")).toBe(false);
     expect(isStockmacdJudged("4063.T", "5min")).toBe(false);
-    expect(isStockmacdJudged("7203.T", "5min")).toBe(false);
+    expect(isStockmacdJudged("9432.T", "5min")).toBe(false);
     for (const [sym, chart] of [["8058.T", "5min"], ["7974.T", "1h"]] as const) {
       expect(isStockmacdChart(sym, "15min"), sym).toBe(true);
       expect(isStockmacdChart(sym, chart), sym).toBe(false);
       expect(isStockmacdJudged(sym, chart), sym).toBe(true);
       expect(isStockmacdJudged(sym, "15min"), sym).toBe(false);
     }
-    expect(STOCKMACD_CHART_CHOSEN).toEqual({ "4063.T": "2026-11-27", "7267.T": "2026-11-29", "7974.T": "2026-11-29", "8058.T": "2026-11-29" });
+    expect(STOCKMACD_CHART_CHOSEN).toEqual(Object.fromEntries(Object.keys(V45_MAP).map((p) => [p, p === "4063.T" ? "2026-11-27" : "2026-11-29"])));
     // every share with a chart of its own has the day it was chosen (the mail's item 10 names it), and no other share
     expect(Object.keys(STOCKMACD_CHART_CHOSEN).sort()).toEqual(Object.keys(STOCKMACD_CHART_OF).sort());
   });
@@ -378,17 +392,17 @@ describe("v43 one share on the 1-hour chart: 4063.T (stocks.ts STOCKMACD_CHART_O
     expect([CLOSES.us.length, CLOSES.jp.length]).toEqual([26, 22]);
   });
 
-  it("4063.T is due only in the half hour after one of its own 1-hour closes (Monday 2026-11-02, Tokyo UTC+9); 7203.T on its 15-minute closes as before", () => {
+  it("4063.T is due only in the half hour after one of its own 1-hour closes (Monday 2026-11-02, Tokyo UTC+9); 9432.T on its 15-minute closes as before", () => {
     // 9:59 JST: nothing closed yet today
     expect(stockCloseDue("4063.T", at("2026-11-02T00:59:00Z"))).toBeNull();
-    // 10:00 JST, the first close, and its half hour; 10:15 is no close of 4063.T's (7203.T's 10:15 is)
+    // 10:00 JST, the first close, and its half hour; 10:15 is no close of 4063.T's (9432.T's 10:15 is)
     expect(stockCloseDue("4063.T", at("2026-11-02T01:00:30Z"))).toBe(at("2026-11-02T01:00:00Z"));
     expect(stockCloseDue("4063.T", at("2026-11-02T01:15:30Z"))).toBe(at("2026-11-02T01:00:00Z"));
-    expect(stockCloseDue("7203.T", at("2026-11-02T01:15:30Z"))).toBe(at("2026-11-02T01:15:00Z"));
+    expect(stockCloseDue("9432.T", at("2026-11-02T01:15:30Z"))).toBe(at("2026-11-02T01:15:00Z"));
     expect(stockCloseDue("4063.T", at("2026-11-02T01:30:00Z"))).toBe(at("2026-11-02T01:00:00Z"));
-    // 10:31 JST: past the 10:00 close's half hour, before 11:00: nothing due (7203.T's 10:30 is)
+    // 10:31 JST: past the 10:00 close's half hour, before 11:00: nothing due (9432.T's 10:30 is)
     expect(stockCloseDue("4063.T", at("2026-11-02T01:31:00Z"))).toBeNull();
-    expect(stockCloseDue("7203.T", at("2026-11-02T01:31:00Z"))).toBe(at("2026-11-02T01:30:00Z"));
+    expect(stockCloseDue("9432.T", at("2026-11-02T01:31:00Z"))).toBe(at("2026-11-02T01:30:00Z"));
     // 11:00 JST, then 11:30 JST (the 11:00 bar's end, at the lunch break) up to 12:00 JST; nothing in the rest of the
     // break or at 12:45 JST (the 15-minute chart's first afternoon close)
     expect(stockCloseDue("4063.T", at("2026-11-02T02:10:00Z"))).toBe(at("2026-11-02T02:00:00Z"));
@@ -397,7 +411,7 @@ describe("v43 one share on the 1-hour chart: 4063.T (stocks.ts STOCKMACD_CHART_O
     expect(stockCloseDue("4063.T", at("2026-11-02T03:00:00Z"))).toBe(at("2026-11-02T02:30:00Z"));
     expect(stockCloseDue("4063.T", at("2026-11-02T03:01:00Z"))).toBeNull();
     expect(stockCloseDue("4063.T", at("2026-11-02T03:45:10Z"))).toBeNull();
-    expect(stockCloseDue("7203.T", at("2026-11-02T03:45:10Z"))).toBe(at("2026-11-02T03:45:00Z"));
+    expect(stockCloseDue("9432.T", at("2026-11-02T03:45:10Z"))).toBe(at("2026-11-02T03:45:00Z"));
     // 13:00 JST (the bar stamped 12:00, 12:30-13:00), 14:00, 15:00, and 15:30 JST (the closing auction), half an hour on
     expect(stockCloseDue("4063.T", at("2026-11-02T04:00:20Z"))).toBe(at("2026-11-02T04:00:00Z"));
     expect(stockCloseDue("4063.T", at("2026-11-02T05:20:00Z"))).toBe(at("2026-11-02T05:00:00Z"));
@@ -408,7 +422,7 @@ describe("v43 one share on the 1-hour chart: 4063.T (stocks.ts STOCKMACD_CHART_O
     // Saturday
     expect(stockCloseDue("4063.T", at("2026-10-31T01:05:00Z"))).toBeNull();
     // (the minutes of the day a share is due, 9:00 to 17:00 JST: 4063.T's seven closes and the half hour after each, the
-    // windows of 11:00 and 11:30, and of 15:00 and 15:30, running into each other: 31 + 61 + 31 + 31 + 61 = 215; 7203.T's
+    // windows of 11:00 and 11:30, and of 15:00 and 15:30, running into each other: 31 + 61 + 31 + 31 + 61 = 215; 9432.T's
     // 9:15 to 12:00 and 12:45 to 16:00 JST: 166 + 196 = 362)
     const minutes = (sym: string) => {
       let n = 0;
@@ -416,7 +430,7 @@ describe("v43 one share on the 1-hour chart: 4063.T (stocks.ts STOCKMACD_CHART_O
       return n;
     };
     expect(minutes("4063.T")).toBe(215);
-    expect(minutes("7203.T")).toBe(362);
+    expect(minutes("9432.T")).toBe(362);
   });
 
   it("ends 4063.T's bars as v40 did: the 11:00 bar at the lunch break (11:30), the bar stamped 12:00 (12:30-13:00) at 13:00, the 15:00 bar at the closing auction (15:30), every other an hour after it opens; its breaks are the 11:00 bar's and the 15:00 bar's", () => {
@@ -433,12 +447,12 @@ describe("v43 one share on the 1-hour chart: 4063.T (stocks.ts STOCKMACD_CHART_O
     for (const t of ["2026-11-02T00:00:00Z", "2026-11-02T01:00:00Z", "2026-11-02T03:00:00Z", "2026-11-02T05:00:00Z", "2026-11-02T02:15:00Z", "2026-11-02T06:15:00Z"]) {
       expect(stockBarBreak("4063.T", at(t)), t).toBeNull();
     }
-    // 7203.T on its 15-minute bars as before: 15 minutes a bar, the 11:15 and 15:15 bars its breaks
-    expect(stockBarEnd("7203.T", at("2026-11-02T02:00:00Z"))).toBe(at("2026-11-02T02:15:00Z"));
-    expect(stockBarEnd("7203.T", at("2026-11-02T06:00:00Z"))).toBe(at("2026-11-02T06:15:00Z"));
-    expect(stockBarBreak("7203.T", at("2026-11-02T02:15:00Z"))).toBe("lunch");
-    expect(stockBarBreak("7203.T", at("2026-11-02T02:00:00Z"))).toBeNull();
-    expect(stockBarBreak("7203.T", at("2026-11-02T06:00:00Z"))).toBeNull();
+    // 9432.T on its 15-minute bars as before: 15 minutes a bar, the 11:15 and 15:15 bars its breaks
+    expect(stockBarEnd("9432.T", at("2026-11-02T02:00:00Z"))).toBe(at("2026-11-02T02:15:00Z"));
+    expect(stockBarEnd("9432.T", at("2026-11-02T06:00:00Z"))).toBe(at("2026-11-02T06:15:00Z"));
+    expect(stockBarBreak("9432.T", at("2026-11-02T02:15:00Z"))).toBe("lunch");
+    expect(stockBarBreak("9432.T", at("2026-11-02T02:00:00Z"))).toBeNull();
+    expect(stockBarBreak("9432.T", at("2026-11-02T06:00:00Z"))).toBeNull();
   });
 
   // A made 1-hour answer of 4063.T in the shape docs §8.141 reports of Yahoo's 1-hour Tokyo answers of 2026-11-06 (rows
@@ -525,14 +539,14 @@ describe("v43 one share on the 1-hour chart: 4063.T (stocks.ts STOCKMACD_CHART_O
     });
     const now = at("2026-11-16T02:45:30Z");
     const shin = stockBarsOf("4063.T", quarter("4063.T"), now)!;
-    const toyo = stockBarsOf("7203.T", quarter("7203.T"), now)!;
+    const toyo = stockBarsOf("9432.T", quarter("9432.T"), now)!;
     expect(shin.bars).toHaveLength(rows);
     expect(shin.bars.every((b) => b.end - b.open_ms === 15 * MIN && b.closed)).toBe(true);
     expect(shin.bars.map((b) => [b.datetime, b.end, b.closed])).toEqual(toyo.bars.map((b) => [b.datetime, b.end, b.closed]));
     // the same with the chart named; stockBarEnd on a named chart, whatever the share's own
     expect(stockBarsOf("4063.T", quarter("4063.T"), now, "15min")).toEqual(shin);
     expect(stockBarEnd("4063.T", at("2026-11-16T02:00:00Z"), null, "15min")).toBe(at("2026-11-16T02:15:00Z"));
-    expect(stockBarEnd("7203.T", at("2026-11-16T02:00:00Z"), null, "1h")).toBe(at("2026-11-16T02:30:00Z"));
+    expect(stockBarEnd("9432.T", at("2026-11-16T02:00:00Z"), null, "1h")).toBe(at("2026-11-16T02:30:00Z"));
     // the same `15m` answer taken as 1-hour bars would be ended on the 1-hour grid (60, 45, 30 or 15 minutes a bar)
     const asHour = stockBarsOf("4063.T", quarter("4063.T"), now, "1h")!;
     expect(asHour.bars[0].end - asHour.bars[0].open_ms).toBe(H);
@@ -645,7 +659,7 @@ describe("spec 3.3 item 6, the closing-price condition: not held by today's pars
     return {
       chart: {
         result: [{
-          meta: { symbol: "7203.T", gmtoffset: 32400, regularMarketPrice: 2927, regularMarketTime: t("2026-11-16T03:46:00Z"), currentTradingPeriod: { regular: { start: t("2026-11-16T00:00:00Z"), end: t("2026-11-16T06:30:00Z") } } },
+          meta: { symbol: "9432.T", gmtoffset: 32400, regularMarketPrice: 2927, regularMarketTime: t("2026-11-16T03:46:00Z"), currentTradingPeriod: { regular: { start: t("2026-11-16T00:00:00Z"), end: t("2026-11-16T06:30:00Z") } } },
           timestamp: ts,
           indicators: { quote: [q] },
         }],
@@ -656,7 +670,7 @@ describe("spec 3.3 item 6, the closing-price condition: not held by today's pars
   it("the 11:15 bar is not judged on the 11:30 closing auction's price: that row stays a bar of its own (so the condition does not hold today)", () => {
     const got = stockBarsOf("7203.T", toyota(), at("2026-11-16T04:01:00Z"))!;
     const lunch = got.bars.find((b) => b.datetime === "2026-11-16 02:15:00")!;
-    expect(stockBarBreak("7203.T", lunch.open_ms)).toBe("lunch");
+    expect(stockBarBreak("9432.T", lunch.open_ms)).toBe("lunch");
     expect(lunch.close).toBe(2910);
     // the auction's row, 2925, is a bar of its own stamped 11:30 JST, and the null rows are left out
     expect(got.bars.map((b) => b.datetime)).toContain("2026-11-16 02:30:00");
@@ -687,32 +701,32 @@ describe("spec 3.3 item 6, the closing-price condition: not held by today's pars
     // 11:50 JST, in the 11:30 close's half hour: the answer holds the auction row and the null rows to 11:45, Yahoo's
     // last trade the auction's (11:30)
     const now1 = at("2026-11-16T02:50:00Z");
-    expect(stockCloseDue("7203.T", now1)).toBe(auction);
-    const got1 = stockBarsOf("7203.T", tokyoAt({ until: "2026-11-16T02:45:00Z", market: "2026-11-16T02:30:00Z" }), now1)!;
+    expect(stockCloseDue("9432.T", now1)).toBe(auction);
+    const got1 = stockBarsOf("9432.T", tokyoAt({ until: "2026-11-16T02:45:00Z", market: "2026-11-16T02:30:00Z" }), now1)!;
     const bar1130 = got1.bars.find((b) => b.open_ms === auction)!;
     expect(bar1130.end).toBe(at("2026-11-16T02:45:00Z"));
     expect(bar1130.closed).toBe(false);
-    const s1 = stockSweepOf("7203.T", got1.bars, auction, undefined, now1);
+    const s1 = stockSweepOf("9432.T", got1.bars, auction, undefined, now1);
     // the newest closed bar is the 11:15 one (it ends at the lunch break, 11:30), and that close is done
     expect(s1.newest!.open_ms).toBe(at("2026-11-16T02:15:00Z"));
     expect(s1.done).toBe(true);
     // up to 12:00 JST the same (the 11:30 close's reads end there)
     const now2 = at("2026-11-16T03:00:00Z");
-    expect(stockCloseDue("7203.T", now2)).toBe(auction);
-    const s2 = stockSweepOf("7203.T", stockBarsOf("7203.T", tokyoAt({ until: "2026-11-16T03:00:00Z", market: "2026-11-16T02:30:00Z" }), now2)!.bars, auction, undefined, now2);
+    expect(stockCloseDue("9432.T", now2)).toBe(auction);
+    const s2 = stockSweepOf("9432.T", stockBarsOf("9432.T", tokyoAt({ until: "2026-11-16T03:00:00Z", market: "2026-11-16T02:30:00Z" }), now2)!.bars, auction, undefined, now2);
     expect(s2.newest!.open_ms).toBe(at("2026-11-16T02:15:00Z"));
     // 12:46 JST, the 12:45 close's read: the 12:30 row is in (Yahoo about 15 minutes behind, its last trade 12:31), so
     // the 11:30 bar is closed and the newest closed one, an hour past its end: not fresh, no entry, no mail
     const due = at("2026-11-16T03:45:00Z");
     const now3 = at("2026-11-16T03:46:00Z");
-    expect(stockCloseDue("7203.T", now3)).toBe(due);
-    const got3 = stockBarsOf("7203.T", tokyoAt({ until: "2026-11-16T03:30:00Z", market: "2026-11-16T03:31:00Z" }), now3)!;
-    const s3 = stockSweepOf("7203.T", got3.bars, due, at("2026-11-16T02:15:00Z"), now3);
+    expect(stockCloseDue("9432.T", now3)).toBe(due);
+    const got3 = stockBarsOf("9432.T", tokyoAt({ until: "2026-11-16T03:30:00Z", market: "2026-11-16T03:31:00Z" }), now3)!;
+    const s3 = stockSweepOf("9432.T", got3.bars, due, at("2026-11-16T02:15:00Z"), now3);
     expect(s3.newest!.open_ms).toBe(auction);
     expect(s3.judge).toBe(true);
     expect(s3.fresh).toBe(false);
     expect(s3.done).toBe(false);
-    expect(stockFadeClose("7203.T", s3.closed, now3)).toEqual({ fresh: false, entry: null });
+    expect(stockFadeClose("9432.T", s3.closed, now3)).toEqual({ fresh: false, entry: null });
     // the run mails only a fresh entry (index.ts stockFade: not fresh, it returns before the price and the mail)
     const fn = readFileSync("supabase/functions/signal-alerts/index.ts", "utf8");
     expect(fn).toMatch(/const close = stockFadeClose\(sym, closed, nowMs\);[\s\S]{0,400}if \(!close\.fresh\) return true;/);
@@ -771,7 +785,7 @@ const shareBar = (k: number, over: Partial<StockBar> = {}): StockBar => ({
 const closedTo = (n: number): StockBar[] => Array.from({ length: n + 1 }, (_, k) => shareBar(k));
 const entryAt = (i: number): FadeEntry | null => fadeCloseEntryAt(closes.slice(i - 599, i + 1));
 const TOKYO = (() => {
-  const sym = "7203.T";
+  const sym = "9432.T";
   const t: number[] = [];
   for (let day = Date.UTC(2025, 5, 2); t.length < N; day += 24 * H) {
     const wd = new Date(day).getUTCDay();
@@ -826,6 +840,40 @@ const fEntryAt = (i: number): FadeEntry | null => fadeCloseEntryAt(FIVE.closes.s
 const F_BUY = 952; // 7267.T: a BUY at the 13:30 JST bar (ending 13:35), 2026-09-21
 const F_SELL = 886; // 7267.T: a SELL at the 13:25 JST bar (ending 13:30), 2026-09-18
 const F_AUCTION = 809; // 7267.T: a BUY at the 11:30 JST bar (the morning's closing auction, ending 11:35), 2026-09-17
+// v45: 8306.T's 30-minute bars, made on the same wave (about 100 yen, no real price): Tokyo's bars a weekday as Yahoo's
+// 30-minute answer of 2026-11-29 was seen (its rows' times only): 9:00 … 11:00, the 11:30 bar (the morning's closing
+// auction), 12:30 … 15:00 JST, 12 a day, each ending 30 minutes after it opens
+const THIRTY = (() => {
+  const sym = "8306.T";
+  const t: number[] = [];
+  const opens = [0, 30, 60, 90, 120, 150, 210, 240, 270, 300, 330, 360];
+  for (let day = Date.UTC(2025, 9, 1); t.length < N; day += 24 * H) {
+    const wd = new Date(day).getUTCDay();
+    if (wd === 0 || wd === 6) continue;
+    for (const m of opens) if (t.length < N) t.push(day + m * MIN);
+  }
+  return { sym, times: t, ends: t.map((x) => stockBarEnd(sym, x)), closes: Array.from({ length: N }, (_, i) => Number((100 + 3 * wave(i)).toFixed(1))) };
+})();
+const mEntryAt = (i: number): FadeEntry | null => fadeCloseEntryAt(THIRTY.closes.slice(i - 599, i + 1));
+// v45 (the review of 2026-11-29): the US shares' own charts, made on the same wave (about 100 dollars, no real price):
+// MSFT's 30-minute bars, New York 9:30 … 15:30, 13 a weekday, and TSLA's 1-hour bars, 9:30 … 14:30 and the 15:30 bar
+// ending at the close (16:00), 7 a weekday, the open found by the time of day in New York as the 15-minute bars' is
+// (localOf). Not Yahoo's answer: the 30-minute rows' times of MSFT were looked at on 2026-11-29 (9:30 … 15:30); the
+// 1-hour US rows' are v40's (docs §8.141)
+const usChart = (sym: string, opens: readonly number[]) => {
+  const t: number[] = [];
+  for (let day = Date.UTC(2025, 9, 1); t.length < N; day += 24 * H) {
+    const wd = new Date(day).getUTCDay();
+    if (wd === 0 || wd === 6) continue;
+    const first = localOf(sym, day + 13.5 * H).min === 9 * 60 + 30 ? day + 13.5 * H : day + 14.5 * H;
+    for (const m of opens) if (t.length < N) t.push(first + m * MIN);
+  }
+  return { sym, times: t, ends: t.map((x) => stockBarEnd(sym, x)), closes: Array.from({ length: N }, (_, i) => Number((100 + 3 * wave(i)).toFixed(2))) };
+};
+const US30 = usChart("MSFT", Array.from({ length: 13 }, (_, k) => k * 30));
+const US60 = usChart("TSLA", Array.from({ length: 7 }, (_, k) => k * 60));
+const u30EntryAt = (i: number): FadeEntry | null => fadeCloseEntryAt(US30.closes.slice(i - 599, i + 1));
+const u60EntryAt = (i: number): FadeEntry | null => fadeCloseEntryAt(US60.closes.slice(i - 599, i + 1));
 
 // v44 (the owner, 2026-11-29: 「ホンダは5分足で判断してメール。」): Honda Motor (7267.T) judged on its 5-minute bars; its
 // follow stays its '15min' row
@@ -847,13 +895,13 @@ describe("v44 one more share on its own chart: 7267.T on the 5-minute chart (sto
     expect([CLOSES.us.length, CLOSES.jp.length, CLOSES_1H.us.length, CLOSES_1H.jp.length]).toEqual([26, 22, 7, 7]);
   });
 
-  it("7267.T is due at its 5-minute closes and the half hour after each (Monday 2026-11-02, Tokyo UTC+9); 4063.T and 7203.T as before", () => {
+  it("7267.T is due at its 5-minute closes and the half hour after each (Monday 2026-11-02, Tokyo UTC+9); 4063.T and 9432.T as before", () => {
     expect(stockCloseDue("7267.T", at("2026-11-02T00:04:59Z"))).toBeNull();
     expect(stockCloseDue("7267.T", at("2026-11-02T00:05:30Z"))).toBe(at("2026-11-02T00:05:00Z"));
     expect(stockCloseDue("7267.T", at("2026-11-02T00:09:59Z"))).toBe(at("2026-11-02T00:05:00Z"));
     expect(stockCloseDue("7267.T", at("2026-11-02T00:10:00Z"))).toBe(at("2026-11-02T00:10:00Z"));
-    // 9:15 JST: 7203.T's 15-minute close, and 7267.T's 5-minute one; 4063.T has none before 10:00
-    expect(stockCloseDue("7203.T", at("2026-11-02T00:15:30Z"))).toBe(at("2026-11-02T00:15:00Z"));
+    // 9:15 JST: 9432.T's 15-minute close, and 7267.T's 5-minute one; 4063.T has none before 10:00
+    expect(stockCloseDue("9432.T", at("2026-11-02T00:15:30Z"))).toBe(at("2026-11-02T00:15:00Z"));
     expect(stockCloseDue("7267.T", at("2026-11-02T00:17:00Z"))).toBe(at("2026-11-02T00:15:00Z"));
     expect(stockCloseDue("4063.T", at("2026-11-02T00:17:00Z"))).toBeNull();
     // the morning's last close, 11:30 JST, and its half hour; nothing in the rest of the lunch break; 12:35 JST the
@@ -895,11 +943,11 @@ describe("v44 one more share on its own chart: 7267.T on the 5-minute chart (sto
     for (const t of ["2026-11-02T00:05:00Z", "2026-11-02T02:15:00Z", "2026-11-02T02:20:00Z", "2026-11-02T02:30:00Z", "2026-11-02T03:30:00Z", "2026-11-02T06:15:00Z", "2026-11-02T06:25:00Z"]) {
       expect(stockBarBreak("7267.T", at(t)), t).toBeNull();
     }
-    // 4063.T and 7203.T as before
+    // 4063.T and 9432.T as before
     expect(stockBarBreak("4063.T", at("2026-11-02T02:00:00Z"))).toBe("lunch");
     expect(stockBarBreak("4063.T", at("2026-11-02T06:00:00Z"))).toBe("close");
-    expect(stockBarBreak("7203.T", at("2026-11-02T02:15:00Z"))).toBe("lunch");
-    expect(stockBarBreak("7203.T", at("2026-11-02T06:15:00Z"))).toBe("close");
+    expect(stockBarBreak("9432.T", at("2026-11-02T02:15:00Z"))).toBe("lunch");
+    expect(stockBarBreak("9432.T", at("2026-11-02T06:15:00Z"))).toBe("close");
   });
 
   // A made 5-minute answer of 7267.T in the shape Yahoo's 5-minute answer of 2026-11-29 was seen in (its rows' times and
@@ -983,6 +1031,200 @@ describe("v44 one more share on its own chart: 7267.T on the 5-minute chart (sto
       expect(fEntryAt(i + 1), `${i + 1}`).toBeNull();
     }
     expect(stockBarBreak(FIVE.sym, FIVE.times[F_BUY])).toBeNull();
+  });
+});
+
+describe("v45 the 30-minute chart: 8306.T, 7203.T and MSFT (stocks.ts STOCKMACD_CHART_OF), and the other new shares' charts", () => {
+  const hm = (v: number) => `${Math.floor(v / 60)}:${String(v % 60).padStart(2, "0")}`;
+  const every30 = (from: string, to: string) => {
+    const [fh, fm] = from.split(":").map(Number);
+    const [th, tm] = to.split(":").map(Number);
+    const out: string[] = [];
+    for (let v = fh * 60 + fm; v <= th * 60 + tm; v += 30) out.push(hm(v));
+    return out;
+  };
+
+  it("closes on the 30-minute chart: Tokyo 9:30 to 11:30 and 13:00 to 15:30 (11), New York 10:00 to 16:00 (13); the other charts' closes unchanged", () => {
+    expect(CLOSES_30M.jp.map(hm)).toEqual([...every30("9:30", "11:30"), ...every30("13:00", "15:30")]);
+    expect(CLOSES_30M.jp.length).toBe(11);
+    expect(CLOSES_30M.us.map(hm)).toEqual(every30("10:00", "16:00"));
+    expect(CLOSES_30M.us.length).toBe(13);
+    expect([CLOSES.us.length, CLOSES.jp.length, CLOSES_1H.us.length, CLOSES_1H.jp.length, CLOSES_5M.us.length, CLOSES_5M.jp.length]).toEqual([26, 22, 7, 7, 78, 66]);
+  });
+
+  it("8306.T is due at its 30-minute closes and the half hour after each (Monday 2026-11-02, Tokyo UTC+9); MSFT at New York's (UTC-5 that day); 9432.T as before", () => {
+    expect(stockCloseDue("8306.T", at("2026-11-02T00:29:59Z"))).toBeNull();
+    expect(stockCloseDue("8306.T", at("2026-11-02T00:30:10Z"))).toBe(at("2026-11-02T00:30:00Z"));
+    expect(stockCloseDue("8306.T", at("2026-11-02T00:59:00Z"))).toBe(at("2026-11-02T00:30:00Z"));
+    // 9:15 JST: 9432.T's 15-minute close; 8306.T has none until 9:30
+    expect(stockCloseDue("9432.T", at("2026-11-02T00:15:30Z"))).toBe(at("2026-11-02T00:15:00Z"));
+    expect(stockCloseDue("8306.T", at("2026-11-02T00:15:30Z"))).toBeNull();
+    // the morning's last close, 11:30 JST, and its half hour; nothing then until 13:00 (no close is due at 12:00, the
+    // auction bar's end, nor at 12:30)
+    expect(stockCloseDue("8306.T", at("2026-11-02T03:00:00Z"))).toBe(at("2026-11-02T02:30:00Z"));
+    expect(stockCloseDue("8306.T", at("2026-11-02T03:01:00Z"))).toBeNull();
+    expect(stockCloseDue("8306.T", at("2026-11-02T03:59:59Z"))).toBeNull();
+    expect(stockCloseDue("8306.T", at("2026-11-02T04:00:10Z"))).toBe(at("2026-11-02T04:00:00Z"));
+    expect(stockCloseDue("7203.T", at("2026-11-02T06:31:00Z"))).toBe(at("2026-11-02T06:30:00Z"));
+    expect(stockCloseDue("7203.T", at("2026-11-02T07:01:00Z"))).toBeNull();
+    // New York 10:00 (15:00 UTC) and 16:00 (21:00 UTC)
+    expect(stockCloseDue("MSFT", at("2026-11-02T14:59:00Z"))).toBeNull();
+    expect(stockCloseDue("MSFT", at("2026-11-02T15:00:30Z"))).toBe(at("2026-11-02T15:00:00Z"));
+    expect(stockCloseDue("MSFT", at("2026-11-02T21:30:00Z"))).toBe(at("2026-11-02T21:00:00Z"));
+    expect(stockCloseDue("MSFT", at("2026-11-02T21:31:00Z"))).toBeNull();
+    // Saturday
+    expect(stockCloseDue("8306.T", at("2026-10-31T00:30:00Z"))).toBeNull();
+  });
+
+  it("ends the 30-minute bars 30 minutes after they open (Tokyo's 11:30 auction bar at 12:00, its 15:00 bar at the closing auction, New York's 15:30 bar at its close), or at an earlier session end; the breaks are Tokyo's 11:00 bar (lunch) and 15:00 bar (close), New York's 15:30 bar (close)", () => {
+    for (const [sym, open, end] of [
+      ["8306.T", "2026-11-02T00:00:00Z", "2026-11-02T00:30:00Z"],
+      ["8306.T", "2026-11-02T02:00:00Z", "2026-11-02T02:30:00Z"],
+      ["8306.T", "2026-11-02T02:30:00Z", "2026-11-02T03:00:00Z"],
+      ["8306.T", "2026-11-02T03:30:00Z", "2026-11-02T04:00:00Z"],
+      ["7203.T", "2026-11-02T06:00:00Z", "2026-11-02T06:30:00Z"],
+      ["MSFT", "2026-11-02T14:30:00Z", "2026-11-02T15:00:00Z"],
+      ["MSFT", "2026-11-02T20:30:00Z", "2026-11-02T21:00:00Z"],
+    ] as const) expect(stockBarEnd(sym, at(open)), `${sym} ${open}`).toBe(at(end));
+    // a day that ends early (New York at 13:00 on 2026-11-27, taken as a half day from NYSE's usual calendar): the last
+    // 30-minute bar, 12:30, ends at the session's end, which is its own end, and 13:00 is one of the 30-minute closes
+    expect(stockBarEnd("MSFT", at("2026-11-27T17:30:00Z"), at("2026-11-27T18:00:00Z"))).toBe(at("2026-11-27T18:00:00Z"));
+    expect(stockBarEnd("MSFT", at("2026-11-27T17:30:00Z"))).toBe(at("2026-11-27T18:00:00Z"));
+    expect(stockCloseDue("MSFT", at("2026-11-27T18:00:30Z"))).toBe(at("2026-11-27T18:00:00Z"));
+    expect(stockBarBreak("8306.T", at("2026-11-02T02:00:00Z"))).toBe("lunch");
+    expect(stockBarBreak("8306.T", at("2026-11-02T06:00:00Z"))).toBe("close");
+    expect(stockBarBreak("MSFT", at("2026-11-02T20:30:00Z"))).toBe("close");
+    for (const t of ["2026-11-02T00:00:00Z", "2026-11-02T01:30:00Z", "2026-11-02T02:30:00Z", "2026-11-02T03:30:00Z", "2026-11-02T05:30:00Z"]) {
+      expect(stockBarBreak("8306.T", at(t)), t).toBeNull();
+    }
+    expect(stockBarBreak("MSFT", at("2026-11-02T20:00:00Z"))).toBeNull();
+  });
+
+  it("a US half day on the 1-hour chart (Tesla, Meta): the last bar, 12:30 to 13:00, ends at the session's end, and as 13:00 is not one of CLOSES_1H.us it is judged at the 13:30 read, some 30 minutes after its close, still fresh (the review of 2026-11-29; the stock notes [5] say so)", () => {
+    // 2026-11-27, New York 13:00 = 18:00 UTC (taken as a half day from NYSE's usual calendar, not checked here)
+    const open = at("2026-11-27T17:30:00Z");
+    const end = at("2026-11-27T18:00:00Z");
+    for (const sym of ["TSLA", "META"]) {
+      expect(stockmacdChartOf(sym), sym).toBe("1h");
+      // cut at the session's end (an hour after it opens on a full day)
+      expect(stockBarEnd(sym, open, end), sym).toBe(end);
+      expect(stockBarEnd(sym, open), sym).toBe(at("2026-11-27T18:30:00Z"));
+      expect(CLOSES_1H.us.includes(13 * 60), sym).toBe(false);
+      // at 13:00 the due is still the 12:30 close (done once the 11:30 bar is in, index.ts stockDone), then none until 13:30
+      expect(stockCloseDue(sym, end), sym).toBe(at("2026-11-27T17:30:00Z"));
+      for (const t of ["2026-11-27T18:01:00Z", "2026-11-27T18:15:00Z", "2026-11-27T18:29:59Z"]) expect(stockCloseDue(sym, at(t)), `${sym} ${t}`).toBeNull();
+      expect(stockCloseDue(sym, at("2026-11-27T18:30:10Z")), sym).toBe(at("2026-11-27T18:30:00Z"));
+      // the 13:30 read: the 12:30 bar is the newest closed one, judged, and still mailed (30 minutes after its end)
+      const bar = (o: string, e: string): StockBar => ({ datetime: o, open: 1, high: 1, low: 1, close: 1, open_ms: at(o), end: at(e), closed: true });
+      const bars = [bar("2026-11-27T16:30:00Z", "2026-11-27T17:30:00Z"), bar("2026-11-27T17:30:00Z", "2026-11-27T18:00:00Z")];
+      const sweep = stockSweepOf(sym, bars, at("2026-11-27T18:30:00Z"), at("2026-11-27T16:30:00Z"), at("2026-11-27T18:30:10Z"));
+      expect(sweep.newest!.open_ms, sym).toBe(open);
+      expect(sweep.judge, sym).toBe(true);
+      expect(sweep.fresh, sym).toBe(true);
+      expect(stockBarFresh({ end }, at("2026-11-27T18:30:10Z")), sym).toBe(true);
+      expect(stockBarFresh({ end }, end + STOCK_FRESH_MS + 1000), sym).toBe(false);
+    }
+  });
+
+  // A made 30-minute answer of 8306.T in the shape Yahoo's 30-minute answer of 2026-11-29 was seen in (its rows' times and
+  // whether a row had a price or volume, no price kept): Tokyo's rows 9:00 … 11:00, an 11:30 row with a price (the
+  // morning's closing auction), an empty 12:00 row, rows 12:30 … 15:00 and, on the latest session, a 15:30 point of
+  // volume 0 (the closing auction). The prices are made up (about 100 yen)
+  const mufg = (marketIso: string, closingPoint: boolean, upTo = "15:30") => {
+    const ts: number[] = [];
+    const q = { open: [] as (number | null)[], high: [] as (number | null)[], low: [] as (number | null)[], close: [] as (number | null)[], volume: [] as (number | null)[] };
+    const [uh, um] = upTo.split(":").map(Number);
+    let k = 0;
+    for (let m = 0; m <= 390; m += 30) {
+      const local = 9 * 60 + m;
+      if (local > uh * 60 + um) break;
+      const ms = at("2026-11-16T00:00:00Z") + m * MIN;
+      if (local === 15 * 60 + 30) {
+        if (!closingPoint) continue;
+        ts.push(ms / 1000);
+        q.open.push(101.9); q.high.push(101.9); q.low.push(101.9); q.close.push(101.9); q.volume.push(0);
+        continue;
+      }
+      ts.push(ms / 1000);
+      if (local === 12 * 60) {
+        q.open.push(null); q.high.push(null); q.low.push(null); q.close.push(null); q.volume.push(null);
+        continue;
+      }
+      const c = Number((100 + 0.1 * (k % 7)).toFixed(1));
+      k++;
+      q.open.push(c - 0.1); q.high.push(c + 0.2); q.low.push(c - 0.2); q.close.push(c); q.volume.push(1000);
+    }
+    return {
+      chart: {
+        result: [{
+          meta: {
+            symbol: "8306.T", gmtoffset: 32400, regularMarketTime: at(marketIso) / 1000,
+            currentTradingPeriod: { regular: { start: at("2026-11-16T00:00:00Z") / 1000, end: at("2026-11-16T06:30:00Z") / 1000 } },
+          },
+          timestamp: ts,
+          indicators: { quote: [q] },
+        }],
+      },
+    };
+  };
+
+  it("stockBarsOf on 8306.T's `30m` answer: 12 bars (9:00 … 11:00, the 11:30 auction bar, 12:30 … 15:00), no 12:00 bar, the 15:30 closing point joined to the 15:00 bar; the 11:30 auction bar closes only once a later bar is in (Yahoo's last trade stays at 11:30 through lunch), and is then past 45 minutes: never mailed", () => {
+    const jstOfBar = (b: { open_ms: number }) => hm(Math.round((b.open_ms - at("2026-11-16T00:00:00Z")) / MIN) + 9 * 60);
+    const got = stockBarsOf("8306.T", mufg("2026-11-16T06:30:00Z", true), at("2026-11-16T06:45:00Z"), "30min")!;
+    const bars = got.bars;
+    expect(bars.map(jstOfBar)).toEqual([...every30("9:00", "11:30"), ...every30("12:30", "15:00")]);
+    for (const b of bars) expect(b.end - b.open_ms, jstOfBar(b)).toBe(30 * MIN);
+    expect(bars[11].close).toBe(101.9);
+    expect(bars.every((b) => b.closed)).toBe(true);
+    // the 11:30 close's reads: once the 11:00 bar (ending 11:30) is in, the close is done; the auction bar is not closed
+    // (its end, 12:00, not priced: Yahoo's last trade at 11:30 assumed through lunch, not seen) while no later bar is in
+    const lunch = stockBarsOf("8306.T", mufg("2026-11-16T02:30:00Z", false, "12:00"), at("2026-11-16T02:59:00Z"), "30min")!;
+    expect(lunch.bars.map(jstOfBar)).toEqual([...every30("9:00", "11:30")]);
+    expect(lunch.bars.map((b) => b.closed)).toEqual([true, true, true, true, true, false]);
+    expect(stockSweepOf("8306.T", lunch.bars, at("2026-11-16T02:30:00Z"), undefined, at("2026-11-16T02:59:00Z"))).toMatchObject({ done: true, judge: true, fresh: true, newest: { open_ms: at("2026-11-16T02:00:00Z") } });
+    // the 13:00 close's first reads (Yahoo some 15 minutes behind: its last trade 12:45): the 12:30 bar not closed yet,
+    // so the newest closed bar is the auction bar, ended at 12:00 an hour before: judged, not fresh, so no mail
+    const after = stockBarsOf("8306.T", mufg("2026-11-16T03:45:00Z", false, "12:30"), at("2026-11-16T04:00:30Z"), "30min")!;
+    const sweep = stockSweepOf("8306.T", after.bars, at("2026-11-16T04:00:00Z"), undefined, at("2026-11-16T04:00:30Z"));
+    expect(sweep).toMatchObject({ judge: true, fresh: false, done: false });
+    expect(jstOfBar(sweep.newest!)).toBe("11:30");
+    expect(stockFadeClose("8306.T", sweep.closed, at("2026-11-16T04:00:30Z"))).toEqual({ fresh: false, entry: null });
+  });
+
+  it("the rule id on the 30-minute chart is v8 (signalRuleId of a share's '30min' signal); the new shares' charts; a 30-minute signal of a share judged on another chart is refused", () => {
+    expect(signalRuleId({ rule: "stockmacd", interval: "30min" })).toBe(V8_ID);
+    expect(signalRuleId({ rule: "stockmacd", interval: "5min" })).toBe(V7_ID);
+    expect([...["8035.T", "6861.T", "TSLA"].map(stockmacdChartOf), stockmacdChartOf("9983.T"), ...["8306.T", "7203.T", "MSFT"].map(stockmacdChartOf)]).toEqual(["1h", "1h", "1h", "5min", "30min", "30min", "30min"]);
+    expect(isStockmacdJudged("8306.T", "30min")).toBe(true);
+    expect(isStockmacdJudged("8306.T", "15min")).toBe(false);
+    expect(isStockmacdJudged("9432.T", "30min")).toBe(false);
+    // the follow stays the '15min' row
+    expect(isStockmacdChart("8306.T", "15min")).toBe(true);
+    expect(isStockmacdChart("8306.T", "30min")).toBe(false);
+  });
+
+  it("8306.T's and MSFT's mails on the 30-minute chart: 「30分足」 / \"30-minute\", item 8 with the not-measured clause of its chart (Tokyo) and the US sentence (MSFT), item 10 the share's own chart chosen on 2026-11-29", () => {
+    const sig = (sym: string, openIso: string) =>
+      fadeSignal("stockmacd", sym, stockmacdChartOf(sym), fEntryAt(F_BUY)!, { openMs: at(openIso), closeMs: at(openIso) + 30 * MIN, close: 100.5, price: 100.5 });
+    const ja = renderStockMail(sig("8306.T", "2026-11-16T04:30:00Z"), "ja");
+    expect(ja.subject).toBe("【Sextant】三菱UFJフィナンシャル・グループ（8306.T）30分足 買い（BUY）: 青い線が下の端の96%で確定（株の MACD）");
+    expect(ja.text).toContain("判定した足: 2026-11-16 14:00（日本時間）に確定した30分足");
+    expect(ja.text).toContain("（30分足で実際に何分後になるかは、まだ測っていません）。");
+    expect(ja.text).toContain("この銘柄を30分足で判定すること（ほかの株は、銘柄ごとに別の時間足にしたものを除いて、15分足で判定します）も、アプリのオーナーが決めたものです（2026-11-29）。MACD の枠は30分足の新しい120本で、アプリの30分足のチャートの枠と同じです。");
+    expect(ja.text).not.toContain("読み込みで判定するのは、その時に確定している一番新しい足だけです）");
+    const en = renderStockMail(sig("8306.T", "2026-11-16T04:30:00Z"), "en");
+    expect(en.subject).toBe("[Sextant] Mitsubishi UFJ Financial Group (8306.T) 30-minute BUY: the MACD line closed at 96% of the bottom (Stock MACD)");
+    expect(en.text).toContain("(how many minutes on 30-minute bars has not been measured yet).");
+    expect(en.text).toContain("Judging this share on 30-minute bars (the other shares are judged on 15-minute bars, except those given a chart of their own) is the app owner's choice too (2026-11-29). The MACD pane is the newest 120 bars of the 30-minute chart, the same as the app's 30-minute chart's pane.");
+    const us = renderStockMail(sig("MSFT", "2026-11-16T19:00:00Z"), "ja");
+    expect(us.subject).toBe("【Sextant】マイクロソフト（MSFT）30分足 買い（BUY）: 青い線が下の端の96%で確定（株の MACD）");
+    expect(us.text).toContain("このメールは、足の確定の後の読み込みで判定して送ります（読み込みで判定するのは、その時に確定している一番新しい足だけです。確定から45分を過ぎた足は送りません。実際に何分で届くかは測っていません）。");
+    // Tesla on its 1-hour chart, Fast Retailing on its 5-minute chart
+    expect(renderStockMail(fadeSignal("stockmacd", "TSLA", "1h", fEntryAt(F_BUY)!, { openMs: at("2026-11-16T15:30:00Z"), closeMs: at("2026-11-16T16:30:00Z"), close: 100.5, price: 100.5 }), "ja").subject).toBe("【Sextant】テスラ（TSLA）1時間足 買い（BUY）: 青い線が下の端の96%で確定（株の MACD）");
+    expect(renderStockMail(fadeSignal("stockmacd", "9983.T", "5min", fEntryAt(F_BUY)!, { openMs: at("2026-11-16T04:30:00Z"), closeMs: at("2026-11-16T04:35:00Z"), close: 100.5, price: 100.5 }), "en").subject).toBe("[Sextant] Fast Retailing (9983.T) 5-minute BUY: the MACD line closed at 96% of the bottom (Stock MACD)");
+    // a share's signal off its chart is refused
+    expect(() => renderStockMail(fadeSignal("stockmacd", "9432.T", "30min", fEntryAt(F_BUY)!, { openMs: at("2026-11-16T04:30:00Z"), closeMs: at("2026-11-16T05:00:00Z"), close: 100.5, price: 100.5 }), "ja")).toThrow(/not judged/);
+    expect(() => renderStockMail(fadeSignal("stockmacd", "8306.T", "15min", fEntryAt(F_BUY)!, { openMs: at("2026-11-16T04:30:00Z"), closeMs: at("2026-11-16T04:45:00Z"), close: 100.5, price: 100.5 }), "ja")).toThrow(/not judged/);
   });
 });
 
@@ -1270,9 +1512,9 @@ describe("v41 the share's email, word for word (spec 4.2 and 4.4)", () => {
     expect(Math.abs(f.bottom)).toBeGreaterThan(1);
     expect(jstOf(TOKYO.ends[T_LUNCH])).toBe("2025-09-05 11:30");
     const ja = renderIndicatorMail(s, "ja");
-    expect(ja.subject).toBe("【Sextant】トヨタ自動車（7203.T）15分足 買い（BUY）: 青い線が下の端の96%で確定（株の MACD）");
+    expect(ja.subject).toBe("【Sextant】NTT（9432.T）15分足 買い（BUY）: 青い線が下の端の96%で確定（株の MACD）");
     expect(ja.text).toBe([
-      "トヨタ自動車（7203.T、東証）の15分足で、MACD の逆張りの買い（BUY）の合図が出ました。",
+      "NTT（9432.T、東証）の15分足で、MACD の逆張りの買い（BUY）の合図が出ました。",
       [
         "判定した足: 2025-09-05 11:30（日本時間）に確定した15分足",
         "この足の終わりで、青い線（MACD）が、新しい120本（15分足）の MACD の枠の下の端（青い線・オレンジの線・棒の一番低い所）の96%以上（0の線から測って）でした。一つ前の足の終わりでは、96%に届いていませんでした。下の端なので、逆張りの買い（BUY）の合図です。",
@@ -1289,9 +1531,9 @@ describe("v41 the share's email, word for word (spec 4.2 and 4.4)", () => {
       STOP_JA,
     ].join("\n\n"));
     const en = renderIndicatorMail(s, "en");
-    expect(en.subject).toBe("[Sextant] Toyota Motor (7203.T) 15-minute BUY: the MACD line closed at 96% of the bottom (Stock MACD)");
+    expect(en.subject).toBe("[Sextant] NTT (9432.T) 15-minute BUY: the MACD line closed at 96% of the bottom (Stock MACD)");
     expect(en.text).toBe([
-      "A MACD fade BUY signal on Toyota Motor (7203.T, Tokyo), 15-minute chart.",
+      "A MACD fade BUY signal on NTT (9432.T, Tokyo), 15-minute chart.",
       [
         "Bar judged: the 15-minute bar that closed at 2025-09-05 02:30 UTC (2025-09-05 11:30 JST)",
         "At this bar's close the MACD line (blue) was at 96% or more of the bottom of the MACD pane of the newest 120 bars (15-minute) (the lowest of the blue line, the orange line and the bars), measured from the zero line. At the close of the bar before, it was below 96%. It is the bottom, so this is a fade BUY signal.",
@@ -1311,15 +1553,15 @@ describe("v41 the share's email, word for word (spec 4.2 and 4.4)", () => {
 
   it("a Tokyo share's BUY at the session's last bar (15:15, ending 15:30) and a SELL at a bar inside the session (10:45, ending 11:00): the break only where trading stops; a SELL a short sale", () => {
     const last = renderIndicatorMail(tokyoSig(T_LAST), "ja");
-    expect(last.subject).toBe("【Sextant】トヨタ自動車（7203.T）15分足 買い（BUY）: 青い線が下の端の96%で確定（株の MACD）");
-    expect(last.text.startsWith("トヨタ自動車（7203.T、東証）の15分足で、MACD の逆張りの買い（BUY）の合図が出ました。\n\n判定した足: 2025-08-19 15:30（日本時間）に確定した15分足\n")).toBe(true);
+    expect(last.subject).toBe("【Sextant】NTT（9432.T）15分足 買い（BUY）: 青い線が下の端の96%で確定（株の MACD）");
+    expect(last.text.startsWith("NTT（9432.T、東証）の15分足で、MACD の逆張りの買い（BUY）の合図が出ました。\n\n判定した足: 2025-08-19 15:30（日本時間）に確定した15分足\n")).toBe(true);
     expect(last.text).toContain(`\nこの足の終値: ${TOKYO.closes[T_LAST].toFixed(1)}円\n${BREAK_JA}\n\n${ITEM6_JA}\n\n${ITEM7_JA}\n\n${ITEM8_TOKYO_JA}${ITEM8_ARRIVE_JA}\n\n`);
     const lastEn = renderIndicatorMail(tokyoSig(T_LAST), "en");
-    expect(lastEn.subject).toBe("[Sextant] Toyota Motor (7203.T) 15-minute BUY: the MACD line closed at 96% of the bottom (Stock MACD)");
+    expect(lastEn.subject).toBe("[Sextant] NTT (9432.T) 15-minute BUY: the MACD line closed at 96% of the bottom (Stock MACD)");
     expect(lastEn.text).toContain(`\nThis bar's close: ${TOKYO.closes[T_LAST].toFixed(1)} yen\n${BREAK_EN}\n\n${ITEM6_EN}`);
     // the 10:45 bar ends at 11:00: trading goes on; a SELL is a short sale
     const mid = renderIndicatorMail(tokyoSig(T_MID), "ja");
-    expect(mid.subject).toBe("【Sextant】トヨタ自動車（7203.T）15分足 売り（SELL・空売り）: 青い線が上の端の96%で確定（株の MACD）");
+    expect(mid.subject).toBe("【Sextant】NTT（9432.T）15分足 売り（SELL・空売り）: 青い線が上の端の96%で確定（株の MACD）");
     expect(mid.text).toContain("MACD の逆張りの売り（SELL）の合図が出ました。株の売りは空売りです。\n\n判定した足: 2025-09-02 11:00（日本時間）に確定した15分足\n");
     expect(mid.text).toContain(`\nこの足の終値: ${TOKYO.closes[T_MID].toFixed(1)}円\n\n${ITEM6_JA}`);
     expect(mid.text).not.toContain(BREAK_JA);
@@ -1571,7 +1813,7 @@ describe("#391 the shares' run and the database", () => {
     const fn = readFileSync("supabase/functions/signal-alerts/index.ts", "utf8");
     // (v40: the MACD email, the shares' too, is the fade; v41 on 15-minute bars; v42 on any share, up to 50; v43 moved
     // the five pairs' fade to 5-minute bars, the shares' as v42)
-    expect(fn).toContain('const FUNCTION_VERSION = "signal-alerts-v44-2026-11-29";');
+    expect(fn).toContain('const FUNCTION_VERSION = "signal-alerts-v45-2026-11-29";');
     // v42 (research/allstocks-prod-spec.md 4.2): the '15min' rows, paged by key
     expect(fn).toContain(
       "`signal_alert_subscriptions?rule=eq.stockmacd&interval=eq.15min&select=id,user_id,pair,interval,lang,rule&order=id.asc&limit=1000${after === null ? \"\" : `&id=gt.${encodeURIComponent(after)}`}`",
@@ -1643,8 +1885,9 @@ describe("#391 the shares' run and the database", () => {
     // v41 (spec 3.3 items 1 and 2, 7.1): every "1h" of the share functions takes the constant, which is "15min". v43:
     // the follow's chart stays the constant; the share's own chart is stockmacdChartOf's (one map), its id the chart's
     expect(src).toContain('export const STOCKMACD_INTERVALS = ["15min"] as const;');
-    expect(src).toContain('export const STOCKMACD_CHART_OF: Readonly<Record<string, StockmacdChart>> = { "4063.T": "1h", "7267.T": "5min", "7974.T": "1h", "8058.T": "5min" };');
-    expect(src).toContain('export const STOCKMACD_FADE_VERSION_OF: Readonly<Record<StockmacdChart, number>> = { "5min": 7, "15min": 5, "1h": 6 };');
+    // v45: the map over three lines (its entries are held by V45_MAP above)
+    expect(src).toContain("export const STOCKMACD_CHART_OF: Readonly<Record<string, StockmacdChart>> = {\n");
+    expect(src).toContain('export const STOCKMACD_FADE_VERSION_OF: Readonly<Record<StockmacdChart, number>> = { "5min": 7, "15min": 5, "30min": 8, "1h": 6 };');
     // v43: stockBarsOf parses and ends the bars on the chart of the answer it is given (the run passes the share's own)
     expect(src).toContain("const got = parseYahooChart(sym, body, chart, nowMs);");
     expect(src).toContain("const end = stockBarEnd(sym, open, sessionEnd, chart);");
@@ -1761,7 +2004,7 @@ describe("#391 the MACD email on shares in the settings", () => {
     const call = vi.fn(async (body: Record<string, unknown>) =>
       normalizeAlertSettings(
         body.action === "set"
-          ? payload({ subscriptions: [{ pair: OWN, interval: "15min", rule: "stockmacd" }, { pair: "7203.T", interval: "15min", rule: "stockmacd" }] })
+          ? payload({ subscriptions: [{ pair: OWN, interval: "15min", rule: "stockmacd" }, { pair: "9432.T", interval: "15min", rule: "stockmacd" }] })
           : payload(),
       )!
     );
@@ -1771,7 +2014,7 @@ describe("#391 the MACD email on shares in the settings", () => {
     // v41: the tab describes the fade on 15-minute bars (the screen's text is src/lib/i18n's; spec section 5). v43: and
     // 4063.T on 1-hour bars, the only 1-hour word of it; v44: and 7267.T on 5-minute bars, the only 5-minute word of it
     const intro = screen.getByTestId("signal-alerts-indicator-intro").textContent!;
-    expect(intro).toContain("米国株と日本株の15分足（信越化学工業〈4063.T〉・任天堂〈7974.T〉は1時間足、ホンダ〈7267.T〉・三菱商事〈8058.T〉は5分足）で、FX と同じ「MACD の逆張り」のメールを送ります（1つの足で1通だけ）。足が確定した時に、");
+    expect(intro).toContain("米国株と日本株の15分足（信越化学工業〈4063.T〉・任天堂〈7974.T〉・東京エレクトロン〈8035.T〉・キーエンス〈6861.T〉・テスラ〈TSLA〉・メタ〈META〉は1時間足、三菱UFJフィナンシャル・グループ〈8306.T〉・トヨタ自動車〈7203.T〉・マイクロソフト〈MSFT〉は30分足、ホンダ〈7267.T〉・三菱商事〈8058.T〉・ファーストリテイリング〈9983.T〉は5分足）で、FX と同じ「MACD の逆張り」のメールを送ります（1つの足で1通だけ）。足が確定した時に、");
     expect(intro.split("1時間足").length - 1).toBe(1);
     // ("5分足" not inside "15分足")
     expect(intro.match(/(?<!1)5分足/g)).toHaveLength(1);
@@ -1800,7 +2043,14 @@ describe("#391 the MACD email on shares in the settings", () => {
     // and 7974.T's (1-hour) and 8058.T's (5-minute), in the table's order
     expect(screen.getByTestId("stockmacd-chart-7974.T").textContent).toBe("メールは1時間足で判定します");
     expect(screen.getByTestId("stockmacd-chart-8058.T").textContent).toBe("メールは5分足で判定します");
-    expect(screen.getAllByTestId(/^stockmacd-chart-/).map((e) => e.dataset.testid)).toEqual(["stockmacd-chart-7974.T", "stockmacd-chart-7267.T", "stockmacd-chart-4063.T", "stockmacd-chart-8058.T"]);
+    // v45: the eleven, in the table's order (the 22's, US first), a 30-minute one among them
+    expect(screen.getByTestId("stockmacd-chart-8306.T").textContent).toBe("メールは30分足で判定します");
+    expect(screen.getByTestId("stockmacd-chart-MSFT").textContent).toBe("メールは30分足で判定します");
+    expect(screen.getByTestId("stockmacd-chart-TSLA").textContent).toBe("メールは1時間足で判定します");
+    expect(screen.getByTestId("stockmacd-chart-9983.T").textContent).toBe("メールは5分足で判定します");
+    expect(screen.getAllByTestId(/^stockmacd-chart-/).map((e) => e.dataset.testid)).toEqual(
+      ["MSFT", "META", "TSLA", "7203.T", "8306.T", "6861.T", "9983.T", "8035.T", "7974.T", "7267.T", "4063.T", "8058.T"].map((p) => `stockmacd-chart-${p}`),
+    );
     for (const no of ["6920.T", "6501.T"]) expect(screen.queryByTestId(`stockmacd-chart-${no}`), no).toBeNull();
     const notes = screen.getByTestId("signal-alerts-notes").textContent!;
     expect(notes).toContain("利確の値段も損切りの値段もありません。これはこの決まりの作りで、損切りをしないことを勧めるものではありません。");
@@ -1809,21 +2059,21 @@ describe("#391 the MACD email on shares in the settings", () => {
     // v43: 4063.T's 1-hour bars named beside the shares' 15-minute ones, and its pane, the newest 120 1-hour bars; v44:
     // and 7267.T's 5-minute bars, and its pane, the newest 120 5-minute bars
     expect(notes).toContain(
-      ITEM10_JA.replace("株を15分足で判定すること・", "株を15分足で判定すること（信越化学工業は1時間足。2026-11-27。任天堂は1時間足、ホンダと三菱商事は5分足。2026-11-29）・") +
-        "信越化学工業・任天堂の MACD の枠は1時間足の新しい120本で、アプリの1時間足のチャートの枠と同じです。ホンダ・三菱商事の MACD の枠は5分足の新しい120本で、アプリの5分足のチャートの枠と同じです。",
+      ITEM10_JA.replace("株を15分足で判定すること・", "株を15分足で判定すること（信越化学工業は1時間足。2026-11-27。任天堂・東京エレクトロン・キーエンス・テスラ・メタは1時間足、三菱UFJフィナンシャル・グループ・トヨタ自動車・マイクロソフトは30分足、ホンダ・三菱商事・ファーストリテイリングは5分足。2026-11-29）・") +
+        "信越化学工業・任天堂・東京エレクトロン・キーエンス・テスラ・メタの MACD の枠は1時間足の新しい120本で、アプリの1時間足のチャートの枠と同じです。三菱UFJフィナンシャル・グループ・トヨタ自動車・マイクロソフトの MACD の枠は30分足の新しい120本で、アプリの30分足のチャートの枠と同じです。ホンダ・三菱商事・ファーストリテイリングの MACD の枠は5分足の新しい120本で、アプリの5分足のチャートの枠と同じです。",
     );
-    expect(notes).toContain("決まりは FX の「MACD の逆張り」と同じで、見るのは15分足（信越化学工業・任天堂は1時間足、ホンダ・三菱商事は5分足）の確定ごとです。");
+    expect(notes).toContain("決まりは FX の「MACD の逆張り」と同じで、見るのは15分足（信越化学工業・任天堂・東京エレクトロン・キーエンス・テスラ・メタは1時間足、三菱UFJフィナンシャル・グループ・トヨタ自動車・マイクロソフトは30分足、ホンダ・三菱商事・ファーストリテイリングは5分足）の確定ごとです。");
     // v44: 7267.T's 5-minute closes and bars as Yahoo's answer of 2026-11-29 was seen (its rows' times only), and the
     // delay on 5-minute bars not measured
-    expect(notes).toContain("ホンダ・三菱商事は5分足で、足は 9:05〜11:25 と 12:30〜15:20 に始まり、それぞれ5分後に確定します。15:20 の足は取引時間の最後の足で、大引けの 15:30 に確定します。前場の引け（11:30）の値段は1本の足〈11:30〜11:35〉になります。9:00 の足は、見た2日とも Yahoo では空でした。その日のうちは、大引けの 15:30 の値段が 15:20 の足の終値になります（取引時間の後の答えで見たもので、取引時間中の答えでは、まだ見ていません）。2026-11-29 に、Yahoo のホンダ・三菱商事の5分足の時刻の並びだけを見ました）");
-    expect(notes).toContain("ホンダ・三菱商事の5分足でも同じく、11:30〜11:35 の足ではメールを送りません（コードから数えたもので、昼休みの間の Yahoo の答えは、まだ見ていません）。");
-    expect(notes).toContain("15分足と5分足（ホンダ・三菱商事）で実際に何分後になるかは、まだ測っていません。5分足（ホンダ・三菱商事）では、15分の遅れは足3本ほどです。読み込みで判定するのは、その時に確定している一番新しい足だけなので、5分足（ホンダ・三菱商事）では、読み込みが5分ほど止まると、その間の足のメールは出ません");
+    expect(notes).toContain("5分足のホンダ・三菱商事・ファーストリテイリングは、足が 9:05〜11:25 と 12:30〜15:20 に始まり、それぞれ5分後に確定します。15:20 の足は取引時間の最後の足で、大引けの 15:30 に確定します。前場の引け（11:30）の値段は1本の足〈11:30〜11:35〉になります。9:00 の足は、見た2日とも Yahoo では空でした。その日のうちは、大引けの 15:30 の値段が 15:20 の足の終値になります（取引時間の後の答えで見たもので、取引時間中の答えでは、まだ見ていません）。2026-11-29 に、Yahoo のホンダ・三菱商事の5分足の時刻の並びだけを見ました〈ファーストリテイリングの5分足は見ていません〉）");
+    expect(notes).toContain("5分足（ホンダ・三菱商事・ファーストリテイリング）の 11:30〜11:35 の足と、30分足（三菱UFJフィナンシャル・グループ・トヨタ自動車）の 11:30〜12:00 の足でも同じく、メールを送りません（コードから数えたもので、昼休みの間の Yahoo の答えは、まだ見ていません）。");
+    expect(notes).toContain("15分足と、30分足（三菱UFJフィナンシャル・グループ・トヨタ自動車）と5分足（ホンダ・三菱商事・ファーストリテイリング）で実際に何分後になるかは、まだ測っていません。5分足（ホンダ・三菱商事・ファーストリテイリング）では、15分の遅れは足3本ほどです。読み込みで判定するのは、その時に確定している一番新しい足だけなので、5分足（ホンダ・三菱商事・ファーストリテイリング）では、読み込みが5分ほど止まると、その間の足のメールは出ません");
     expect(notes).toContain("株では測っていません。5ペアで測った数字は、株には当てはまりません。");
     // none of docs §8.133's numbers (the 95% rule's), nor that a price always comes back
     for (const no of ["1,696回", "99.36%", "−1,837.40%", "95%", "必ず戻"]) expect(`${intro}\n${notes}`, no).not.toContain(no);
-    fireEvent.click(screen.getByTestId("signal-alert-stockmacd-7203.T-15min"));
-    await waitFor(() => expect(call).toHaveBeenCalledWith({ action: "set", pair: "7203.T", interval: "15min", on: true, rule: "stockmacd", lang: "ja" }));
-    await waitFor(() => expect((screen.getByTestId("signal-alert-stockmacd-7203.T-15min") as HTMLInputElement).checked).toBe(true));
+    fireEvent.click(screen.getByTestId("signal-alert-stockmacd-9432.T-15min"));
+    await waitFor(() => expect(call).toHaveBeenCalledWith({ action: "set", pair: "9432.T", interval: "15min", on: true, rule: "stockmacd", lang: "ja" }));
+    await waitFor(() => expect((screen.getByTestId("signal-alert-stockmacd-9432.T-15min") as HTMLInputElement).checked).toBe(true));
     // v43: a tick of 4063.T saves its '15min' row, as every share's
     fireEvent.click(screen.getByTestId("signal-alert-stockmacd-4063.T-15min"));
     await waitFor(() => expect(call).toHaveBeenCalledWith({ action: "set", pair: "4063.T", interval: "15min", on: true, rule: "stockmacd", lang: "ja" }));
@@ -1834,7 +2084,7 @@ describe("#391 the MACD email on shares in the settings", () => {
     fireEvent.click(await screen.findByTestId("signal-alerts-rule-stockmacd"));
     expect(screen.getByTestId("stockmacd-chart-4063.T").textContent).toBe("Emails judged on 1-hour bars");
     expect(screen.getByTestId("stockmacd-chart-7267.T").textContent).toBe("Emails judged on 5-minute bars");
-    expect(screen.getByTestId("signal-alerts-indicator-intro").textContent).toContain("on US and Japanese stocks' 15-minute charts (the 1-hour chart for Shin-Etsu Chemical, 4063.T, and Nintendo, 7974.T, and the 5-minute chart for Honda Motor, 7267.T, and Mitsubishi Corporation, 8058.T). When a bar closes with");
+    expect(screen.getByTestId("signal-alerts-indicator-intro").textContent).toContain("on US and Japanese stocks' 15-minute charts (the 1-hour chart for Shin-Etsu Chemical, 4063.T, Nintendo, 7974.T, Tokyo Electron, 8035.T, Keyence, 6861.T, Tesla, TSLA, and Meta, META, the 30-minute chart for Mitsubishi UFJ Financial Group, 8306.T, Toyota Motor, 7203.T, and Microsoft, MSFT, and the 5-minute chart for Honda Motor, 7267.T, Mitsubishi Corporation, 8058.T, and Fast Retailing, 9983.T). When a bar closes with");
     cleanup();
     const v42 = payload();
     delete (v42.indicator.stockmacd as Record<string, unknown>).charts;
@@ -1885,7 +2135,7 @@ describe("v42 the stock MACD tab: the count, the search, the refusals and the ow
     const shares = JSON.parse(
       `{"${OWN}":${JSON.stringify(share())},"BRK-B":{"name":"","last_bar_at":"not a time","bars":12.5,"stale":"yes"},` +
         `"130A.T":{"name":null,"last_bar_at":null,"bars":null,"stale":true},"not a share":${JSON.stringify(share())},` +
-        `"__proto__":${JSON.stringify(share({ stale: true }))},"AAPL":"not an object","7203.T":null}`,
+        `"__proto__":${JSON.stringify(share({ stale: true }))},"AAPL":"not an object","9432.T":null}`,
     );
     expect(Object.keys(shares)).toContain("__proto__");
     const s = status(block({ followed: 31, shares }));
@@ -1912,7 +2162,7 @@ describe("v42 the stock MACD tab: the count, the search, the refusals and the ow
     });
     // v43: `charts`, the shares judged on another chart, keyed by the symbol: kept for a share symbol and a chart a share
     // may be judged on ("15min", "1h"); any other key or value dropped ("__proto__" an own key never the prototype)
-    const charts = JSON.parse('{"4063.T":"1h","AAPL":"15min","IBM":"4h","not a share":"1h","__proto__":"1h","7203.T":null,"9984.T":1}');
+    const charts = JSON.parse('{"4063.T":"1h","AAPL":"15min","IBM":"4h","not a share":"1h","__proto__":"1h","9432.T":null,"9984.T":1}');
     const c = status(block({ charts })).indicator!.stockmacd!.charts;
     expect(c).toEqual({ "4063.T": "1h", AAPL: "15min" });
     expect(Object.getPrototypeOf(c)).toBe(Object.prototype);
@@ -2187,7 +2437,7 @@ describe("v42 the stock MACD tab: the count, the search, the refusals and the ow
     const shares = {
       // 15:30 UTC is 00:30 the next day in Japan
       [OWN]: share({ last_bar_at: "2026-11-10T15:30:00.000Z", bars: 412, stale: true }),
-      "7203.T": share({ name: null, last_bar_at: "2026-11-21T06:15:00.000Z", bars: 600, stale: false }),
+      "9432.T": share({ name: null, last_bar_at: "2026-11-21T06:15:00.000Z", bars: 600, stale: false }),
       "BRK-B": share({ name: null, last_bar_at: null, bars: null, stale: false }),
       "130A.T": share({ name: "Example Works", last_bar_at: null, bars: 599, stale: true }),
     };
@@ -2276,7 +2526,7 @@ describe("v42 the migration file (supabase/migrations/20261122010000_stockmacd_a
     for (const p of pats) expect(p, p).not.toContain("\\");
     expect(pats.map((p) => p.replace("[.]", "\\."))).toEqual([us, jp, us, jp, us, jp]);
     // ([.] and \. are the same in a regex: both take the same made-up inputs)
-    for (const v of ["7203.T", "130A.T", "7203xT", "7203.TT", "AAPL", "BRK-B"]) expect(new RegExp(pats[1]).test(v), v).toBe(new RegExp(jp).test(v));
+    for (const v of ["9432.T", "130A.T", "7203xT", "9432.TT", "AAPL", "BRK-B"]) expect(new RegExp(pats[1]).test(v), v).toBe(new RegExp(jp).test(v));
   });
 
   it("each revoke right after its create; the grants; the table's rights and row level security, no policy; both functions security definer on search_path public", () => {
@@ -2416,8 +2666,12 @@ const yahooAnswer = (sym: string, interval: string | null = "15m") => {
   const seen = clock - world.yahooLag;
   const hourly = interval === "60m";
   const five = interval === "5m";
-  const S = hourly ? HOURLY : five ? FIVE : sym.endsWith(".T") ? TOKYO : { times, ends, closes };
-  const back = (hourly ? 365 : five ? 31 : 60) * 24 * H;
+  // v45: a Tokyo share's `30m` answer, THIRTY's bars (Yahoo's `60d` is sixty trading days, some 88 calendar days); a US
+  // share's `30m` answer US30's, its `60m` answer US60's (the review of 2026-11-29: MSFT and TSLA read to the mail)
+  const thirty = interval === "30m";
+  const us = !sym.endsWith(".T");
+  const S = hourly ? (us ? US60 : HOURLY) : five ? FIVE : thirty ? (us ? US30 : THIRTY) : sym.endsWith(".T") ? TOKYO : { times, ends, closes };
+  const back = (hourly ? 365 : five ? 31 : thirty ? 88 : 60) * 24 * H;
   let last = -1;
   let from = 0;
   for (let k = 0; k < N && S.times[k] <= seen; k++) {
@@ -2439,7 +2693,7 @@ const yahooAnswer = (sym: string, interval: string | null = "15m") => {
   }
   // (v44: the lunch break on the 5-minute answer, above)
   const local = (((seen + 9 * H) % (24 * H)) + 24 * H) % (24 * H);
-  const lunch = five && local > (11 * 60 + 30) * MIN && local < (12 * 60 + 30) * MIN;
+  const lunch = (five || thirty) && !us && local > (11 * 60 + 30) * MIN && local < (12 * 60 + 30) * MIN;
   const market = lunch ? seen - (local - (11 * 60 + 30) * MIN) : seen;
   return { chart: { result: [{ meta: { symbol: sym, gmtoffset: -14400, regularMarketPrice: q.close[q.close.length - 1], regularMarketTime: Math.floor(market / 1000) }, timestamp: ts, indicators: { quote: [q] } }] } };
 };
@@ -2752,14 +3006,14 @@ describe("v44 7267.T on the 5-minute chart: its signal, its row and its mail, wo
     expect(sell.text).toContain("ホンダ（7267.T、東証）の5分足で、MACD の逆張りの売り（SELL）の合図が出ました。株の売りは空売りです。");
   });
 
-  it("a signal off its share's chart is refused: 7267.T's on '15min' or '1h', 4063.T's or 7203.T's on '5min'", () => {
+  it("a signal off its share's chart is refused: 7267.T's on '15min' or '1h', 4063.T's or 9432.T's on '5min'", () => {
     const s = fiveSig(F_BUY);
-    for (const [pair, interval] of [["7267.T", "15min"], ["7267.T", "1h"], ["4063.T", "5min"], ["7203.T", "5min"]]) {
+    for (const [pair, interval] of [["7267.T", "15min"], ["7267.T", "1h"], ["4063.T", "5min"], ["9432.T", "5min"]]) {
       expect(() => renderStockMail({ ...s, pair, interval }, "ja"), `${pair} ${interval}`).toThrow(/is not judged on/);
     }
   });
 
-  it("4063.T's mail names the other shares as \"15-minute, except those given a chart of their own\" (v44), and 7203.T's 15-minute mail is word for word as before", () => {
+  it("4063.T's mail names the other shares as \"15-minute, except those given a chart of their own\" (v44), and 9432.T's 15-minute mail is word for word as before", () => {
     expect(renderStockMail(hourSig(H_MID), "ja").text).toContain(ITEM10_1H_JA);
     expect(renderStockMail(hourSig(H_MID), "en").text).toContain(ITEM10_1H_EN);
     expect(renderStockMail(tokyoSig(T_MID), "ja").text).toContain(ITEM10_JA);
@@ -2835,8 +3089,12 @@ describe("v41 the shares' run: the real index.ts replayed over fake tables (spec
     // (v42: a share of any shape, BRK-B's dash too)
     // (v43: 4063.T's on its 1-hour chart, `60m` over `1y`, the live chart's read of that chart; v44: 7267.T's on its
     // 5-minute chart, `5m` over `1mo`, the live chart's read of that chart)
+    // (v45: every share on its own chart's read, the map's: `60m` over `1y`, `30m` over `60d`, `5m` over `1mo`, else `15m`
+    // over `60d`)
+    const READ: Record<string, string> = { "1h": "60m 1y", "30min": "30m 60d", "5min": "5m 1mo", "15min": "15m 60d" };
     for (const y of world.yahoo) {
-      expect(y).toMatch(y.startsWith("4063.T ") ? /^4063\.T 60m 1y$/ : y.startsWith("7267.T ") ? /^7267\.T 5m 1mo$/ : /^[A-Z0-9.-]+ 15m 60d$/);
+      expect(y).toMatch(/^[A-Z0-9.-]+ [0-9]+m [0-9a-z]+$/);
+      expect(y.slice(y.indexOf(" ") + 1), y).toBe(READ[stockmacdChartOf(y.split(" ")[0])]);
     }
   };
 
@@ -2845,7 +3103,7 @@ describe("v41 the shares' run: the real index.ts replayed over fake tables (spec
     world.failPlanFor.add("userB");
     const s0 = await fresh(after(I_BUY, 0));
     expect(s0).toMatchObject({ ok: true, mode: "stocks", subscriptions: 2, sent: 1, not_allowed: 1 });
-    expect(String(s0.version)).toMatch(/^signal-alerts-v44-/);
+    expect(String(s0.version)).toMatch(/^signal-alerts-v45-/);
     // (the follower whose lookup failed got no row: said, with no name)
     expect(readOf(s0)).toMatchObject({
       pair: SYM, due: iso(closeOf(I_BUY)), bars: I_BUY + 1, newest: dt(times[I_BUY]), close: closes[I_BUY], judged: true, signals: ["stockmacd:BUY"],
@@ -2920,7 +3178,7 @@ describe("v41 the shares' run: the real index.ts replayed over fake tables (spec
       due: iso(T.ends[T_MID] + STEP), newest: dt(T.times[T_MID]), close: T.closes[T_MID], judged: true, signals: ["stockmacd:SELL"], fade: { fresh: true, entry: "SELL", price: T.closes[T_MID] },
     });
     expect(readOf(s1, T.sym)!.judged_after_ms).toBeGreaterThanOrEqual(15 * MIN);
-    expect(mails()).toEqual(["userA: 【Sextant】トヨタ自動車（7203.T）15分足 売り（SELL・空売り）: 青い線が上の端の96%で確定（株の MACD）"]);
+    expect(mails()).toEqual(["userA: 【Sextant】NTT（9432.T）15分足 売り（SELL・空売り）: 青い線が上の端の96%で確定（株の MACD）"]);
     expect(world.sent[0].text).toBe(renderStockMail(tokyoSig(T_MID), "ja").text);
     expect(world.sent[0].text).toContain(`\n\n${ITEM8_TOKYO_JA}${ITEM8_ARRIVE_JA}\n\n`);
     expect(world.sent[0].text).toContain(`\nこの足の終値: ${T.closes[T_MID].toFixed(1)}円\n\n`);
@@ -3083,25 +3341,25 @@ describe("v41 the shares' run: the real index.ts replayed over fake tables (spec
       logged.push(args.map(String).join(" "));
     });
     try {
-      world.subs = [follow("userA"), follow("userA", "MSFT")];
+      world.subs = [follow("userA"), follow("userA", "AMZN")];
       world.alertsThrowFor.add(SYM);
       const h = await instance();
       const s0 = await run(h, after(I_BUY, 0));
       expect(readOf(s0, SYM)).toMatchObject({ judged: true, signals: [] });
       expect(readOf(s0, SYM)!.fade).toEqual({ fresh: true, entry: "BUY", price: closes[I_BUY], error: "failed" });
-      expect(readOf(s0, "MSFT")).toMatchObject({ judged: true, signals: ["stockmacd:BUY"], fade: { fresh: true, entry: "BUY", price: closes[I_BUY] } });
-      expect(mails()).toEqual(["userA: 【Sextant】マイクロソフト（MSFT）15分足 買い（BUY）: 青い線が下の端の96%で確定（株の MACD）"]);
+      expect(readOf(s0, "AMZN")).toMatchObject({ judged: true, signals: ["stockmacd:BUY"], fade: { fresh: true, entry: "BUY", price: closes[I_BUY] } });
+      expect(mails()).toEqual(["userA: 【Sextant】アマゾン（AMZN）15分足 買い（BUY）: 青い線が下の端の96%で確定（株の MACD）"]);
       const failed = logged.filter((l) => l.startsWith("stockmacd failed:"));
       expect(failed).toHaveLength(1);
       expect(failed[0]).toContain("AAPL");
       expect(failed[0]).toContain("(url)");
       for (const no of ["sb.test", "userA", "example.test"]) expect(failed[0], no).not.toContain(no);
-      // the same instance, a minute on: AAPL is read and judged again (MSFT's bar is settled), and mailed
+      // the same instance, a minute on: AAPL is read and judged again (AMZN's bar is settled), and mailed
       world.alertsThrowFor.clear();
       const s1 = await run(h, after(I_BUY, 1));
       expect(s1.reads!.map((r) => r.pair)).toEqual([SYM]);
       expect(readOf(s1, SYM)).toMatchObject({ judged: true, signals: ["stockmacd:BUY"], fade: { fresh: true, entry: "BUY" } });
-      expect(mails()).toEqual(["userA: 【Sextant】マイクロソフト（MSFT）15分足 買い（BUY）: 青い線が下の端の96%で確定（株の MACD）", `userA: ${BUY_SUBJECT}`]);
+      expect(mails()).toEqual(["userA: 【Sextant】アマゾン（AMZN）15分足 買い（BUY）: 青い線が下の端の96%で確定（株の MACD）", `userA: ${BUY_SUBJECT}`]);
       clean();
       // Yahoo failing for a read: said, nothing judged
       resetWorld();
@@ -3181,8 +3439,8 @@ describe("v41 the shares' run: the real index.ts replayed over fake tables (spec
     const n = world.yahoo.length;
     expect((await fresh(end + 61 * MIN)).reads).toEqual([]);
     expect(world.yahoo).toHaveLength(n);
-    // 4063.T read on `60m` over `1y`, 7203.T on `15m` over `60d` (its made bars end before this date: no session)
-    expect([...new Set(world.yahoo)].sort()).toEqual(["4063.T 60m 1y", "7203.T 15m 60d"]);
+    // 4063.T read on `60m` over `1y`, 9432.T on `15m` over `60d` (its made bars end before this date: no session)
+    expect([...new Set(world.yahoo)].sort()).toEqual(["4063.T 60m 1y", "9432.T 15m 60d"]);
     expect(readOf(s1, TOKYO.sym)).toMatchObject({ skipped: "no_session" });
     expect(world.sent).toHaveLength(2);
     clean();
@@ -3254,11 +3512,84 @@ describe("v41 the shares' run: the real index.ts replayed over fake tables (spec
     expect(readOf(s2, S.sym)).toMatchObject({ newest: dt(S.times[F_BUY + 1]), judged: true, signals: [], fade: { fresh: true, entry: null, price: null } });
     expect(world.sent).toHaveLength(2);
     expect(world.alerts).toHaveLength(2);
-    // 7267.T read on `5m` over `1mo`, 7203.T on `15m` over `60d` (its made bars end before this date: no session)
-    expect([...new Set(world.yahoo)].sort()).toEqual(["7203.T 15m 60d", "7267.T 5m 1mo"]);
+    // 7267.T read on `5m` over `1mo`, 9432.T on `15m` over `60d` (its made bars end before this date: no session)
+    expect([...new Set(world.yahoo)].sort()).toEqual(["7267.T 5m 1mo", "9432.T 15m 60d"]);
     expect(readOf(s1, TOKYO.sym)).toMatchObject({ skipped: "no_session" });
     clean();
   });
+
+
+  it("v45: 8306.T, followed by its '15min' rows, is read on its 30-minute chart (`30m` over `60d`) and judged at its 30-minute closes, Yahoo 15 minutes behind: each follower mailed once with the '30min' signal, its row '30min' and v8", async () => {
+    const S = THIRTY;
+    const jstMin = (ms: number) => (((ms + 9 * H) % (24 * H)) + 24 * H) % (24 * H) / MIN;
+    // the first entry on a bar inside the morning (9:00 … 10:30) or the afternoon (12:30 … 14:30), the bar after none
+    let i = -1;
+    for (let k = 700; k < N - 2 && i < 0; k++) {
+      const m = jstMin(S.times[k]);
+      if (((m >= 540 && m <= 630) || (m >= 750 && m <= 870)) && mEntryAt(k) !== null && mEntryAt(k + 1) === null) i = k;
+    }
+    expect(i).toBeGreaterThan(0);
+    const end = S.ends[i];
+    expect(end - S.times[i]).toBe(30 * MIN);
+    const side = mEntryAt(i)!.side;
+    world.subs = [follow("userA", S.sym), follow("userB", S.sym, "en"), follow("userC", TOKYO.sym)];
+    world.yahooLag = 15 * MIN;
+    const s1 = await fresh(end + 15 * MIN + 1_000);
+    expect(readOf(s1, S.sym)).toMatchObject({ due: iso(end), newest: dt(S.times[i]), close: S.closes[i], judged: true, signals: [`stockmacd:${side}`], fade: { fresh: true, entry: side, price: S.closes[i] } });
+    expect(Number(readOf(s1, S.sym)!.bars)).toBeGreaterThanOrEqual(600);
+    expect(s1).toMatchObject({ sent: 2 });
+    expect([...new Set(world.yahoo)].filter((y) => y.startsWith("8306.T "))).toEqual(["8306.T 30m 60d"]);
+    const buy = side === "BUY";
+    expect(mails()).toEqual([
+      `userA: 【Sextant】三菱UFJフィナンシャル・グループ（8306.T）30分足 ${buy ? "買い（BUY）" : "売り（SELL・空売り）"}: 青い線が${buy ? "下" : "上"}の端の96%で確定（株の MACD）`,
+      `userB: [Sextant] Mitsubishi UFJ Financial Group (8306.T) 30-minute ${buy ? "BUY" : "SELL (short sale)"}: the MACD line closed at 96% of the ${buy ? "bottom" : "top"} (Stock MACD)`,
+    ]);
+    // the rows: interval '30min' and the 30-minute chart's id, though the follow is the '15min' row
+    const rows = () => world.alerts.map((r) => [r.user_id, r.pair, r.interval, r.rule, r.bar_time, r.closed_at, r.side, r.entry, r.stop, r.target]);
+    expect(rows()).toEqual(["userA", "userB"].map((u) => [u, S.sym, "30min", V8_ID, iso(S.times[i]), iso(end), side, S.closes[i], null, null]));
+    // read again within the half hour, fresh instances each: the same bar, nobody mailed twice
+    for (const m of [16, 20, 29]) expect((await fresh(end + m * MIN + 1_000)).sent ?? 0, `minute ${m}`).toBe(0);
+    clean();
+  });
+  // the review of 2026-11-29: the US shares on their own charts read to the mail, MSFT on `30m` and TSLA on `60m` (each
+  // given the US bars of its chart, US30 and US60), Yahoo's US prices not behind
+  for (const c of [
+    { S: US30, entryAt: u30EntryAt, chart: "30min", read: "MSFT 30m 60d", id: V8_ID, len: 30 * MIN, ja: "マイクロソフト（MSFT）30分足", en: "Microsoft (MSFT) 30-minute" },
+    { S: US60, entryAt: u60EntryAt, chart: "1h", read: "TSLA 60m 1y", id: V6_ID, len: 60 * MIN, ja: "テスラ（TSLA）1時間足", en: "Tesla (TSLA) 1-hour" },
+  ] as const) {
+    it(`v45: ${c.S.sym}, followed by its '15min' rows, is read on its own chart (${c.read.split(" ").slice(1).join(" over ")}) and judged at its ${c.chart} closes: each follower mailed once with the '${c.chart}' signal, its row '${c.chart}' and its chart's id`, async () => {
+      const S = c.S;
+      expect(stockmacdChartOf(S.sym)).toBe(c.chart);
+      // the first entry on a bar inside the session (opening 9:30 … 14:00 New York), the bar after none
+      let i = -1;
+      for (let k = 700; k < N - 2 && i < 0; k++) {
+        const m = localOf(S.sym, S.times[k]).min;
+        if (m >= 9 * 60 + 30 && m <= 14 * 60 && c.entryAt(k) !== null && c.entryAt(k + 1) === null) i = k;
+      }
+      expect(i).toBeGreaterThan(0);
+      const end = S.ends[i];
+      expect(end - S.times[i]).toBe(c.len);
+      // its close is one of the chart's closes
+      expect(stockCloseDue(S.sym, end + 30_000)).toBe(end);
+      const side = c.entryAt(i)!.side;
+      world.subs = [follow("userA", S.sym), follow("userB", S.sym, "en")];
+      const s1 = await fresh(end + 1 * MIN + 1_000);
+      expect(readOf(s1, S.sym)).toMatchObject({ due: iso(end), newest: dt(S.times[i]), close: S.closes[i], judged: true, signals: [`stockmacd:${side}`], fade: { fresh: true, entry: side, price: S.closes[i] } });
+      expect(Number(readOf(s1, S.sym)!.bars)).toBeGreaterThanOrEqual(600);
+      expect(s1).toMatchObject({ sent: 2 });
+      expect([...new Set(world.yahoo)]).toEqual([c.read]);
+      const buy = side === "BUY";
+      expect(mails()).toEqual([
+        `userA: 【Sextant】${c.ja} ${buy ? "買い（BUY）" : "売り（SELL・空売り）"}: 青い線が${buy ? "下" : "上"}の端の96%で確定（株の MACD）`,
+        `userB: [Sextant] ${c.en} ${buy ? "BUY" : "SELL (short sale)"}: the MACD line closed at 96% of the ${buy ? "bottom" : "top"} (Stock MACD)`,
+      ]);
+      const rows = () => world.alerts.map((r) => [r.user_id, r.pair, r.interval, r.rule, r.bar_time, r.closed_at, r.side, r.entry, r.stop, r.target]);
+      expect(rows()).toEqual(["userA", "userB"].map((u) => [u, S.sym, c.chart, c.id, iso(S.times[i]), iso(end), side, S.closes[i], null, null]));
+      // read again within the half hour, fresh instances each: the same bar, nobody mailed twice
+      for (const m of [2, 10, 29]) expect((await fresh(end + m * MIN + 1_000)).sent ?? 0, `minute ${m}`).toBe(0);
+      clean();
+    });
+  }
 
   it("v44: the 11:30 auction bar of 7267.T is never mailed, its BUY notwithstanding: through the lunch break Yahoo's last trade stays at 11:30 (assumed, not seen), so it closes only once the 12:30 bar is in, past 45 minutes; the 11:25 bar before it is judged at 11:45, the 12:30 bar after it at 12:50", async () => {
     const S = FIVE;
@@ -3314,10 +3645,13 @@ describe("v41 the shares' run: the real index.ts replayed over fake tables (spec
   });
 
   describe("the run's time budget (spec 3.3 item 10)", () => {
-    const US = STOCKMACD_PAIRS.filter((p) => !p.endsWith(".T"));
+    // v45: Microsoft is judged on 30-minute bars and Meta and Tesla on 1-hour bars, due at other minutes; in their places
+    // three US shares on the 15-minute chart that no map names (IBM, CSCO, ORCL), so the eight are due together as before
+    const SUB: Record<string, string> = { MSFT: "IBM", META: "CSCO", TSLA: "ORCL" };
+    const US = STOCKMACD_PAIRS.filter((p) => !p.endsWith(".T")).map((p) => SUB[p] ?? p);
 
     it("with slow Yahoo reads (10 seconds each) no read is started once 30 seconds have passed; the shares left are said as skipped: \"budget\" and are read first by the next run; took_ms says how long the run took", async () => {
-      expect(US).toEqual(["NVDA", "INTC", "AAPL", "MSFT", "GOOGL", "AMZN", "META", "TSLA"]);
+      expect(US).toEqual(["NVDA", "INTC", "AAPL", "IBM", "GOOGL", "AMZN", "CSCO", "ORCL"]);
       world.subs = US.map((p) => follow("userA", p));
       world.yahooDelayMs = 10_000;
       // (Yahoo sixteen minutes behind: the bar due is not in, so no close is done and every share stays to be read)
@@ -3327,7 +3661,7 @@ describe("v41 the shares' run: the real index.ts replayed over fake tables (spec
       // reads start at 0, 10 and 20 seconds; at 30 seconds the budget is reached: none started after
       expect(s0.reads!.map((r) => [r.pair, r.skipped ?? "read"])).toEqual([
         ["NVDA", "read"], ["INTC", "read"], ["AAPL", "read"],
-        ["MSFT", "budget"], ["GOOGL", "budget"], ["AMZN", "budget"], ["META", "budget"], ["TSLA", "budget"],
+        ["IBM", "budget"], ["GOOGL", "budget"], ["AMZN", "budget"], ["CSCO", "budget"], ["ORCL", "budget"],
       ]);
       expect(s0.reads!.filter((r) => r.skipped === "budget").every((r) => Object.keys(r).sort().join() === "pair,skipped")).toBe(true);
       expect(world.yahoo.map((y) => y.split(" ")[0])).toEqual(["NVDA", "INTC", "AAPL"]);
@@ -3340,13 +3674,13 @@ describe("v41 the shares' run: the real index.ts replayed over fake tables (spec
       // a minute ago (in reverse too)
       const s1 = await run(h, after(I_BUY + 1, 1));
       expect(s1.reads!.map((r) => [r.pair, r.skipped ?? "read"])).toEqual([
-        ["TSLA", "read"], ["META", "read"], ["AMZN", "read"],
-        ["GOOGL", "budget"], ["MSFT", "budget"], ["AAPL", "budget"], ["INTC", "budget"], ["NVDA", "budget"],
+        ["ORCL", "read"], ["CSCO", "read"], ["AMZN", "read"],
+        ["GOOGL", "budget"], ["IBM", "budget"], ["AAPL", "budget"], ["INTC", "budget"], ["NVDA", "budget"],
       ]);
-      expect(world.yahoo.map((y) => y.split(" ")[0]).slice(3)).toEqual(["TSLA", "META", "AMZN"]);
-      // and the one after (even): MSFT and GOOGL, never read, first, in the subscriptions' order; then the oldest read
+      expect(world.yahoo.map((y) => y.split(" ")[0]).slice(3)).toEqual(["ORCL", "CSCO", "AMZN"]);
+      // and the one after (even): IBM and GOOGL, never read, first, in the subscriptions' order; then the oldest read
       const s2 = await run(h, after(I_BUY + 1, 2));
-      expect(s2.reads!.map((r) => [r.pair, r.skipped ?? "read"]).slice(0, 3)).toEqual([["MSFT", "read"], ["GOOGL", "read"], ["NVDA", "read"]]);
+      expect(s2.reads!.map((r) => [r.pair, r.skipped ?? "read"]).slice(0, 3)).toEqual([["IBM", "read"], ["GOOGL", "read"], ["NVDA", "read"]]);
       clean();
     });
 
@@ -3510,7 +3844,7 @@ describe("v41 the shares' run: the real index.ts replayed over fake tables (spec
   describe("v42 the refusals (spec 4.2)", () => {
     it("set: lowercase, no .T, a trailing space, the 1-hour chart, a pair that is not a string: 400 invalid_request, nothing read, searched or saved", async () => {
       const h = await instance();
-      for (const [pair, interval] of [["aapl", "15min"], ["7203", "15min"], ["IBM ", "15min"], ["7203.t", "15min"], ["AAPL", "1h"], ["7203.T", "1h"], [123, "15min"], [null, "15min"]]) {
+      for (const [pair, interval] of [["aapl", "15min"], ["7203", "15min"], ["IBM ", "15min"], ["7203.t", "15min"], ["AAPL", "1h"], ["9432.T", "1h"], [123, "15min"], [null, "15min"]]) {
         const a = await call(h, "userA", { action: "set", pair, interval, on: true, rule: "stockmacd", lang: "ja" });
         expect([a.status, a.body], String(pair)).toEqual([400, { ok: false, error: "invalid_request" }]);
         const b = await call(h, "userA", { action: "set", pair, interval, on: false, rule: "stockmacd", lang: "ja" });
@@ -3771,37 +4105,37 @@ describe("v41 the shares' run: the real index.ts replayed over fake tables (spec
 
   describe("v42 the status call's stockmacd block (spec 4.2)", () => {
     const T0 = Date.parse("2026-11-22T12:00:00Z");
-    it("v43: the block's `charts` is 4063.T's 1-hour chart, whoever follows what; 4063.T's own row stays '15min' in pairs and subscriptions; the test mail names its row by its 1-hour chart and 7203.T's by its 15-minute one", async () => {
+    it("v43: the block's `charts` is 4063.T's 1-hour chart, whoever follows what; 4063.T's own row stays '15min' in pairs and subscriptions; the test mail names its row by its 1-hour chart and 9432.T's by its 15-minute one", async () => {
       world.subs = [
         { ...follow("userA", "4063.T"), created_at: "2026-11-22T09:00:00.000Z" },
-        { ...follow("userA", "7203.T"), created_at: "2026-11-22T10:00:00.000Z" },
+        { ...follow("userA", "9432.T"), created_at: "2026-11-22T10:00:00.000Z" },
       ];
       const h = await instance();
       clock = T0;
       const a = await call(h, "userA", { action: "status" });
       expect(a.status).toBe(200);
-      expect(a.body.indicator!.stockmacd).toMatchObject({ intervals: ["15min"], charts: { "4063.T": "1h", "7267.T": "5min", "7974.T": "1h", "8058.T": "5min" } });
+      expect(a.body.indicator!.stockmacd).toMatchObject({ intervals: ["15min"], charts: V45_MAP });
       expect((a.body.subscriptions as Array<Record<string, unknown>>).filter((x) => x.rule === "stockmacd")).toEqual([
         { pair: "4063.T", interval: "15min", rule: "stockmacd" },
-        { pair: "7203.T", interval: "15min", rule: "stockmacd" },
+        { pair: "9432.T", interval: "15min", rule: "stockmacd" },
       ]);
       // read by the screen: the tick is the '15min' row, and the note beside 4063.T says its emails' chart
       const n = normalizeAlertSettings(a.body)!;
-      expect(n.indicator!.stockmacd!.charts).toEqual({ "4063.T": "1h", "7267.T": "5min", "7974.T": "1h", "8058.T": "5min" });
+      expect(n.indicator!.stockmacd!.charts).toEqual(V45_MAP);
       // a user with no row is sent the same map
-      expect((await call(h, "userB", { action: "status" })).body.indicator!.stockmacd).toMatchObject({ charts: { "4063.T": "1h", "7267.T": "5min", "7974.T": "1h", "8058.T": "5min" } });
+      expect((await call(h, "userB", { action: "status" })).body.indicator!.stockmacd).toMatchObject({ charts: V45_MAP });
       const t = await call(h, "userA", { action: "test", lang: "ja" });
       expect(t.status).toBe(200);
       expect(world.sent).toHaveLength(1);
       expect(world.sent[0].text).toBe(
-        renderTestMail([{ pair: "4063.T", interval: "1h", rule: "stockmacd" }, { pair: "7203.T", interval: "15min", rule: "stockmacd" }], "ja").text,
+        renderTestMail([{ pair: "4063.T", interval: "1h", rule: "stockmacd" }, { pair: "9432.T", interval: "15min", rule: "stockmacd" }], "ja").text,
       );
-      expect(world.sent[0].text).toContain("4063.T 1時間足（株の MACD）、7203.T 15分足（株の MACD）");
+      expect(world.sent[0].text).toContain("4063.T 1時間足（株の MACD）、9432.T 15分足（株の MACD）");
     });
     it("pairs: the 22, then the user's own '15min' shares in their rows' order; shares keyed by the symbol; followed counts every user's; another user's share never in pairs or shares; no user id anywhere in the answer", async () => {
       world.subs = [
         { ...follow("userA", "NEWB"), created_at: "2026-11-22T10:00:00.000Z" },
-        { ...follow("userA", "7203.T"), created_at: "2026-11-22T09:00:00.000Z" },
+        { ...follow("userA", "9432.T"), created_at: "2026-11-22T09:00:00.000Z" },
         { ...follow("userA", "NEWA"), created_at: "2026-11-22T11:00:00.000Z" },
         { ...follow("userA", "OLDX", "ja", "1h"), created_at: "2026-11-22T08:00:00.000Z" },
         { user_id: "userA", pair: "USD/JPY", interval: "1h", rule: "macdx", lang: "ja", created_at: "2026-11-22T07:00:00.000Z" },
@@ -3809,7 +4143,7 @@ describe("v41 the shares' run: the real index.ts replayed over fake tables (spec
       ];
       world.stocks = [
         { pair: "NEWB", name: "Example\nTrading", checked_at: null, last_bar_at: "2026-11-21T20:45:00+00:00", bars: 812, noted_at: "2026-11-22T00:20:00+00:00" },
-        { pair: "7203.T", name: "a stored name of one of the 22", checked_at: null, last_bar_at: "2026-11-21T06:15:00+00:00", bars: 590, noted_at: "2026-11-22T00:20:00+00:00" },
+        { pair: "9432.T", name: "a stored name of one of the 22", checked_at: null, last_bar_at: "2026-11-21T06:15:00+00:00", bars: 590, noted_at: "2026-11-22T00:20:00+00:00" },
         { pair: "SECRT", name: "Example Secret", checked_at: null, last_bar_at: null, bars: null, noted_at: null },
       ];
       const h = await instance();
@@ -3821,12 +4155,12 @@ describe("v41 the shares' run: the real index.ts replayed over fake tables (spec
         pairs: [...STOCKMACD_PAIRS, "NEWB", "NEWA"],
         intervals: ["15min"],
         // v43: the shares judged on another chart than the column's: 4063.T on '1h' (whoever follows it); v44: and 7267.T on '5min'
-        charts: { "4063.T": "1h", "7267.T": "5min", "7974.T": "1h", "8058.T": "5min" },
+        charts: V45_MAP,
         cap: 50,
         followed: 4,
         shares: {
           NEWB: { name: "Example Trading", last_bar_at: "2026-11-21T20:45:00.000Z", bars: 812, stale: false },
-          "7203.T": { name: null, last_bar_at: "2026-11-21T06:15:00.000Z", bars: 590, stale: false },
+          "9432.T": { name: null, last_bar_at: "2026-11-21T06:15:00.000Z", bars: 590, stale: false },
           NEWA: { name: null, last_bar_at: null, bars: null, stale: false },
         },
       });
@@ -3834,7 +4168,7 @@ describe("v41 the shares' run: the real index.ts replayed over fake tables (spec
       expect(a.body.subscriptions).toEqual([
         { pair: "USD/JPY", interval: "1h", rule: "macdx" },
         { pair: "OLDX", interval: "1h", rule: "stockmacd" },
-        { pair: "7203.T", interval: "15min", rule: "stockmacd" },
+        { pair: "9432.T", interval: "15min", rule: "stockmacd" },
         { pair: "NEWB", interval: "15min", rule: "stockmacd" },
         { pair: "NEWA", interval: "15min", rule: "stockmacd" },
       ]);
@@ -3900,12 +4234,12 @@ describe("v41 the shares' run: the real index.ts replayed over fake tables (spec
     it("the screen's normalizer (src/lib/signalAlerts.ts) reads the real answer's block: the pairs, the cap, the count, each own share's name and note", async () => {
       world.subs = [
         { ...follow("userA", "NEWB"), created_at: "2026-11-22T10:00:00.000Z" },
-        { ...follow("userA", "7203.T"), created_at: "2026-11-22T09:00:00.000Z" },
+        { ...follow("userA", "9432.T"), created_at: "2026-11-22T09:00:00.000Z" },
         { ...follow("userB", "SECRT"), created_at: "2026-11-22T06:00:00.000Z" },
       ];
       world.stocks = [
         { pair: "NEWB", name: "Example Holdings", checked_at: null, last_bar_at: new Date(T0 - 8 * 24 * H).toISOString(), bars: 412, noted_at: null },
-        { pair: "7203.T", name: null, checked_at: null, last_bar_at: "2026-11-21T06:15:00+00:00", bars: 812, noted_at: null },
+        { pair: "9432.T", name: null, checked_at: null, last_bar_at: "2026-11-21T06:15:00+00:00", bars: 812, noted_at: null },
       ];
       const h = await instance();
       clock = T0;
@@ -3914,12 +4248,12 @@ describe("v41 the shares' run: the real index.ts replayed over fake tables (spec
       expect(normalizeAlertSettings(a.body)!.indicator!.stockmacd).toEqual({
         pairs: [...STOCKMACD_PAIRS, "NEWB"],
         intervals: ["15min"],
-        charts: { "4063.T": "1h", "7267.T": "5min", "7974.T": "1h", "8058.T": "5min" },
+        charts: V45_MAP,
         cap: 50,
         followed: 3,
         shares: {
           NEWB: { name: "Example Holdings", lastBarAt: new Date(T0 - 8 * 24 * H).toISOString(), bars: 412, stale: true },
-          "7203.T": { name: null, lastBarAt: "2026-11-21T06:15:00.000Z", bars: 812, stale: false },
+          "9432.T": { name: null, lastBarAt: "2026-11-21T06:15:00.000Z", bars: 812, stale: false },
         },
       });
       // a refusal reads as its code, as callSignalAlerts throws it (it keeps the code only)
@@ -3992,7 +4326,7 @@ describe("v41 the shares' run: the real index.ts replayed over fake tables (spec
         world.subsFailAt = failAt;
         world.subsNotListAt = notListAt;
         const s = await fresh(after(I_BUY, 0));
-        expect(s, `${failAt} ${notListAt}`).toEqual({ ok: false, mode: "stocks", version: "signal-alerts-v44-2026-11-29", email_configured: true, error: "subscriptions_unread", took_ms: 0 });
+        expect(s, `${failAt} ${notListAt}`).toEqual({ ok: false, mode: "stocks", version: "signal-alerts-v45-2026-11-29", email_configured: true, error: "subscriptions_unread", took_ms: 0 });
         expect(world.yahoo).toEqual([]);
         expect(world.log.filter((x) => x.includes("signal_alert_stocks"))).toEqual([]);
         expect(world.sent).toEqual([]);
@@ -4113,7 +4447,9 @@ describe("v41 the shares' run: the real index.ts replayed over fake tables (spec
     });
 
     it("a read that hangs is cut at the smaller of 5 s and the budget left; none is started with under 1 s of the budget left; each read's ms in its entry", async () => {
-      const US8 = STOCKMACD_PAIRS.filter((p) => !p.endsWith(".T"));
+      // v45: Meta is judged on 1-hour bars (the made 1-hour answer is a Tokyo share's); in its place a US share on the
+      // 15-minute chart that no map names (CSCO), so its read is the 15-minute one, as Meta's was
+      const US8 = STOCKMACD_PAIRS.filter((p) => !p.endsWith(".T")).map((p) => (p === "META" ? "CSCO" : p));
       const spy = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms: number) => {
         world.timeouts.push(ms);
         const signal = new AbortController().signal as AbortSignal & { cutAfterMs?: number };
@@ -4124,29 +4460,29 @@ describe("v41 the shares' run: the real index.ts replayed over fake tables (spec
         // (18:00:01 UTC, an even minute: the subscriptions' order, NVDA … TSLA)
         const when = after(I_BUY + 1, 0);
         expect(Math.floor(when / MIN) % 2).toBe(0);
-        const scene = async (metaHangs: boolean) => {
+        const scene = async (cscoHangs: boolean) => {
           resetWorld();
           world.subs = US8.map((p) => follow("userA", p));
           world.yahooLag = 16 * MIN;
           for (const p of ["NVDA", "INTC", "AAPL", "MSFT", "GOOGL"]) world.hangFor.add(p);
           world.delayFor.set("AMZN", 2_500);
-          if (metaHangs) world.hangFor.add("META");
-          else world.delayFor.set("META", 1_700);
+          if (cscoHangs) world.hangFor.add("CSCO");
+          else world.delayFor.set("CSCO", 1_700);
           return await fresh(when);
         };
-        // five reads hang to their 5 s (25 s), AMZN takes 2.5 s (27.5 s), META hangs and is cut at the 2.5 s left
+        // five reads hang to their 5 s (25 s), AMZN takes 2.5 s (27.5 s), CSCO hangs and is cut at the 2.5 s left
         const a = await scene(true);
         expect(world.timeouts).toEqual([5_000, 5_000, 5_000, 5_000, 5_000, 5_000, 2_500]);
         expect(a.reads!.map((r) => [r.pair, r.error ?? r.skipped ?? "read", r.ms ?? null])).toEqual([
           ["NVDA", "yahoo_unavailable", 5_000], ["INTC", "yahoo_unavailable", 5_000], ["AAPL", "yahoo_unavailable", 5_000],
           ["MSFT", "yahoo_unavailable", 5_000], ["GOOGL", "yahoo_unavailable", 5_000], ["AMZN", "read", 2_500],
-          ["META", "yahoo_unavailable", 2_500], ["TSLA", "budget", null],
+          ["CSCO", "yahoo_unavailable", 2_500], ["TSLA", "budget", null],
         ]);
         expect(a.took_ms).toBe(30_000);
-        // META takes 1.7 s (29.2 s): TSLA is not started with 0.8 s left (v41 would have, with its 10 s)
+        // CSCO takes 1.7 s (29.2 s): TSLA is not started with 0.8 s left (v41 would have, with its 10 s)
         const b = await scene(false);
         expect(world.timeouts).toEqual([5_000, 5_000, 5_000, 5_000, 5_000, 5_000, 2_500]);
-        expect(b.reads!.map((r) => [r.pair, r.error ?? r.skipped ?? "read", r.ms ?? null]).slice(5)).toEqual([["AMZN", "read", 2_500], ["META", "read", 1_700], ["TSLA", "budget", null]]);
+        expect(b.reads!.map((r) => [r.pair, r.error ?? r.skipped ?? "read", r.ms ?? null]).slice(5)).toEqual([["AMZN", "read", 2_500], ["CSCO", "read", 1_700], ["TSLA", "budget", null]]);
         expect(b.took_ms).toBe(29_200);
       } finally {
         spy.mockRestore();
