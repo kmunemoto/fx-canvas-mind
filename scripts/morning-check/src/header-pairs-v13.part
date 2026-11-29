@@ -1,0 +1,22 @@
+-- pairs-v13.sql  -  the morning check of the MACD fade e-mails on the 5-minute chart for the FIVE PAIRS (USD/JPY, EUR/JPY, AUD/JPY, EUR/USD, AUD/USD), rule v13.
+-- (signal-alerts v43: the five pairs on 5-minute bars, signal-alerts/indicators.ts MACDH_INTERVAL_OF; gold stays on its 1-hour chart under v11's id and is checked by
+-- gold-v11.sql; the shares by stocks-v13.sql.)
+-- ONE read-only statement (WITH ... SELECT) for mcp__Supabase__execute_sql. Replace the two markers START_MS and END_MS (each written once, in double curly braces, in the first CTE) by the epoch
+-- milliseconds of the range: bars are judged by their OPEN time, START_MS <= open < END_MS; the Routine's day is (X-2d) 21:00 UTC .. (X-1d) 21:00 UTC,
+-- END_MS = START_MS + 86400000. Nothing else is to be edited.
+-- It is sent for the GMO days from key 20261130 (START_MS 1795986000000) on: the go-live constant live_ms (syms) is 1795986000000 = 2026-11-29 21:00 UTC for all five, and
+-- no bar of an earlier day was judged by v43 (a bar opened before it is before_go_live). The GMO days up to key 20261127 are v42's and are checked by the v12 set
+-- (pairs-v12.sql, pairs1h-v11.sql, gold-v11.sql, stocks-v12.sql; README.md v13.1).
+-- It recounts the rule macdx_12_26_9_w600_5min_fade96of120_in_v13 (signal-alerts v43: at a closed 5-MINUTE bar, the MACD line, the blue line, is at 96% of the top / bottom
+-- edge of the MACD pane of the newest 120 bars and was not one bar earlier in the same 600-bar window; the FADE side: top -> SELL, bottom -> BUY; the price in is the bar's
+-- ask close on a BUY and bid close on a SELL; no stop and no target) from public.gmo_kline_files (interval 5min) as production reads the data, and compares the expected
+-- entries with public.signal_alerts (kind signal, interval 5min, that rule id): the bar, the side, the entry against the ask / bid close, one side a bar (other_side), no
+-- stop or target (stop_or_target), closed_at the open + 5 min (closed_at_not_bar_close) and sent_at within the 10 minutes after the close (sent_outside_window).
+-- It is v12's statement (pairs-v12.sql) on 5-minute bars: its own head (8 days of files, head-v13), FRONT (front-pairs-v13: interval 5min, the closure test on open + 5 min,
+-- the bars' bid and ask closes), guards (guard-pairs-v13), day's end (dayend-pairs-v13) and BACK 1 / BACK 2 (back1-v13, back2-v13: the close time open + 5 min, the new id),
+-- the five pairs in syms, and no switch fields (no end constant: no GMO day is judged by both versions, README.md v13.1).
+-- The RUN row also counts the day's macdx rows the recount does not read, each a finding above 0 (README.md v13.3): macdx_rows_not_5min (the five pairs on another chart),
+-- macdx_5min_rows_other_pairs (a pair not in syms on '5min', gold included) and other_macdx_5min_rule_rows (the five pairs on '5min' under another id).
+-- It reads no user_id / event_id / e-mail address and writes nothing.
+-- Result: columns row_type (RUN | SUMMARY | LINE), instrument, bar_open_utc, side, verdict, data (json). See README.md (sections v13, v12, v11, v7 and v8) for every field.
+-- Written to be run in well under a minute (one day: some seconds; README.md v13.4).

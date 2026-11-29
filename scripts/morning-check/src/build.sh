@@ -10,6 +10,9 @@
 #   v12 (the MACD fade per pair's chart, signal-alerts v41, see ../README.md v12): pairs-v12.sql (USD/JPY and AUD/USD on the 15-minute chart, rule macdx_12_26_9_w600_15min_fade96of120_in_v12),
 #       pairs1h-v11.sql (EUR/JPY, AUD/JPY and EUR/USD on v11's 1-hour form, rule macdx_12_26_9_w600_1h_fade96of120_in_v11), stocks-v12.sql (the shares' stockmacd_12_26_9_w600_15min_fade96of120_in_v5)
 #       and their .min.sql; gold-v12.sql (gold on the 15-minute chart: never sent, kept unchanged as a record; gold stays on gold-v11)
+#   v13 (the MACD fade on the 5-minute chart of the five pairs, signal-alerts v43, see ../README.md v13): pairs-v13.sql (rule macdx_12_26_9_w600_5min_fade96of120_in_v13),
+#       stocks-v13.sql (each share on its own chart, signal-alerts v44: 4063.T and 7974.T on '1h' under stockmacd_12_26_9_w600_1h_fade96of120_in_v6, 7267.T and 8058.T on '5min' under ..._5min_..._in_v7, the others on '15min' under ..._15min_..._in_v5)
+#       and their .min.sql; gold stays on gold-v11 (unchanged)
 # The .sql files keep the comments; the .min.sql files are the same statement without comments and indentation (shorter to paste into one tool call).
 # Nothing is edited by hand in the deliverables: change a part, run this, run the tests (see ../README.md).
 #   bash build.sh
@@ -109,6 +112,18 @@ $A $O/gold-v12.sql           header-gold-v12.part    head-v7.part syms-gold-v12.
 $A $O/gold-v12.min.sql                               head-v7.part syms-gold-v12.part  front-gold-v12.part  engine-head-v4.part engine-closes.part engine-rec-v4.part back1-v12.part guard-gold-v7.part  dayend-gold-v4.part  back2-v12.part --sub SQLNAME=gold.sql --sub RUN_OTHER_PAIRS= --strip
 $A $O/stocks-v12.sql         header-stocks-v12.part  stocks-v12.part --sub SQLNAME=stocks.sql
 $A $O/stocks-v12.min.sql                             stocks-v12.part --sub SQLNAME=stocks.sql --strip
+
+# ---- v13 (the MACD fade on the 5-minute chart of the five pairs, signal-alerts v43, rule macdx_12_26_9_w600_5min_fade96of120_in_v13, and the shares each on its own chart,
+#      see ../README.md v13): v12's pairs statement on 5-minute bars, every part that holds an interval-dependent constant or a v13-only field in a -v13 copy: header, head
+#      (8 days of files), syms (the five pairs, the go-live constant live_ms 1795986000000 in its five rows, the ONE place it is written), front (interval '5min', the closure
+#      test on open + 5 min), back1 (the new id, '5min', the other macdx rows of any chart), guard (the 5-minute file's name in no_data_why), dayend (END_MS - 5 min), back2
+#      (the close time open + 5 min, day_hours_missing in 5-minute steps, the RUN row's three counts); the engine parts unchanged. No end constant and no switch fields
+#      (no GMO day is judged by both versions); no markers. stocks-v13: stocks-v12 with the chart map (4063.T and 7974.T on '1h', v6; 7267.T and 8058.T on '5min', v7) and per-chart bounds.
+#      Every older file stays byte for byte as it was (git status; the v3.md5 check below). ----
+$A $O/pairs-v13.sql          header-pairs-v13.part   head-v13.part syms-pairs-v13.part front-pairs-v13.part engine-head-v4.part engine-closes.part engine-rec-v4.part back1-v13.part guard-pairs-v13.part dayend-pairs-v13.part back2-v13.part --sub SQLNAME=pairs.sql
+$A $O/pairs-v13.min.sql                              head-v13.part syms-pairs-v13.part front-pairs-v13.part engine-head-v4.part engine-closes.part engine-rec-v4.part back1-v13.part guard-pairs-v13.part dayend-pairs-v13.part back2-v13.part --sub SQLNAME=pairs.sql --strip
+$A $O/stocks-v13.sql         header-stocks-v13.part  stocks-v13.part --sub SQLNAME=stocks.sql
+$A $O/stocks-v13.min.sql                             stocks-v13.part --sub SQLNAME=stocks.sql --strip
 
 # ---- v3 must be unchanged ----
 md5sum -c v3.md5
