@@ -131,6 +131,9 @@ import {
   type IndicatorSignal,
   type KlineFile,
 } from "./indicators.ts";
+// v43: the five pairs' 5-minute chart's ended files from GMO, checked against
+// the kept copies' index (public.gmo_kline_index)
+import { KLINE_DIRECT_BUDGET_MS, KLINE_DIRECT_TRIES, isKlineDirectChart, keptIndexOf, klineDigest, symbolsOf, type KeptSum } from "./kline-direct.ts";
 // v40 (docs §8.155): the MACD email as the fade at a closed 1-hour bar, the
 // code research/macdfade-prod-check.ts holds to the study's entries (v41: at
 // a closed bar of each pair's own chart, 15-minute or 1-hour). (#397: v39's
@@ -160,6 +163,7 @@ import { GOLD_TICK_EVERY_MS, goldSeedRows, goldTickPlan, judgesWhileShut, nextTi
 import {
   STOCK_RUN_BUDGET_MS,
   STOCKMACD_CAP,
+  STOCKMACD_CHART_OF,
   STOCKMACD_INTERVALS,
   STOCKMACD_PAIRS,
   isListedStock,
@@ -169,6 +173,7 @@ import {
   stockFadeClose,
   stockNameClean,
   stockSweepOf,
+  stockmacdChartOf,
   type StockBar,
 } from "./stocks.ts";
 import { YAHOO_HEADERS, isStockQuery, parseYahooSearch, yahooChartUrl, yahooSearchUrl, type StockHit } from "../live-chart/stocks.ts";
@@ -416,7 +421,109 @@ import type { Candle } from "../analyze/indicators.ts";
 // Yahoo read the smaller of 5 s and the budget left (none started with under
 // 1 s of it), reads and writes signal_alert_stocks once a run (the names; the
 // daily note). The rule, its id and every other run are as they were.
-const FUNCTION_VERSION = "signal-alerts-v42-2026-11-22";
+// v43: the MACD fade's email ('macdx') on the 5-minute chart of the five pairs,
+// gold kept on its 1-hour chart. The owner: 「fxと金は全て5分足に切り替えて」
+// (2026-11-26), then 「いや、もう本番変えて。 5分足に」 (production switched
+// now, before anything is measured on 5-minute bars), then 「金は1時間足で判断
+// して」 (2026-11-27, final). USD/JPY, AUD/USD, EUR/JPY, AUD/JPY and EUR/USD:
+// GMO's 5-minute chart, read right after each 5-minute close and 1 and 3
+// minutes after (gmoIntervalsDue), fresh 10 minutes (freshFor("5min")), the
+// 601 bars a read needs preloaded from the kept files (klinePreloadDays), the
+// price in a BUY's ask close and a SELL's bid close of GMO's 5-minute bar from
+// the same read (fadeQuotes under `${pair}|5min`), recorded under
+// macdx_12_26_9_w600_5min_fade96of120_in_v13 (indicators.ts
+// MACDH_INTERVAL_OF, macdhRuleId). Their 15-minute and 1-hour emails stop when
+// v43 starts (a replacement, not a second email). Gold: v40's 1-hour chart,
+// reads, freshness and id (macdx_12_26_9_w600_1h_fade96of120_in_v11), its
+// email word for word. The rule is the same (600 closes, MACD 12/26/9, the
+// pane of the newest 120 bars of the chart, 96%, the bar before not at 96%, no
+// take-profit, no stop, one email). Nothing of it has been measured on
+// 5-minute bars, and a pair's email says so; the two runs of record (15
+// minutes, 1 hour) are in the app's notes only. 'macdx' is read, offered and
+// accepted on each pair's '5min' row and gold's '1h' row only (the status
+// call's macdx.limited; its intervals ["5min", "1h"]), so each pair's '5min'
+// twin is added in production by hand before the release; the pairs' old
+// '15min' and '1h' rows are kept, unread, until the morning check has read the
+// new form, and gold's '1h' rows stay. The econ digest's recipients follow
+// isMacdhChart with no code change in it, but econ-calendar bundles its own
+// copy of indicators.ts and is not in the default deploy list
+// (.github/workflows/deploy-functions.yml): it is deployed by name
+// (workflow_dispatch, functions=econ-calendar) right after the merge, before
+// the pairs' old '15min' and '1h' rows are deleted, and the release's report
+// says it is live, as v41's did (docs §8.156). Until then its digest goes by
+// v42's map (the old rows, not the '5min' ones).
+// The 5-minute reads' cost. Measured in production on 2026-11-28
+// (octet_length(body::text) over public.gmo_kline_files: the stored JSON
+// text, not the bytes on the wire): the kept 5-minute files are 23,925 bytes
+// on average (at most 30,802; 502 files), the 15-minute ones 8,371 and the
+// 1-hour ones 2,145. Every other number here is an estimate, not measured.
+// The five charts are read at 36 minutes an hour (the close and 1 and 3
+// minutes after), and a run on a new instance (the usual case) read each
+// chart's kept files again from the table (preload): over the 6 days its walk
+// can ask for (indicators.ts klinePreloadDays; 8 before), some 4.0 non-empty
+// files a pair, each of both sides (the count is a probe's, of the walk over
+// made-up files), some 0.96 MB a run for the five, some 34 MB an hour and
+// some 18 GB a month at some 520 open hours, against the organization's 5 GB
+// a month (Supabase's Free plan, the organization's plan as read on
+// 2026-11-28); v42's 'macdx' reads were some 4 to 5 MB an
+// hour. So the five charts take their ended files from GMO
+// (kline-direct.ts; keptIndex and directFetcher below), each used only when
+// it equals the kept copy bar for bar (the same count and digest), else that
+// kept copy alone is read from the table: the bars judged are the kept
+// copies', as before. The table sends a run the index of what it keeps
+// (public.gmo_kline_index, migration 20261128130000): at most some 60 rows of
+// some 70 bytes, some 4.4 KB, and a kept copy (some 24 KB) only after GMO's
+// answer failed twice, was cut short or differed, or past the 30 s guard;
+// with an assumed 0.2% of the kept files read so, some 6 KB a run and some
+// 0.12 GB a month (each 1% more adds some 0.11 GB a month; were the two
+// digests never to agree, some 11 GB, which files.mismatch shows). The price:
+// some 876 GMO requests an hour more for these charts (the probe's 4.87 ended
+// files a pair a run; with the 488 an hour v43 asked for their live files,
+// some 2.8 times as many), and some 5 s more a 5-minute run (24 more requests
+// at GMO_GAP_MS; GMO's answer times not measured), so the later pairs' fade
+// mails and the sharp rise's come some 5 s later at those minutes, and those
+// seconds come out of the run's one FETCH_BUDGET_MS before the 15-minute and
+// 1-hour charts are read (gmoCharts go 5min first), which matters only for a
+// run already near it (how long runs take was not measured);
+// KLINE_DIRECT_BUDGET_MS bounds it when GMO is slow. GMO's rate limit was not
+// checked (its documentation could not be reached; docs/OPERATIONS.md says it
+// has none, which nobody verified). The migration goes in BEFORE this
+// function (docs/OPERATIONS.md §6.1 item 5; nothing in the repository applies
+// migrations, and a merge to main deploys the function): until it is in, each
+// run's index read fails (files.index_failed 1) and the run reads as v43's
+// first build did, some 34 MB an hour. After the release, in the run's answers
+// (net._http_response): files.index_failed 0, files.indexed some 40 to 60,
+// files.matched about files.direct, files.mismatch, files.fallback and
+// files.hole near 0; and the project's egress in its usage. The rollback:
+// drop the function public.gmo_kline_index (at once, no redeploy: each run
+// then reads as v43's first build did, the preload); if that is too much for
+// the plan, the pairs back on v42's charts (MACDH_INTERVAL_OF) with their
+// '15min' and '1h' rows (kept until the morning check has read the new form).
+// (A row keeping each chart's last judged bar, so the runs 1 and 3 minutes
+// after a close on new instances skip a bar already judged, would bring GMO's
+// requests back below v43's; it needs a new table, a migration, and the
+// owner's decision.)
+// v43 too, the shares: Shin-Etsu Chemical (4063.T) judged on its 1-hour bars,
+// the owner's 「信越化学工業 のメールは1時間足で判断して」 (2026-11-27); every
+// other share on its 15-minute bars as in v42. One map says it (stocks.ts
+// STOCKMACD_CHART_OF, stockmacdChartOf): the "stocks" run reads 4063.T's
+// 1-hour bars (Yahoo's `60m` over `1y`, v40's read), in the half hour after
+// each of its 1-hour closes only (v40's closes; Tokyo's prices some 15
+// minutes late, docs §8.141), makes its signal on '1h' and records it under
+// stockmacd_12_26_9_w600_1h_fade96of120_in_v6 (v5 stays the 15-minute
+// chart's; v40's v4 is not used again). The subscriptions do not change:
+// 4063.T is followed by its '15min' row (set, set_many, the cap of 50,
+// public.stockmacd_follow and stockmacd_followed_count as in v42), and the
+// run hands those followers the '1h' signal, each once by the claim's key,
+// their rows carrying '1h' and v6. Its 15-minute email stops when v43
+// starts (a replacement, not a second email). The status call's stockmacd
+// block adds `charts` ({"4063.T": "1h"}) for the screen, and the test mail
+// names a share's row by the chart its email is judged on. The rule is the
+// same (600 closes, 96%, the bar before not at 96%, the pane of the newest
+// 120 bars of the chart, the bar's close as the price in, no take-profit, no
+// stop, one email). Nothing of the fade is measured on shares. The other
+// rules are as they were. (The date below is set again at the release.)
+const FUNCTION_VERSION = "signal-alerts-v43-2026-11-27";
 
 const MIN = 60_000;
 // What one sweep may spend on the feed before it stops starting new charts
@@ -486,7 +593,10 @@ interface IndicatorSub {
 //
 // GMO's ended files (indicators.ts "GMO's files, kept"): those this instance
 // has read, by klineFileKey; the table keeps them across instances, and each
-// chart's are read from it once an instance
+// chart's are read from it once an instance (v43: the five pairs' 5-minute
+// chart's from GMO, each checked against the table's index of its kept
+// copies, kline-direct.ts; nothing more is kept for it, here or in a table:
+// the index is read again each run)
 const klineMemory = new Map<string, unknown>();
 const KLINE_MEMORY_MAX = 6000;
 // (#395: and how many days of them, a chart's read being 600 bars and the
@@ -848,7 +958,15 @@ Deno.serve(async (req: Request) => {
       const deadline = Date.now() + FETCH_BUDGET_MS;
       const reads: JsonRecord[] = [];
       const fired: IndicatorSignal[] = [];
-      const files = { memory: 0, table: 0, ended: 0, live: 0, stale: 0 };
+      // (v43, the five pairs' 5-minute chart, kline-direct.ts: `direct` GMO's
+      // answers asked for kept ended files, tries included; `matched` those
+      // equal to the kept copy; `mismatch` sound ones that were not;
+      // `fallback` kept copies read from the table one at a time; `hole` kept
+      // files had from neither (GMO's answer and the table's read both
+      // failed), the chart then not judged; `indexed` the index's rows, -1
+      // when it was not read; `index_failed` 1 when its read failed, and the
+      // run read as before)
+      const files = { memory: 0, table: 0, ended: 0, live: 0, stale: 0, direct: 0, matched: 0, mismatch: 0, fallback: 0, hole: 0, indexed: -1, index_failed: 0 };
 
       // GMO, a request at a time; once it says it is down for maintenance,
       // no more
@@ -924,6 +1042,112 @@ Deno.serve(async (req: Request) => {
         }
         klinePreloaded.set(key, Math.max(klinePreloaded.get(key) ?? 0, days));
       };
+      // v43 (kline-direct.ts): the five pairs' 5-minute chart, read 36 minutes
+      // an hour, mostly on new instances, takes its ended files from GMO, each
+      // checked against the copy the table keeps, instead of the preload's six
+      // days of them. What the table keeps of those charts' symbols in the
+      // preload's span: one short row a file (its bars' count and digest),
+      // read once a run, at the first of those charts not skipped. null when
+      // it could not be read (an answer that is not 2xx, rows not of its
+      // shape, a request that failed): then each chart reads as before
+      let directUntil = 0;
+      let keptIndexRead: Promise<Map<string, KeptSum> | null> | null = null;
+      const keptIndex = (): Promise<Map<string, KeptSum> | null> => {
+        keptIndexRead ??= (async () => {
+          const name = GMO_INTERVALS["5min"].name;
+          try {
+            const symbols = [...new Set(gmoCharts.filter((c) => isKlineDirectChart(c.pair, c.interval)).map((c) => GMO_SYMBOLS[c.pair]))].sort();
+            const since = jstDayKey(nowMs - klinePreloadDays("5min", HISTORY_BARS + 1) * 24 * 60 * MIN);
+            const res = await rest("rpc/gmo_kline_index", { method: "POST", body: JSON.stringify({ p_interval: name, p_symbols: symbols, p_since: since }) });
+            if (!res.ok) {
+              console.error("kline index failed:", res.status);
+              await res.body?.cancel();
+              files.index_failed = 1;
+              return null;
+            }
+            const index = keptIndexOf(await res.json().catch(() => null), name);
+            if (index === null) {
+              console.error("kline index failed:", "rows");
+              files.index_failed = 1;
+              return null;
+            }
+            files.indexed = index.size;
+            // past this, kept files are read from the table (GMO slow); never
+            // past the run's deadline, as chartFetcher's reads again
+            directUntil = Math.min(Date.now() + KLINE_DIRECT_BUDGET_MS, deadline);
+            return index;
+          } catch (err) {
+            console.error("kline index failed:", errText(err));
+            files.index_failed = 1;
+            return null;
+          }
+        })();
+        return keptIndexRead;
+      };
+      // One kept file's body, from the table; null when it could not be read
+      const keptFile = async (f: KlineFile): Promise<unknown> => {
+        try {
+          const rows = await readRows(
+            `gmo_kline_files?symbol=eq.${encodeURIComponent(f.symbol)}&price_type=eq.${encodeURIComponent(f.priceType)}&interval=eq.${encodeURIComponent(f.interval)}&date_key=eq.${encodeURIComponent(f.date)}&select=body`,
+          );
+          return rows.length > 0 ? rows[0].body : null;
+        } catch (err) {
+          console.error("kline file read failed:", errText(err));
+          return null;
+        }
+      };
+      // chartFetcher, but an ended file the index has and this instance does
+      // not is GMO's answer when it equals the kept copy (the same bars'
+      // count and digest), else the kept copy from the table; GMO is asked
+      // KLINE_DIRECT_TRIES times at most, and not past directUntil (the 30 s
+      // guard, at most the run's deadline) or once it is down for
+      // maintenance. When the table's read fails too, GMO's sound answer is
+      // used (as v43 did after a failed preload); with none, the file is a
+      // hole (files.hole) and its chart is not judged this run. GMO's answer
+      // is never stored here, so a kept copy is never written over. Live
+      // files and files not kept go to chartFetcher (#171's reads again; GMO,
+      // and kept)
+      const directFetcher = (closeMs: number, stepMs: number, index: Map<string, KeptSum>): Fetcher => {
+        const base = chartFetcher(closeMs, stepMs);
+        return async (url) => {
+          const f = klineFileOf(url);
+          if (!f || !klineFileEnded(f.date, nowMs)) return base(url);
+          const k = klineFileKey(f);
+          const kept = index.get(k);
+          if (kept === undefined || klineMemory.has(k)) return base(url);
+          let got: unknown = null;
+          for (let tries = 1; tries <= KLINE_DIRECT_TRIES && Date.now() < directUntil && !maintenance; tries++) {
+            files.direct++;
+            got = await paced(url);
+            if (keepableKlines(got) || maintenance || Date.now() + STALE_RETRY_MS >= directUntil) break;
+            if (tries < KLINE_DIRECT_TRIES) await sleep(STALE_RETRY_MS);
+          }
+          if (keepableKlines(got)) {
+            if ((got as { data: unknown[] }).data.length === kept.n && (await klineDigest(got)) === kept.h) {
+              if (klineMemory.size >= KLINE_MEMORY_MAX) klineMemory.clear();
+              klineMemory.set(k, got);
+              files.matched++;
+              return got;
+            }
+            files.mismatch++;
+          }
+          // the kept copy, v43's own source (read under maintenance too, so
+          // the history has no hole)
+          const body = await keptFile(f);
+          if (keepableKlines(body)) {
+            if (klineMemory.size >= KLINE_MEMORY_MAX) klineMemory.clear();
+            klineMemory.set(k, body);
+            files.fallback++;
+            return body;
+          }
+          if (keepableKlines(got)) return got;
+          // neither: the read would lack this day and the walk go on to an
+          // older one, 600 bars with a day left out (in v43 the preload had
+          // it); counted, so that the chart is not judged
+          files.hole++;
+          return null;
+        };
+      };
       // Each fresh signal to each follower of its chart, once (the claim's
       // unique key)
       const counts: Record<string, number> = { sent: 0, failed: 0, not_configured: 0, duplicate: 0, not_allowed: 0 };
@@ -944,7 +1168,8 @@ Deno.serve(async (req: Request) => {
       const hourQuotes = new Map<string, QuoteCandle[]>();
       // v41 (research/macdfade15min-prod-spec.md 2.3, 3.2 item 5): this run's
       // reads of each pair's own MACD fade chart (isMacdhChart: USD/JPY and
-      // AUD/USD on 15 minutes, EUR/JPY, AUD/JPY and EUR/USD on 1 hour), keyed
+      // AUD/USD on 15 minutes, EUR/JPY, AUD/JPY and EUR/USD on 1 hour; v43:
+      // the five pairs on 5 minutes), keyed
       // `${pair}|${interval}`: the judged bar's bid and ask closes, GMO's as
       // given, are its price in, from the same read the chart's closes are made
       // from. Keyed by chart, so no other chart's read of the same pair (one
@@ -960,14 +1185,15 @@ Deno.serve(async (req: Request) => {
       // the 1-hour chart; v41: each pair's own chart, isMacdhChart through
       // MACDH_INTERVAL_OF, the 15-minute chart of USD/JPY and AUD/USD and the
       // 1-hour chart of EUR/JPY, AUD/JPY, EUR/USD and gold,
-      // research/macdfade15min-prod-spec.md 3.2), for the charts somebody
+      // research/macdfade15min-prod-spec.md 3.2; v43: the 5-minute chart of
+      // the five pairs and the 1-hour chart of gold), for the charts somebody
       // follows under 'macdx' in this run (a chart nobody follows is not
       // judged for it; a row on a pair's other chart is not a follower).
       // (#397: v39's ride, rideAtClose and its minute's check, went with it)
       const fadeSubs = subs.filter((x) => x.rule === "macdx" && isMacdhChart(x.pair, x.interval));
       const fadePairs = [...new Set(fadeSubs.map((x) => x.pair))];
       // At a close of the chart `interval` (v41: the pair's own, "15min" or
-      // "1h"), with the chart's
+      // "1h"; v43: "5min" for the five pairs, "1h" for gold), with the chart's
       // closed bars in hand (`closed`, oldest first; `newest` the newest one's
       // open): (1) not fresh (it closed more than freshFor(interval) ago, or
       // not yet; a bar ends LIVE_STEP_MS[interval] after its open): nothing;
@@ -978,7 +1204,8 @@ Deno.serve(async (req: Request) => {
       // email 1 paid), gold's the bar's
       // close; none: no_price, and the bar is left unsettled; (4) the signal,
       // under `interval` (the followers are matched on it) and the chart's id
-      // (signalRuleId: v12 on '15min', v40's v11 on '1h'), mailed to the
+      // (signalRuleId: v12 on '15min', v40's v11 on '1h'; v43: v13 on
+      // '5min', v11 on gold's '1h'), mailed to the
       // chart's followers who have no row for it yet (mailRide: one side a
       // bar; on '1h' a row v40 wrote for the bar counts). Nothing is read or written
       // each minute for it and no state is kept: the decision is the closed
@@ -1067,7 +1294,8 @@ Deno.serve(async (req: Request) => {
           // chart is read and judged again the next time it is due inside the
           // bar's fresh window, as a fresh instance would (v41: a 15-minute
           // pair at minutes 1 and 3, a 1-hour pair at minutes 3 and 5, gold
-          // each minute to :29). Judging again sends nothing twice: the
+          // each minute to :29; v43: a pair 1 and 3 minutes after each 5-minute
+          // close, gold as before). Judging again sends nothing twice: the
           // other rules' mails and the fade's are claimed by their rows. A
           // follower left without a mail (a lookup that failed) does not make
           // the bar unsettled here: as for every other rule, that mail is
@@ -1210,12 +1438,23 @@ Deno.serve(async (req: Request) => {
           reads.push({ pair: c.pair, interval: c.interval, skipped: maintenance ? "maintenance" : "deadline" });
           continue;
         }
-        await preload(c.pair, c.interval);
+        // v43: the five pairs' 5-minute chart by the kept files' index, when
+        // it was read and holds a row of the pair (else, and every other
+        // chart, the preload)
+        const direct = isKlineDirectChart(c.pair, c.interval);
+        const index = direct ? await keptIndex() : null;
+        const usable = index !== null && symbolsOf(index).has(GMO_SYMBOLS[c.pair]);
+        if (!usable) await preload(c.pair, c.interval);
         // the chart's history read (the chart's own function), rounded as
         // drawn; #171: not from an answer GMO made before the close it is for
-        const fetcher = chartFetcher(latestCloseMs(c.interval, nowMs), step);
+        const fetcher = usable ? directFetcher(latestCloseMs(c.interval, nowMs), step, index) : chartFetcher(latestCloseMs(c.interval, nowMs), step);
+        const holes = files.hole;
         const quotes = await fetchLiveQuotes(c.pair, c.interval, nowMs, deadline, fetcher, HISTORY_BARS + 1);
-        if (!quotes || quotes.length === 0) {
+        // (v43: nor a read that lacks a kept file, directFetcher's hole, as it
+        // would judge 600 bars with a day left out: the chart is judged by a
+        // later due run that reads it whole, or not at all, as when a read
+        // fails)
+        if (!quotes || quotes.length === 0 || files.hole > holes) {
           reads.push({ pair: c.pair, interval: c.interval, error: maintenance ? "maintenance" : "unavailable" });
           continue;
         }
@@ -1609,6 +1848,11 @@ Deno.serve(async (req: Request) => {
     // each share left is recorded as skipped: "budget" with its read time not
     // set (so the next run reads it first), and the run's summary says how
     // long it took (took_ms).
+    // v43: each share on its own chart (stocks.ts stockmacdChartOf): 4063.T on
+    // its 1-hour bars (Yahoo's `60m` over `1y`), read in the half hour after
+    // each of its 1-hour closes only, the others on their 15-minute bars as
+    // before; the budget and the order of the reads are unchanged. The rows
+    // read are the '15min' follows of every share, 4063.T's included.
     const stockSweep = async (): Promise<JsonRecord> => {
       const nowMs = Date.now();
       const summary: JsonRecord = { ok: true, mode: "stocks", version: FUNCTION_VERSION, email_configured: emailConfigured };
@@ -1637,9 +1881,13 @@ Deno.serve(async (req: Request) => {
         console.error("stockmacd subscriptions unread:", errText(err));
         return { ...summary, ok: false, error: "subscriptions_unread", took_ms: Date.now() - nowMs };
       }
+      // v43: each follower carries the chart its share is judged on (stockmacdChartOf: '1h' for 4063.T, '15min' for the
+      // others), not its row's '15min': the row is the follow, and the signal is made on the share's own chart, so
+      // mailRide and the mailer (which match a follower to a signal by its interval) hand a '15min' row of 4063.T its
+      // '1h' signal, once by the claim's key, and its row of signal_alerts carries '1h' and that chart's id (v6)
       const subs: IndicatorSub[] = rows
         .filter((r) => typeof r.user_id === "string" && isStockmacdChart(r.pair, r.interval) && typeof r.lang === "string")
-        .map((r) => ({ user_id: r.user_id as string, pair: r.pair as string, interval: r.interval as string, lang: r.lang as string, rule: "stockmacd" as const }));
+        .map((r) => ({ user_id: r.user_id as string, pair: r.pair as string, interval: stockmacdChartOf(r.pair as string), lang: r.lang as string, rule: "stockmacd" as const }));
       summary.subscriptions = subs.length;
       if (subs.length === 0) return { ...summary, shares: 0, took_ms: Date.now() - nowMs };
       const counts: Record<string, number> = { sent: 0, failed: 0, not_configured: 0, duplicate: 0, not_allowed: 0 };
@@ -1702,7 +1950,8 @@ Deno.serve(async (req: Request) => {
         // a share has one price: the price in is the bar's close (spec 2.3)
         const price = newest.close;
         out.fade.price = price;
-        const sig = fadeSignal("stockmacd", sym, STOCKMACD_INTERVALS[0], entry, { openMs: newest.open_ms, closeMs: newest.end, close: newest.close, price });
+        // v43: on the share's own chart (its interval and its id, signalRuleId)
+        const sig = fadeSignal("stockmacd", sym, stockmacdChartOf(sym), entry, { openMs: newest.open_ms, closeMs: newest.end, close: newest.close, price });
         // v42 (spec 4.2, 7): a share outside the 22 is mailed with its stored name (the code alone without one)
         sig.stockName = isListedStock(sym) ? null : (stored?.get(sym)?.name ?? null);
         const got = await mailRide(sig, subs, counts);
@@ -1750,8 +1999,11 @@ Deno.serve(async (req: Request) => {
         // request and its body), in each entry of a read of Yahoo
         const readFrom = Date.now();
         const cut = AbortSignal.timeout(Math.min(5_000, STOCK_RUN_BUDGET_MS - (Date.now() - nowMs)));
+        // v43: the share's own chart (Yahoo's `60m` over `1y` for 4063.T, `15m`
+        // over `60d` for the others), the one the answer is read on and parsed on
+        const chart = stockmacdChartOf(sym);
         try {
-          const r = await fetch(yahooChartUrl(sym, STOCKMACD_INTERVALS[0]), { headers: YAHOO_HEADERS, signal: cut });
+          const r = await fetch(yahooChartUrl(sym, chart), { headers: YAHOO_HEADERS, signal: cut });
           body = r.ok ? await r.json().catch(() => null) : null;
           if (!r.ok) {
             await r.body?.cancel();
@@ -1768,7 +2020,7 @@ Deno.serve(async (req: Request) => {
           reads.push({ pair: sym, error: "yahoo_unavailable", ms });
           continue;
         }
-        const got = stockBarsOf(sym, body, nowMs);
+        const got = stockBarsOf(sym, body, nowMs, chart);
         if (!got) {
           reads.push({ pair: sym, error: "yahoo_no_bars", ms });
           continue;
@@ -2405,7 +2657,8 @@ Deno.serve(async (req: Request) => {
           // (research/macdfade15min-prod-spec.md 3.2 item 6): one chart a pair
           // (MACDH_INTERVAL_OF), sent as `limited` in the base block's shape, so
           // the screen offers each pair its own chart only and draws "—" on the
-          // other; `intervals` is the column list (["15min", "1h"])
+          // other; `intervals` is the column list (["15min", "1h"]; v43:
+          // ["5min", "1h"], the five pairs on 5 minutes and gold on 1 hour)
           macdx: { pairs: MACDH_PAIRS, intervals: MACDH_INTERVALS, limited: Object.fromEntries(MACDH_PAIRS.map((p) => [p, [MACDH_INTERVAL_OF[p]]])) },
           // #291: the video's way's: gold's 1-minute chart
           sweepx: { pairs: SWEEPX_PAIRS, intervals: SWEEPX_INTERVALS },
@@ -2414,8 +2667,10 @@ Deno.serve(async (req: Request) => {
           // #391: the MACD email on shares (v41: their 15-minute chart; v42: the
           // 22 listed from the start and the user's own shares beyond them, the
           // cap of 50 for all users together and its count, the own shares' names
-          // and notes)
-          stockmacd: { pairs, intervals: STOCKMACD_INTERVALS, cap: STOCKMACD_CAP, followed, shares },
+          // and notes). v43: `charts`, the shares judged on another chart than
+          // the column's ({"4063.T": "1h"}: its '15min' tick is the follow, its
+          // emails are judged on its 1-hour bars), for the screen to say so
+          stockmacd: { pairs, intervals: STOCKMACD_INTERVALS, charts: STOCKMACD_CHART_OF, cap: STOCKMACD_CAP, followed, shares },
           // #395: a sharp rise or fall: the six's 1-hour chart
           spike: { pairs: SPIKE_PAIRS, intervals: SPIKE_INTERVALS },
         },
@@ -2568,14 +2823,21 @@ Deno.serve(async (req: Request) => {
       // version mails are listed: an indicator rule's row on a chart it is not
       // judged on (a USD/JPY or a share's '1h' row beside its '15min' twin, an
       // EUR/JPY '15min' row of 'macdx') is left out; the other rules' rows as
-      // before
+      // before. v43: a pair's '15min' or '1h' 'macdx' row beside its '5min'
+      // twin is left out the same way (isIndicatorChartFor). v43: a share's
+      // 'stockmacd' row is named by the chart its email is judged on (its
+      // '15min' row, 4063.T's on '1h': stockmacdChartOf)
       const outcome = await deliver(
         id,
         email,
         renderTestMail(
           subs
             .filter((s) => !isIndicatorRule(s.rule) || isIndicatorChartFor(s.rule, s.pair, s.interval))
-            .map((s) => ({ pair: String(s.pair), interval: String(s.interval), rule: isRuleKey(s.rule) || isIndicatorRule(s.rule) ? s.rule : "rsi_sar" })),
+            .map((s) => ({
+              pair: String(s.pair),
+              interval: s.rule === "stockmacd" ? stockmacdChartOf(String(s.pair)) : String(s.interval),
+              rule: isRuleKey(s.rule) || isIndicatorRule(s.rule) ? s.rule : "rsi_sar",
+            })),
           lang,
         ),
       );
