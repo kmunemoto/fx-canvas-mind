@@ -1,5 +1,5 @@
--- stocks-v13.sql  -  the morning check of the MACD fade e-mails of the SHARES, each on its own chart (signal-alerts v45): 4063.T, 6861.T, 7974.T, 8035.T and TSLA on the
--- 1-hour chart (rule stockmacd_12_26_9_w600_1h_fade96of120_in_v6), 7203.T, 8306.T and MSFT on the 30-minute chart (rule stockmacd_12_26_9_w600_30min_fade96of120_in_v8),
+-- stocks-v13.sql  -  the morning check of the MACD fade e-mails of the SHARES, each on its own chart (signal-alerts v45): 4063.T, 6861.T, 7974.T, 8035.T, META and TSLA on
+-- the 1-hour chart (rule stockmacd_12_26_9_w600_1h_fade96of120_in_v6), 7203.T, 8306.T and MSFT on the 30-minute chart (rule stockmacd_12_26_9_w600_30min_fade96of120_in_v8),
 -- 7267.T, 8058.T and 9983.T on the 5-minute chart (rule stockmacd_12_26_9_w600_5min_fade96of120_in_v7), every other share on the 15-minute chart (rule
 -- stockmacd_12_26_9_w600_15min_fade96of120_in_v5).
 -- ONE read-only statement (WITH ... SELECT) for mcp__Supabase__execute_sql. Replace the two markers START_MS and END_MS (each written once, in double curly braces, in the first CTE) by the epoch
@@ -10,7 +10,7 @@
 -- (entries_differ), no stop and no target (stop_or_target), the row on its share's own chart (interval_not_its_chart: a row not on its share's chart, '1h', '30min',
 -- '5min' or '15min') and under that chart's id (rule_not_its_chart), closed_at within the share's longest bar after the open (closed_at_not_within_its_bar: 1 hour on
 -- '1h', 30 minutes on '30min', 10 minutes on '5min' (Tokyo's 15:20 bar), 15 minutes on '15min'; stockBarEnd), and, as for the pairs, rows not sent (not_sent) and more
--- rows than followers (dup). Every share is followed by its '15min' subscription row, those of the eleven shares too
+-- rows than followers (dup). Every share is followed by its '15min' subscription row, those of the twelve shares too
 -- (signal-alerts/index.ts stockSweep hands their followers the signal of the share's own chart): that row is expected, not a finding.
 -- It is stocks-v12.sql with the chart map (ch: stocks.ts STOCKMACD_CHART_OF), the four ids and those per-chart bounds.
 -- It reads no user_id / event_id / e-mail address and writes nothing.
@@ -28,7 +28,7 @@ pp as (
 ),
 -- v13 (signal-alerts v45, each share on its own chart). ch = the shares judged on a chart other than the 15-minute one, with that chart's rule id and the longest length of
 -- its bars: stocks.ts STOCKMACD_CHART_OF (the owner's decisions: Shin-Etsu Chemical on 1-hour bars, 2026-11-27, signal-alerts v43; the other ten on 2026-11-29, v44 and
--- v45): 4063.T, 6861.T, 7974.T, 8035.T and TSLA on '1h'; 7203.T, 8306.T and MSFT on '30min'; 7267.T, 8058.T and 9983.T on '5min'. stockmacdRuleId(chart) =
+-- v45): 4063.T, 6861.T, 7974.T, 8035.T, META and TSLA on '1h'; 7203.T, 8306.T and MSFT on '30min'; 7267.T, 8058.T and 9983.T on '5min'. stockmacdRuleId(chart) =
 -- fadeRuleId("stockmacd", chart, STOCKMACD_FADE_VERSION_OF[chart]), STOCKMACD_FADE_VERSION_OF = {"5min": 7, "15min": 5, "30min": 8, "1h": 6}. stockBarEnd on '1h': an hour
 -- after the open, or half an hour for Tokyo's 11:00 and 15:00 bars and New York's 15:30 bar, or the session's end when earlier: so within (0, 3600] s; on '30min': 30
 -- minutes after the open (Tokyo's 11:30 auction bar to 12:00, its 15:00 bar to the closing auction, New York's 15:30 bar to its close), or the session's end when earlier:
@@ -41,8 +41,8 @@ ch as (select * from (values ('4063.T', '1h', 'stockmacd_12_26_9_w600_1h_fade96o
                              ('7203.T', '30min', 'stockmacd_12_26_9_w600_30min_fade96of120_in_v8', 1800), ('7267.T', '5min', 'stockmacd_12_26_9_w600_5min_fade96of120_in_v7', 600),
                              ('7974.T', '1h', 'stockmacd_12_26_9_w600_1h_fade96of120_in_v6', 3600), ('8035.T', '1h', 'stockmacd_12_26_9_w600_1h_fade96of120_in_v6', 3600),
                              ('8058.T', '5min', 'stockmacd_12_26_9_w600_5min_fade96of120_in_v7', 600), ('8306.T', '30min', 'stockmacd_12_26_9_w600_30min_fade96of120_in_v8', 1800),
-                             ('9983.T', '5min', 'stockmacd_12_26_9_w600_5min_fade96of120_in_v7', 600), ('MSFT', '30min', 'stockmacd_12_26_9_w600_30min_fade96of120_in_v8', 1800),
-                             ('TSLA', '1h', 'stockmacd_12_26_9_w600_1h_fade96of120_in_v6', 3600)) v(pair, chart, rule, max_len)),
+                             ('9983.T', '5min', 'stockmacd_12_26_9_w600_5min_fade96of120_in_v7', 600), ('META', '1h', 'stockmacd_12_26_9_w600_1h_fade96of120_in_v6', 3600),
+                             ('MSFT', '30min', 'stockmacd_12_26_9_w600_30min_fade96of120_in_v8', 1800), ('TSLA', '1h', 'stockmacd_12_26_9_w600_1h_fade96of120_in_v6', 3600)) v(pair, chart, rule, max_len)),
 -- every row of THE SHARES' FADE RULE under any chart's id (v5, v6, v7, v8; any interval and any share: a row on another chart than its share's, or under another chart's id, is
 -- told) whose bar opened in the range; no user_id / event_id is read. chart / want_rule / max_len = the share's own chart, its id and its bars' longest length (ch, else
 -- the 15-minute chart's). len_s = closed_at - bar_time (stockBarEnd: this checks only that it lies within (0, max_len], not which of the lengths is due); lag_s = sent_at -

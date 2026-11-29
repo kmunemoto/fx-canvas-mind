@@ -5,7 +5,7 @@ holds no `;` and none of the words insert / update / delete / drop / create / al
 Routine's own check (routine/prompt-v13.txt step 2: also into, user_id, event_id, email, vault, cron, auth, pg_, lo_, dblink, http, net.); no `select *` on signal_alerts and
 no `error` column of it; it starts with `with` and ends with one newline. pairs-v13: the five pairs' rows of syms each hold the go-live constant (MC_LIVE_MS, default
 1795986000000) and nothing of another chart is left (no 15-minute or 1-hour step, no '15min' / '1hour' file, no v12 id, no switch field). stocks-v13: the chart map holds
-signal-alerts v45's eleven rows (4063.T, 6861.T, 7974.T, 8035.T and TSLA on '1h' under v6, 7203.T, 8306.T and MSFT on '30min' under v8, 7267.T, 8058.T and 9983.T on
+signal-alerts v45's twelve rows (4063.T, 6861.T, 7974.T, 8035.T, META and TSLA on '1h' under v6, 7203.T, 8306.T and MSFT on '30min' under v8, 7267.T, 8058.T and 9983.T on
 '5min' under v7) and nothing else, and the four ids are read.
 
 usage: python3 -I structure13.py [DIR]   (DIR: the folder of the statements, default ..)
@@ -82,15 +82,15 @@ for base in ("pairs-v13", "stocks-v13"):
             if k not in m:
                 probs.append(f"lacks {k}")
     else:
-        rows = [f"('{p}', '1h', '{V6}', 3600)" for p in ("4063.T", "6861.T", "7974.T", "8035.T", "TSLA")]
+        rows = [f"('{p}', '1h', '{V6}', 3600)" for p in ("4063.T", "6861.T", "7974.T", "8035.T", "META", "TSLA")]
         rows += [f"('{p}', '30min', '{V8}', 1800)" for p in ("7203.T", "8306.T", "MSFT")]
         rows += [f"('{p}', '5min', '{V7}', 600)" for p in ("7267.T", "8058.T", "9983.T")]
         for row in rows:
             if m.count(row) != 1:
                 probs.append(f"the chart map row {row}")
         chm = re.search(r"ch as \(select \* from \(values (.*?)\) v\(pair, chart, rule, max_len\)\)", m, re.S)
-        if not chm or len(re.findall(r"\('[^']*', '[^']*', '[^']*', [0-9]+\)", chm.group(1))) != 11:
-            probs.append("the chart map holds other rows than v45's eleven")
+        if not chm or len(re.findall(r"\('[^']*', '[^']*', '[^']*', [0-9]+\)", chm.group(1))) != 12:
+            probs.append("the chart map holds other rows than v45's twelve")
         if f"a.rule in ('{V5}', '{V6}', '{V7}', '{V8}')" not in m:
             probs.append("the rows of the four ids are not read")
         if f"a.rule not in ('{V5}', '{V6}', '{V7}', '{V8}')" not in m:

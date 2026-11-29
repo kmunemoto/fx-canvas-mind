@@ -110,7 +110,7 @@ const V7_ID = "stockmacd_12_26_9_w600_5min_fade96of120_in_v7";
 // v45: the 30-minute chart (8306.T, 7203.T, MSFT)
 const V8_ID = "stockmacd_12_26_9_w600_30min_fade96of120_in_v8";
 // v45 (the owner, 2026-11-29): the eleven shares on a chart of their own
-const V45_MAP = { "4063.T": "1h", "6861.T": "1h", "7203.T": "30min", "7267.T": "5min", "7974.T": "1h", "8035.T": "1h", "8058.T": "5min", "8306.T": "30min", "9983.T": "5min", MSFT: "30min", TSLA: "1h" };
+const V45_MAP = { "4063.T": "1h", "6861.T": "1h", "7203.T": "30min", "7267.T": "5min", "7974.T": "1h", "8035.T": "1h", "8058.T": "5min", "8306.T": "30min", "9983.T": "5min", META: "1h", MSFT: "30min", TSLA: "1h" };
 
 describe("#391 when a share's bar closes (signal-alerts/stocks.ts; v41: its 15-minute bars)", () => {
   it("is the chart's list of shares, on the 15-minute chart, under its own id: the fade's one, built from its constants", () => {
@@ -335,7 +335,9 @@ describe("v43 one share on the 1-hour chart: 4063.T (stocks.ts STOCKMACD_CHART_O
     // v45: Tokyo Electron, Keyence and Tesla on 1-hour bars, Fast Retailing on 5-minute bars, Mitsubishi UFJ Financial
     // Group, Toyota Motor and Microsoft on 30-minute bars; SoftBank Group, Sony Group, Amazon, Alphabet, Apple and Intel stay
     for (const [s, c] of Object.entries(V45_MAP)) expect(stockmacdChartOf(s), s).toBe(c);
-    for (const s of ["9984.T", "6758.T", "AMZN", "GOOGL", "AAPL", "INTC", "META", "NVDA", "9432.T"]) expect(stockmacdChartOf(s), s).toBe("15min");
+    for (const s of ["9984.T", "6758.T", "AMZN", "GOOGL", "AAPL", "INTC", "NVDA", "9432.T"]) expect(stockmacdChartOf(s), s).toBe("15min");
+    // and Meta on 1-hour bars (the owner, 2026-11-29: 「メタは1時間足で」)
+    expect(stockmacdChartOf("META")).toBe("1h");
     expect(stockmacdChartOf("4063.T")).toBe("1h");
     expect(stockmacdChartOf("7974.T")).toBe("1h");
     expect(stockmacdChartOf("7267.T")).toBe("5min");
@@ -1964,7 +1966,7 @@ describe("#391 the MACD email on shares in the settings", () => {
     // v41: the tab describes the fade on 15-minute bars (the screen's text is src/lib/i18n's; spec section 5). v43: and
     // 4063.T on 1-hour bars, the only 1-hour word of it; v44: and 7267.T on 5-minute bars, the only 5-minute word of it
     const intro = screen.getByTestId("signal-alerts-indicator-intro").textContent!;
-    expect(intro).toContain("米国株と日本株の15分足（信越化学工業〈4063.T〉・任天堂〈7974.T〉・東京エレクトロン〈8035.T〉・キーエンス〈6861.T〉・テスラ〈TSLA〉は1時間足、三菱UFJフィナンシャル・グループ〈8306.T〉・トヨタ自動車〈7203.T〉・マイクロソフト〈MSFT〉は30分足、ホンダ〈7267.T〉・三菱商事〈8058.T〉・ファーストリテイリング〈9983.T〉は5分足）で、FX と同じ「MACD の逆張り」のメールを送ります（1つの足で1通だけ）。足が確定した時に、");
+    expect(intro).toContain("米国株と日本株の15分足（信越化学工業〈4063.T〉・任天堂〈7974.T〉・東京エレクトロン〈8035.T〉・キーエンス〈6861.T〉・テスラ〈TSLA〉・メタ〈META〉は1時間足、三菱UFJフィナンシャル・グループ〈8306.T〉・トヨタ自動車〈7203.T〉・マイクロソフト〈MSFT〉は30分足、ホンダ〈7267.T〉・三菱商事〈8058.T〉・ファーストリテイリング〈9983.T〉は5分足）で、FX と同じ「MACD の逆張り」のメールを送ります（1つの足で1通だけ）。足が確定した時に、");
     expect(intro.split("1時間足").length - 1).toBe(1);
     // ("5分足" not inside "15分足")
     expect(intro.match(/(?<!1)5分足/g)).toHaveLength(1);
@@ -1999,7 +2001,7 @@ describe("#391 the MACD email on shares in the settings", () => {
     expect(screen.getByTestId("stockmacd-chart-TSLA").textContent).toBe("メールは1時間足で判定します");
     expect(screen.getByTestId("stockmacd-chart-9983.T").textContent).toBe("メールは5分足で判定します");
     expect(screen.getAllByTestId(/^stockmacd-chart-/).map((e) => e.dataset.testid)).toEqual(
-      ["MSFT", "TSLA", "7203.T", "8306.T", "6861.T", "9983.T", "8035.T", "7974.T", "7267.T", "4063.T", "8058.T"].map((p) => `stockmacd-chart-${p}`),
+      ["MSFT", "META", "TSLA", "7203.T", "8306.T", "6861.T", "9983.T", "8035.T", "7974.T", "7267.T", "4063.T", "8058.T"].map((p) => `stockmacd-chart-${p}`),
     );
     for (const no of ["6920.T", "6501.T"]) expect(screen.queryByTestId(`stockmacd-chart-${no}`), no).toBeNull();
     const notes = screen.getByTestId("signal-alerts-notes").textContent!;
@@ -2009,10 +2011,10 @@ describe("#391 the MACD email on shares in the settings", () => {
     // v43: 4063.T's 1-hour bars named beside the shares' 15-minute ones, and its pane, the newest 120 1-hour bars; v44:
     // and 7267.T's 5-minute bars, and its pane, the newest 120 5-minute bars
     expect(notes).toContain(
-      ITEM10_JA.replace("株を15分足で判定すること・", "株を15分足で判定すること（信越化学工業は1時間足。2026-11-27。任天堂・東京エレクトロン・キーエンス・テスラは1時間足、三菱UFJフィナンシャル・グループ・トヨタ自動車・マイクロソフトは30分足、ホンダ・三菱商事・ファーストリテイリングは5分足。2026-11-29）・") +
-        "信越化学工業・任天堂・東京エレクトロン・キーエンス・テスラの MACD の枠は1時間足の新しい120本で、アプリの1時間足のチャートの枠と同じです。三菱UFJフィナンシャル・グループ・トヨタ自動車・マイクロソフトの MACD の枠は30分足の新しい120本で、アプリの30分足のチャートの枠と同じです。ホンダ・三菱商事・ファーストリテイリングの MACD の枠は5分足の新しい120本で、アプリの5分足のチャートの枠と同じです。",
+      ITEM10_JA.replace("株を15分足で判定すること・", "株を15分足で判定すること（信越化学工業は1時間足。2026-11-27。任天堂・東京エレクトロン・キーエンス・テスラ・メタは1時間足、三菱UFJフィナンシャル・グループ・トヨタ自動車・マイクロソフトは30分足、ホンダ・三菱商事・ファーストリテイリングは5分足。2026-11-29）・") +
+        "信越化学工業・任天堂・東京エレクトロン・キーエンス・テスラ・メタの MACD の枠は1時間足の新しい120本で、アプリの1時間足のチャートの枠と同じです。三菱UFJフィナンシャル・グループ・トヨタ自動車・マイクロソフトの MACD の枠は30分足の新しい120本で、アプリの30分足のチャートの枠と同じです。ホンダ・三菱商事・ファーストリテイリングの MACD の枠は5分足の新しい120本で、アプリの5分足のチャートの枠と同じです。",
     );
-    expect(notes).toContain("決まりは FX の「MACD の逆張り」と同じで、見るのは15分足（信越化学工業・任天堂・東京エレクトロン・キーエンス・テスラは1時間足、三菱UFJフィナンシャル・グループ・トヨタ自動車・マイクロソフトは30分足、ホンダ・三菱商事・ファーストリテイリングは5分足）の確定ごとです。");
+    expect(notes).toContain("決まりは FX の「MACD の逆張り」と同じで、見るのは15分足（信越化学工業・任天堂・東京エレクトロン・キーエンス・テスラ・メタは1時間足、三菱UFJフィナンシャル・グループ・トヨタ自動車・マイクロソフトは30分足、ホンダ・三菱商事・ファーストリテイリングは5分足）の確定ごとです。");
     // v44: 7267.T's 5-minute closes and bars as Yahoo's answer of 2026-11-29 was seen (its rows' times only), and the
     // delay on 5-minute bars not measured
     expect(notes).toContain("5分足のホンダ・三菱商事・ファーストリテイリングは、足が 9:05〜11:25 と 12:30〜15:20 に始まり、それぞれ5分後に確定します。15:20 の足は取引時間の最後の足で、大引けの 15:30 に確定します。前場の引け（11:30）の値段は1本の足〈11:30〜11:35〉になります。9:00 の足は、見た2日とも Yahoo では空でした。その日のうちは、大引けの 15:30 の値段が 15:20 の足の終値になります（取引時間の後の答えで見たもので、取引時間中の答えでは、まだ見ていません）。2026-11-29 に、Yahoo のホンダ・三菱商事の5分足の時刻の並びだけを見ました〈ファーストリテイリングの5分足は見ていません〉）");
@@ -2034,7 +2036,7 @@ describe("#391 the MACD email on shares in the settings", () => {
     fireEvent.click(await screen.findByTestId("signal-alerts-rule-stockmacd"));
     expect(screen.getByTestId("stockmacd-chart-4063.T").textContent).toBe("Emails judged on 1-hour bars");
     expect(screen.getByTestId("stockmacd-chart-7267.T").textContent).toBe("Emails judged on 5-minute bars");
-    expect(screen.getByTestId("signal-alerts-indicator-intro").textContent).toContain("on US and Japanese stocks' 15-minute charts (the 1-hour chart for Shin-Etsu Chemical, 4063.T, Nintendo, 7974.T, Tokyo Electron, 8035.T, Keyence, 6861.T, and Tesla, TSLA, the 30-minute chart for Mitsubishi UFJ Financial Group, 8306.T, Toyota Motor, 7203.T, and Microsoft, MSFT, and the 5-minute chart for Honda Motor, 7267.T, Mitsubishi Corporation, 8058.T, and Fast Retailing, 9983.T). When a bar closes with");
+    expect(screen.getByTestId("signal-alerts-indicator-intro").textContent).toContain("on US and Japanese stocks' 15-minute charts (the 1-hour chart for Shin-Etsu Chemical, 4063.T, Nintendo, 7974.T, Tokyo Electron, 8035.T, Keyence, 6861.T, Tesla, TSLA, and Meta, META, the 30-minute chart for Mitsubishi UFJ Financial Group, 8306.T, Toyota Motor, 7203.T, and Microsoft, MSFT, and the 5-minute chart for Honda Motor, 7267.T, Mitsubishi Corporation, 8058.T, and Fast Retailing, 9983.T). When a bar closes with");
     cleanup();
     const v42 = payload();
     delete (v42.indicator.stockmacd as Record<string, unknown>).charts;
@@ -3553,12 +3555,13 @@ describe("v41 the shares' run: the real index.ts replayed over fake tables (spec
   });
 
   describe("the run's time budget (spec 3.3 item 10)", () => {
-    // v45: Microsoft is judged on 30-minute bars and Tesla on 1-hour bars, due at other minutes; in their places two US
-    // shares on the 15-minute chart that no map names (IBM, ORCL), so the eight are due together as before
-    const US = STOCKMACD_PAIRS.filter((p) => !p.endsWith(".T")).map((p) => (p === "MSFT" ? "IBM" : p === "TSLA" ? "ORCL" : p));
+    // v45: Microsoft is judged on 30-minute bars and Meta and Tesla on 1-hour bars, due at other minutes; in their places
+    // three US shares on the 15-minute chart that no map names (IBM, CSCO, ORCL), so the eight are due together as before
+    const SUB: Record<string, string> = { MSFT: "IBM", META: "CSCO", TSLA: "ORCL" };
+    const US = STOCKMACD_PAIRS.filter((p) => !p.endsWith(".T")).map((p) => SUB[p] ?? p);
 
     it("with slow Yahoo reads (10 seconds each) no read is started once 30 seconds have passed; the shares left are said as skipped: \"budget\" and are read first by the next run; took_ms says how long the run took", async () => {
-      expect(US).toEqual(["NVDA", "INTC", "AAPL", "IBM", "GOOGL", "AMZN", "META", "ORCL"]);
+      expect(US).toEqual(["NVDA", "INTC", "AAPL", "IBM", "GOOGL", "AMZN", "CSCO", "ORCL"]);
       world.subs = US.map((p) => follow("userA", p));
       world.yahooDelayMs = 10_000;
       // (Yahoo sixteen minutes behind: the bar due is not in, so no close is done and every share stays to be read)
@@ -3568,7 +3571,7 @@ describe("v41 the shares' run: the real index.ts replayed over fake tables (spec
       // reads start at 0, 10 and 20 seconds; at 30 seconds the budget is reached: none started after
       expect(s0.reads!.map((r) => [r.pair, r.skipped ?? "read"])).toEqual([
         ["NVDA", "read"], ["INTC", "read"], ["AAPL", "read"],
-        ["IBM", "budget"], ["GOOGL", "budget"], ["AMZN", "budget"], ["META", "budget"], ["ORCL", "budget"],
+        ["IBM", "budget"], ["GOOGL", "budget"], ["AMZN", "budget"], ["CSCO", "budget"], ["ORCL", "budget"],
       ]);
       expect(s0.reads!.filter((r) => r.skipped === "budget").every((r) => Object.keys(r).sort().join() === "pair,skipped")).toBe(true);
       expect(world.yahoo.map((y) => y.split(" ")[0])).toEqual(["NVDA", "INTC", "AAPL"]);
@@ -3581,10 +3584,10 @@ describe("v41 the shares' run: the real index.ts replayed over fake tables (spec
       // a minute ago (in reverse too)
       const s1 = await run(h, after(I_BUY + 1, 1));
       expect(s1.reads!.map((r) => [r.pair, r.skipped ?? "read"])).toEqual([
-        ["ORCL", "read"], ["META", "read"], ["AMZN", "read"],
+        ["ORCL", "read"], ["CSCO", "read"], ["AMZN", "read"],
         ["GOOGL", "budget"], ["IBM", "budget"], ["AAPL", "budget"], ["INTC", "budget"], ["NVDA", "budget"],
       ]);
-      expect(world.yahoo.map((y) => y.split(" ")[0]).slice(3)).toEqual(["ORCL", "META", "AMZN"]);
+      expect(world.yahoo.map((y) => y.split(" ")[0]).slice(3)).toEqual(["ORCL", "CSCO", "AMZN"]);
       // and the one after (even): IBM and GOOGL, never read, first, in the subscriptions' order; then the oldest read
       const s2 = await run(h, after(I_BUY + 1, 2));
       expect(s2.reads!.map((r) => [r.pair, r.skipped ?? "read"]).slice(0, 3)).toEqual([["IBM", "read"], ["GOOGL", "read"], ["NVDA", "read"]]);
@@ -4354,7 +4357,9 @@ describe("v41 the shares' run: the real index.ts replayed over fake tables (spec
     });
 
     it("a read that hangs is cut at the smaller of 5 s and the budget left; none is started with under 1 s of the budget left; each read's ms in its entry", async () => {
-      const US8 = STOCKMACD_PAIRS.filter((p) => !p.endsWith(".T"));
+      // v45: Meta is judged on 1-hour bars (the made 1-hour answer is a Tokyo share's); in its place a US share on the
+      // 15-minute chart that no map names (CSCO), so its read is the 15-minute one, as Meta's was
+      const US8 = STOCKMACD_PAIRS.filter((p) => !p.endsWith(".T")).map((p) => (p === "META" ? "CSCO" : p));
       const spy = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms: number) => {
         world.timeouts.push(ms);
         const signal = new AbortController().signal as AbortSignal & { cutAfterMs?: number };
@@ -4365,29 +4370,29 @@ describe("v41 the shares' run: the real index.ts replayed over fake tables (spec
         // (18:00:01 UTC, an even minute: the subscriptions' order, NVDA … TSLA)
         const when = after(I_BUY + 1, 0);
         expect(Math.floor(when / MIN) % 2).toBe(0);
-        const scene = async (metaHangs: boolean) => {
+        const scene = async (cscoHangs: boolean) => {
           resetWorld();
           world.subs = US8.map((p) => follow("userA", p));
           world.yahooLag = 16 * MIN;
           for (const p of ["NVDA", "INTC", "AAPL", "MSFT", "GOOGL"]) world.hangFor.add(p);
           world.delayFor.set("AMZN", 2_500);
-          if (metaHangs) world.hangFor.add("META");
-          else world.delayFor.set("META", 1_700);
+          if (cscoHangs) world.hangFor.add("CSCO");
+          else world.delayFor.set("CSCO", 1_700);
           return await fresh(when);
         };
-        // five reads hang to their 5 s (25 s), AMZN takes 2.5 s (27.5 s), META hangs and is cut at the 2.5 s left
+        // five reads hang to their 5 s (25 s), AMZN takes 2.5 s (27.5 s), CSCO hangs and is cut at the 2.5 s left
         const a = await scene(true);
         expect(world.timeouts).toEqual([5_000, 5_000, 5_000, 5_000, 5_000, 5_000, 2_500]);
         expect(a.reads!.map((r) => [r.pair, r.error ?? r.skipped ?? "read", r.ms ?? null])).toEqual([
           ["NVDA", "yahoo_unavailable", 5_000], ["INTC", "yahoo_unavailable", 5_000], ["AAPL", "yahoo_unavailable", 5_000],
           ["MSFT", "yahoo_unavailable", 5_000], ["GOOGL", "yahoo_unavailable", 5_000], ["AMZN", "read", 2_500],
-          ["META", "yahoo_unavailable", 2_500], ["TSLA", "budget", null],
+          ["CSCO", "yahoo_unavailable", 2_500], ["TSLA", "budget", null],
         ]);
         expect(a.took_ms).toBe(30_000);
-        // META takes 1.7 s (29.2 s): TSLA is not started with 0.8 s left (v41 would have, with its 10 s)
+        // CSCO takes 1.7 s (29.2 s): TSLA is not started with 0.8 s left (v41 would have, with its 10 s)
         const b = await scene(false);
         expect(world.timeouts).toEqual([5_000, 5_000, 5_000, 5_000, 5_000, 5_000, 2_500]);
-        expect(b.reads!.map((r) => [r.pair, r.error ?? r.skipped ?? "read", r.ms ?? null]).slice(5)).toEqual([["AMZN", "read", 2_500], ["META", "read", 1_700], ["TSLA", "budget", null]]);
+        expect(b.reads!.map((r) => [r.pair, r.error ?? r.skipped ?? "read", r.ms ?? null]).slice(5)).toEqual([["AMZN", "read", 2_500], ["CSCO", "read", 1_700], ["TSLA", "budget", null]]);
         expect(b.took_ms).toBe(29_200);
       } finally {
         spy.mockRestore();

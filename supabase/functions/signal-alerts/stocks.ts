@@ -135,20 +135,20 @@ export type StockmacdChart = "5min" | "15min" | "30min" | "1h";
 // v45 (the owner, 2026-11-29: 「東京エレクトロンは1時間足で判断して」「ファーストリテイク君は5分足」「キーエンスは1時間足。」
 // 「三菱 UFJ フィナンシャルグループは30分足で」「ソフトバンクグループは15分足で」「ソニーグループは15分足で」「トヨタ自動車は30分足で」
 // 「テスラは1時間足で。」「量らなくていい、すぐ実装して これからも」, and 「マイクロソフトは30分足。」「Amazon は15分足で。」「Google は15分足で」
-// 「アップルは15分足で」「インテルは15分足で」): Tokyo Electron (8035.T), Keyence (6861.T) and Tesla (TSLA) on their 1-hour
-// bars; Fast Retailing (9983.T) on its 5-minute bars; Mitsubishi UFJ Financial Group (8306.T), Toyota Motor (7203.T)
+// 「アップルは15分足で」「インテルは15分足で」, then 「メタは1時間足で」): Tokyo Electron (8035.T), Keyence (6861.T), Tesla (TSLA) and
+// Meta (META) on their 1-hour bars; Fast Retailing (9983.T) on its 5-minute bars; Mitsubishi UFJ Financial Group (8306.T), Toyota Motor (7203.T)
 // and Microsoft (MSFT) on their 30-minute bars (Yahoo's `30m` over `60d`, sixty trading days: 721 rows with a close
 // for 8306.T and 7203.T, 775 for MSFT on 2026-11-29, so 600 closed bars are there); SoftBank Group (9984.T), Sony Group
 // (6758.T), Amazon (AMZN), Alphabet (GOOGL), Apple (AAPL) and Intel (INTC) stay on their 15-minute bars. Not measured
 // on any chart (the owner: no measuring)
 export const STOCKMACD_CHART_OF: Readonly<Record<string, StockmacdChart>> = {
   "4063.T": "1h", "6861.T": "1h", "7203.T": "30min", "7267.T": "5min", "7974.T": "1h", "8035.T": "1h", "8058.T": "5min", "8306.T": "30min",
-  "9983.T": "5min", MSFT: "30min", TSLA: "1h",
+  "9983.T": "5min", META: "1h", MSFT: "30min", TSLA: "1h",
 };
 // v44: the day the owner chose each share's own chart (the mail's item 10 says it)
 export const STOCKMACD_CHART_CHOSEN: Readonly<Record<string, string>> = {
   "4063.T": "2026-11-27", "6861.T": "2026-11-29", "7203.T": "2026-11-29", "7267.T": "2026-11-29", "7974.T": "2026-11-29", "8035.T": "2026-11-29",
-  "8058.T": "2026-11-29", "8306.T": "2026-11-29", "9983.T": "2026-11-29", MSFT: "2026-11-29", TSLA: "2026-11-29",
+  "8058.T": "2026-11-29", "8306.T": "2026-11-29", "9983.T": "2026-11-29", META: "2026-11-29", MSFT: "2026-11-29", TSLA: "2026-11-29",
 };
 // A share's chart: its entry in STOCKMACD_CHART_OF, else the 15-minute one (the map's own entries only, so no name
 // of Object.prototype reads as a share's)

@@ -11,8 +11,8 @@ ch as (select * from (values ('4063.T', '1h', 'stockmacd_12_26_9_w600_1h_fade96o
 ('7203.T', '30min', 'stockmacd_12_26_9_w600_30min_fade96of120_in_v8', 1800), ('7267.T', '5min', 'stockmacd_12_26_9_w600_5min_fade96of120_in_v7', 600),
 ('7974.T', '1h', 'stockmacd_12_26_9_w600_1h_fade96of120_in_v6', 3600), ('8035.T', '1h', 'stockmacd_12_26_9_w600_1h_fade96of120_in_v6', 3600),
 ('8058.T', '5min', 'stockmacd_12_26_9_w600_5min_fade96of120_in_v7', 600), ('8306.T', '30min', 'stockmacd_12_26_9_w600_30min_fade96of120_in_v8', 1800),
-('9983.T', '5min', 'stockmacd_12_26_9_w600_5min_fade96of120_in_v7', 600), ('MSFT', '30min', 'stockmacd_12_26_9_w600_30min_fade96of120_in_v8', 1800),
-('TSLA', '1h', 'stockmacd_12_26_9_w600_1h_fade96of120_in_v6', 3600)) v(pair, chart, rule, max_len)),
+('9983.T', '5min', 'stockmacd_12_26_9_w600_5min_fade96of120_in_v7', 600), ('META', '1h', 'stockmacd_12_26_9_w600_1h_fade96of120_in_v6', 3600),
+('MSFT', '30min', 'stockmacd_12_26_9_w600_30min_fade96of120_in_v8', 1800), ('TSLA', '1h', 'stockmacd_12_26_9_w600_1h_fade96of120_in_v6', 3600)) v(pair, chart, rule, max_len)),
 sr as (
 select a.pair, a.side, (extract(epoch from a.bar_time) * 1000)::bigint as ot, a.interval as iv, a.rule, a.entry, a.stop, a.target, a.status,
 extract(epoch from (a.closed_at - a.bar_time)) as len_s, extract(epoch from (a.sent_at - a.closed_at)) as lag_s,

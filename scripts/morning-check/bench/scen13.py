@@ -496,7 +496,7 @@ SUBS = subs("AAPL")
 CLEAN = SUBS + srow() + srow(who="u2")
 scen("s00 control: two followers, one side, one entry, no stop or target, on '15min' under v5", "stocks", None, CLEAN,
      both(expect_line(SH, "ok", mail_rows=2, entries=1, subscriptions=2, chart="15min"), summary_ok("AAPL"), summary_has("AAPL", chart="15min"),
-          run_has(sql="stocks.sql v13", rule=SRULE, rule_1h=SRULE_1H, rule_5min=SRULE_5MIN, charts="4063.T:1h,6861.T:1h,7203.T:30min,7267.T:5min,7974.T:1h,8035.T:1h,8058.T:5min,8306.T:30min,9983.T:5min,MSFT:30min,TSLA:1h", shares_followed_15min=1, subscriptions_15min=2, stockmacd_subscriptions_not_15min=0)),
+          run_has(sql="stocks.sql v13", rule=SRULE, rule_1h=SRULE_1H, rule_5min=SRULE_5MIN, charts="4063.T:1h,6861.T:1h,7203.T:30min,7267.T:5min,7974.T:1h,8035.T:1h,8058.T:5min,8306.T:30min,9983.T:5min,META:1h,MSFT:30min,TSLA:1h", shares_followed_15min=1, subscriptions_15min=2, stockmacd_subscriptions_not_15min=0)),
      s=SS, e=SE)
 scen("s01 both sides in one bar (other_side)", "stocks", None, CLEAN + srow(side="BUY", who="u3"),
      both(expect_line(SH, "check", side="BUY,SELL", why=lambda w: w and "other_side" in w), attention_has("AAPL", "other_side=1")), s=SS, e=SE)
@@ -547,7 +547,7 @@ jrow = lambda **kw: srow(pair="4063.T", bar=kw.pop("bar", J0), side="BUY", entry
 scen("s17 4063.T: two followers by their '15min' rows, a '1h' row each under v6, closed an hour after the open: ok (its follow is expected, not a finding)", "stocks", None,
      JSUBS + jrow() + jrow(who="u2"),
      both(expect_line(JS, "ok", mail_rows=2, subscriptions=2, chart="1h"), summary_ok("4063.T"), summary_has("4063.T", chart="1h", subscriptions=2),
-          run_has(charts="4063.T:1h,6861.T:1h,7203.T:30min,7267.T:5min,7974.T:1h,8035.T:1h,8058.T:5min,8306.T:30min,9983.T:5min,MSFT:30min,TSLA:1h", shares_followed_15min=1, subscriptions_15min=2, stockmacd_subscriptions_not_15min=0)), s=SS, e=SE)
+          run_has(charts="4063.T:1h,6861.T:1h,7203.T:30min,7267.T:5min,7974.T:1h,8035.T:1h,8058.T:5min,8306.T:30min,9983.T:5min,META:1h,MSFT:30min,TSLA:1h", shares_followed_15min=1, subscriptions_15min=2, stockmacd_subscriptions_not_15min=0)), s=SS, e=SE)
 J1 = ms_of(2026, 12, 2, 2, 0)  # the 11:00 JST bar, ended at the lunch break 11:30 (half an hour)
 scen("s18 4063.T's 11:00 JST bar, closed at 11:30 (a half bar): ok", "stocks", None, JSUBS + jrow(bar=J1, closed=J1 + 30 * 60000) + jrow(bar=J1, closed=J1 + 30 * 60000, who="u2"),
      both(expect_line(dict(JS, bar=J1), "ok", mail_rows=2), summary_ok("4063.T")), s=SS, e=SE)
@@ -577,7 +577,7 @@ krow = lambda **kw: srow(pair=kw.pop("pair", "7267.T"), bar=kw.pop("bar", K0), s
 scen("s24 7267.T: two followers by their '15min' rows, a '5min' row each under v7, closed 5 minutes after the open: ok (its follow is expected, not a finding)", "stocks", None,
      KSUBS + krow() + krow(who="u2"),
      both(expect_line(KS, "ok", mail_rows=2, subscriptions=2, chart="5min"), summary_ok("7267.T"), summary_has("7267.T", chart="5min", subscriptions=2),
-          run_has(rule_5min=SRULE_5MIN, charts="4063.T:1h,6861.T:1h,7203.T:30min,7267.T:5min,7974.T:1h,8035.T:1h,8058.T:5min,8306.T:30min,9983.T:5min,MSFT:30min,TSLA:1h", shares_followed_15min=1, subscriptions_15min=2, stockmacd_subscriptions_not_15min=0)), s=SS, e=SE)
+          run_has(rule_5min=SRULE_5MIN, charts="4063.T:1h,6861.T:1h,7203.T:30min,7267.T:5min,7974.T:1h,8035.T:1h,8058.T:5min,8306.T:30min,9983.T:5min,META:1h,MSFT:30min,TSLA:1h", shares_followed_15min=1, subscriptions_15min=2, stockmacd_subscriptions_not_15min=0)), s=SS, e=SE)
 K1 = ms_of(2026, 12, 2, 6, 20)  # 7267.T's 15:20 JST bar, the session's last, ended at the closing auction 15:30 (10 minutes)
 scen("s25 7267.T's 15:20 JST bar, closed at 15:30 (10 minutes): ok", "stocks", None, KSUBS + krow(bar=K1, closed=K1 + 10 * 60000) + krow(bar=K1, closed=K1 + 10 * 60000, who="u2"),
      both(expect_line(dict(KS, bar=K1), "ok", mail_rows=2), summary_ok("7267.T")), s=SS, e=SE)
