@@ -99,7 +99,8 @@ CHANGES = [
     ("the send window's start not checked (a row sent before the close taken)", "pairs", [("a.sent_at < a.bar_time + interval '5 minutes' or ", "", 1)]),
     # the shares
     ("4063.T on '15min' under v5 in the chart map (v42's chart)", "stocks", [(f"('4063.T', '1h', '{V6}', 3600)", f"('4063.T', '15min', '{V5}', 900)", 1)]),
-    ("no share in the chart map (every share on '15min', v12's)", "stocks", [(f"('4063.T', '1h', '{V6}', 3600)", f"('none', '1h', '{V6}', 3600)", 1)]),
+    ("4063.T not in the chart map (on '15min', v42's)", "stocks", [(f"('4063.T', '1h', '{V6}', 3600)", f"('none', '1h', '{V6}', 3600)", 1)]),
+    ("the chart map empty (every share on '15min', v12's)", "stocks", [("v(pair, chart, rule, max_len))", "v(pair, chart, rule, max_len) where false)", 1)]),
     ("4063.T's bars 15 minutes long", "stocks", [(f"('4063.T', '1h', '{V6}', 3600)", f"('4063.T', '1h', '{V6}', 900)", 1)]),
     ("the 1-hour id not read (v12's rows)", "stocks", [(f"a.rule in ('{V5}', '{V6}', '{V7}')", f"a.rule in ('{V5}', '{V7}')", 1)]),
     ("the 1-hour id counted as another id", "stocks", [(f"a.rule not in ('{V5}', '{V6}', '{V7}')", f"a.rule not in ('{V5}', '{V7}')", 1)]),
@@ -112,6 +113,8 @@ CHANGES = [
     ("the 5-minute id not read (v43's rows)", "stocks", [(f"a.rule in ('{V5}', '{V6}', '{V7}')", f"a.rule in ('{V5}', '{V6}')", 1)]),
     ("the 5-minute id counted as another id", "stocks", [(f"a.rule not in ('{V5}', '{V6}', '{V7}')", f"a.rule not in ('{V5}', '{V6}')", 1)]),
     ("the 5-minute shares under the 1-hour id in the map", "stocks", [(f"'5min', '{V7}'", f"'5min', '{V6}'", 2)]),
+    ("8058.T's bars 15 minutes long", "stocks", [(f"('8058.T', '5min', '{V7}', 600)", f"('8058.T', '5min', '{V7}', 900)", 1)]),
+    ("7974.T's bars 2 hours long", "stocks", [(f"('7974.T', '1h', '{V6}', 3600)", f"('7974.T', '1h', '{V6}', 7200)", 1)]),
     ("every row's interval held against '15min' (v12's)", "stocks", [("r.iv is distinct from r.chart", "r.iv is distinct from '15min'", 1)]),
     ("the row's id never held against its chart's", "stocks", [("r.rule <> r.want_rule", "false", 1)]),
     ("the other shares on '1h' by default", "stocks", [("coalesce(c.chart, '15min') as chart, coalesce(c.rule", "coalesce(c.chart, '1h') as chart, coalesce(c.rule", 1)]),

@@ -31,9 +31,9 @@ pp as (
 -- fadeRuleId("stockmacd", chart, STOCKMACD_FADE_VERSION_OF[chart]), STOCKMACD_FADE_VERSION_OF = {"5min": 7, "15min": 5, "1h": 6}. stockBarEnd on '1h': an hour after the open,
 -- or half an hour for Tokyo's 11:00 and 15:00 bars, or the session's end when earlier: so within (0, 3600] s; on '5min': 5 minutes after the open, 10 minutes for Tokyo's
 -- 15:20 bar (it ends at the closing auction, 15:30): so within (0, 600] s. Every other share is on the 15-minute chart (stockmacdChartOf's default, STOCKMACD_INTERVALS[0])
--- under stockmacd_12_26_9_w600_15min_fade96of120_in_v5 (stockmacdRuleId("15min")), its bars within (0, 900] s (stockBarEnd on '15min'). v44 went live before Tokyo's
--- first session of GMO day 20261130 and v43 judged no Tokyo bar (no session between its first answer, Sunday 2026-11-29 08:04 UTC, and v44's), so this one map holds for
--- every day this statement is sent for (README.md v13.8).
+-- under stockmacd_12_26_9_w600_15min_fade96of120_in_v5 (stockmacdRuleId("15min")), its bars within (0, 900] s (stockBarEnd on '15min'). v44 first answered on Sunday
+-- 2026-11-29 14:41:00 UTC (read from the run's records), before Tokyo's first session of GMO day 20261130, and v43 (first answer 08:04 UTC that day) judged no Tokyo bar, so
+-- this one map holds for every day this statement is sent for (README.md v13.8).
 ch as (select * from (values ('4063.T', '1h', 'stockmacd_12_26_9_w600_1h_fade96of120_in_v6', 3600), ('7267.T', '5min', 'stockmacd_12_26_9_w600_5min_fade96of120_in_v7', 600),
                              ('7974.T', '1h', 'stockmacd_12_26_9_w600_1h_fade96of120_in_v6', 3600), ('8058.T', '5min', 'stockmacd_12_26_9_w600_5min_fade96of120_in_v7', 600)) v(pair, chart, rule, max_len)),
 -- every row of THE SHARES' FADE RULE under any chart's id (v5, v6, v7; any interval and any share: a row on another chart than its share's, or under another chart's id, is

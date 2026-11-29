@@ -83,7 +83,8 @@ for base in ("pairs-v13", "stocks-v13"):
         for row in (f"('4063.T', '1h', '{V6}', 3600)", f"('7267.T', '5min', '{V7}', 600)", f"('7974.T', '1h', '{V6}', 3600)", f"('8058.T', '5min', '{V7}', 600)"):
             if m.count(row) != 1:
                 probs.append(f"the chart map row {row}")
-        if m.count("', 3600)") + m.count("', 600)") != 4:
+        chm = re.search(r"ch as \(select \* from \(values (.*?)\) v\(pair, chart, rule, max_len\)\)", m, re.S)
+        if not chm or len(re.findall(r"\('[^']*', '[^']*', '[^']*', [0-9]+\)", chm.group(1))) != 4:
             probs.append("the chart map holds other rows than v44's four")
         if f"a.rule in ('{V5}', '{V6}', '{V7}')" not in m:
             probs.append("the rows of the three ids are not read")

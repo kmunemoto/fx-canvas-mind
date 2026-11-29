@@ -43,7 +43,6 @@ RULE_V11 = "macdx_12_26_9_w600_1h_fade96of120_in_v11"
 SRULE = "stockmacd_12_26_9_w600_15min_fade96of120_in_v5"
 SRULE_1H = "stockmacd_12_26_9_w600_1h_fade96of120_in_v6"
 SRULE_5MIN = "stockmacd_12_26_9_w600_5min_fade96of120_in_v7"  # signal-alerts v44: 7267.T and 8058.T on '5min'
-M5 = 300000
 SRULE_V40 = "stockmacd_12_26_9_w600_1h_fade96of120_in_v4"
 FIVE = {"USD/JPY", "EUR/JPY", "AUD/JPY", "EUR/USD", "AUD/USD"}
 fmt = lambda ms: dt.datetime.fromtimestamp(ms / 1000, UTC).strftime("%Y-%m-%d %H:%M")
@@ -583,7 +582,7 @@ scen("s25 7267.T's 15:20 JST bar, closed at 15:30 (10 minutes): ok", "stocks", N
      both(expect_line(dict(KS, bar=K1), "ok", mail_rows=2), summary_ok("7267.T")), s=SS, e=SE)
 scen("s26 7267.T: closed_at 11 minutes after the open: closed_at_not_within_its_bar (10 minutes)", "stocks", None, KSUBS + krow() + krow(who="u2", closed=K0 + 11 * 60000),
      both(expect_line(KS, "check", closed_at_not_within_its_bar_rows=1), attention_has("7267.T", "closed_at_not_within_its_bar=1")), s=SS, e=SE)
-scen("s27 7267.T: a row on '15min' under v5 (v42's form) from the first v13 day on: interval_not_its_chart and rule_not_its_chart", "stocks", None,
+scen("s27 7267.T: a row on '15min' under v5, closed 5 minutes after the open: interval_not_its_chart and rule_not_its_chart (not closed_at)", "stocks", None,
      KSUBS + krow() + krow(who="u2", interval="15min", rule=SRULE, closed=K0 + M5),
      both(expect_line(KS, "check", interval_not_its_chart_rows=1, rule_not_its_chart_rows=1), attention_has("7267.T", "interval_not_its_chart=1", "rule_not_its_chart=1")),
      s=SS, e=SE)
@@ -622,6 +621,19 @@ scen("s35 the four and AAPL in one day: each read on its own chart, all ok", "st
      both(expect_line(JS, "ok", chart="1h"), expect_line(KS, "ok", chart="5min"), expect_line(MS, "ok", chart="5min"), expect_line(NS, "ok", chart="1h"),
           expect_line(SH, "ok", chart="15min"), summary_ok("4063.T"), summary_ok("7267.T"), summary_ok("8058.T"), summary_ok("7974.T"), summary_ok("AAPL"),
           run_has(shares_followed_15min=5, subscriptions_15min=10, lines=5)), s=SS, e=SE)
+
+scen("s36 7267.T: a row in v42's and v43's form (on '15min' under v5, closed 15 minutes after the open): all three labels", "stocks", None,
+     KSUBS + krow() + krow(who="u2", interval="15min", rule=SRULE, closed=K0 + M15),
+     both(expect_line(KS, "check", interval_not_its_chart_rows=1, rule_not_its_chart_rows=1, closed_at_not_within_its_bar_rows=1),
+          attention_has("7267.T", "interval_not_its_chart=1", "rule_not_its_chart=1", "closed_at_not_within_its_bar=1")), s=SS, e=SE)
+scen("s37 8058.T: closed_at 11 minutes after the open: closed_at_not_within_its_bar (10 minutes)", "stocks", None,
+     subs("8058.T") + krow(pair="8058.T") + krow(pair="8058.T", who="u2", closed=K0 + 11 * 60000),
+     both(expect_line(MS, "check", closed_at_not_within_its_bar_rows=1, why=lambda w: w and "closed_at_not_within_its_bar" in w and "interval_not_its_chart" not in w),
+          attention_has("8058.T", "closed_at_not_within_its_bar=1")), s=SS, e=SE)
+scen("s38 7974.T: closed_at 61 minutes after the open: closed_at_not_within_its_bar (1 hour)", "stocks", None,
+     subs("7974.T") + nrow() + nrow(who="u2", closed=J0 + 61 * 60000),
+     both(expect_line(NS, "check", closed_at_not_within_its_bar_rows=1, why=lambda w: w and "closed_at_not_within_its_bar" in w and "interval_not_its_chart" not in w),
+          attention_has("7974.T", "closed_at_not_within_its_bar=1")), s=SS, e=SE)
 
 with concurrent.futures.ThreadPoolExecutor(max_workers=int(opt("--jobs", "4"))) as pool:
     results = list(pool.map(lambda t: t(), tasks))
