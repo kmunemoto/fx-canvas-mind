@@ -69,6 +69,27 @@
 // stockBarsOf takes the chart of the answer it parses (the run passes the share's own, the chart it read); its default
 // is the `15m` answer, so a caller that reads every share's `15m` bars (research/allstocks-scan/scan.ts) still gets
 // 15-minute bars for 4063.T, not its 15-minute bars ended on the 1-hour grid.
+//
+// v44: more shares on their own charts. The owner (2026-11-29): 「ホンダは5分足で判断してメール。」, then Mitsubishi
+// Corporation (8058.T) on 5-minute bars and Nintendo (7974.T) on 1-hour bars (Nintendo read and judged as 4063.T: v43's
+// 1-hour chart, its closes, ends, breaks and v6 id; Lasertec, 6920.T, and Hitachi, 6501.T, stay on 15-minute bars).
+// Honda Motor (7267.T) and Mitsubishi Corporation are judged on their 5-minute bars (STOCKMACD_CHART_OF), read as the live chart reads that chart (Yahoo's `5m`
+// over `1mo`: some 20 sessions of about 65 bars, counted, not read here, well past the 600 closed bars a judgment
+// needs). Its signal's interval is '5min' and its id stockmacd_12_26_9_w600_5min_fade96of120_in_v7 (7: each new chart
+// raises the number). Their follows stay their '15min' rows, as 4063.T's. Yahoo's 5-minute answers for 7267.T and
+// 8058.T, as read on 2026-11-29 (the rows' times and whether a row has a price or volume only, no price kept; the same
+// for both): Tokyo's rows 9:00 to
+// 15:30 every 5 minutes, the 9:00 row empty on both sessions read, an 11:30 row with a price and volume (the morning's
+// closing auction, a bar of its own, as on the 15-minute chart), empty rows 11:35 to 12:25, rows 12:30 to 15:20, an
+// empty 15:25 row, and on the latest session a 15:30 point of volume 0 (the closing auction), which parseYahooChart
+// joins to the 15:20 bar (a point at or after the session's end), so that bar closes on the closing price on the
+// session's own day only. So Tokyo's 5-minute bars open 9:05 … 11:30 and 12:30 … 15:20, each ending 5 minutes after it
+// opens but the 15:20 bar, which ends at the closing auction, 15:30 (stockBarEnd: its close is the auction's on the
+// session's own day, and the 15:25 row is empty), as the 1-hour chart's 15:00 bar does; the one before the lunch break is the 11:25 bar's (the 11:30 auction bar is closed only once the afternoon's
+// first bar is in, past STOCK_FRESH_MS, so long as Yahoo's last trade time stays at the auction through the lunch
+// break: counted from the code, Yahoo's answer during the break not seen), and the session's last the 15:20 bar's. On the 5-minute chart Yahoo's Tokyo
+// delay (some 15 minutes, measured on the 1-hour reads) is some three bars; how many minutes it is on 5-minute reads is
+// not measured.
 
 import type { Candle } from "../analyze/indicators.ts";
 import { barOpenMs } from "../analyze/state.ts";
@@ -101,12 +122,18 @@ export const STOCKMACD_INTERVALS = ["15min"] as const;
 // judged on); not whether a signal's chart is the share's (isStockmacdJudged)
 export const isStockmacdChart = (pair: unknown, interval: unknown): boolean =>
   isStockSymbol(pair) && typeof interval === "string" && (STOCKMACD_INTERVALS as readonly string[]).includes(interval);
-// v43: the charts a share's email may be judged on
-export type StockmacdChart = "15min" | "1h";
+// v43: the charts a share's email may be judged on (v44: and the 5-minute one, 7267.T's)
+export type StockmacdChart = "5min" | "15min" | "1h";
 // v43 (the owner, 2026-11-27: 「信越化学工業 のメールは1時間足で判断して」): the shares judged on a chart other than the
 // 15-minute one. The one place that says it: stockmacdChartOf reads it for the run (the bars read, the closes, the
 // signal's interval and its id), the mail and the status call (stockmacd.charts, which the screen shows beside the share)
-export const STOCKMACD_CHART_OF: Readonly<Record<string, StockmacdChart>> = { "4063.T": "1h" };
+// v44 (the owner, 2026-11-29: 「ホンダは5分足で判断してメール。」, then 「レーザーテックは15分足で判断して。」,
+// 「三菱商事は5分足で判断して。」, 「日立製作所 は15分足で判断して」, 「任天堂は一時間足で判断して」): Honda Motor (7267.T) and
+// Mitsubishi Corporation (8058.T) on their 5-minute bars, Nintendo (7974.T) on its 1-hour bars as 4063.T; Lasertec
+// (6920.T) and Hitachi (6501.T) stay on their 15-minute bars, as every share the map does not name
+export const STOCKMACD_CHART_OF: Readonly<Record<string, StockmacdChart>> = { "4063.T": "1h", "7267.T": "5min", "7974.T": "1h", "8058.T": "5min" };
+// v44: the day the owner chose each share's own chart (the mail's item 10 says it)
+export const STOCKMACD_CHART_CHOSEN: Readonly<Record<string, string>> = { "4063.T": "2026-11-27", "7267.T": "2026-11-29", "7974.T": "2026-11-29", "8058.T": "2026-11-29" };
 // A share's chart: its entry in STOCKMACD_CHART_OF, else the 15-minute one (the map's own entries only, so no name
 // of Object.prototype reads as a share's)
 export const stockmacdChartOf = (sym: string): StockmacdChart =>
@@ -127,7 +154,8 @@ export const isStockmacdJudged = (pair: unknown, chart: unknown): boolean => isS
 // which v40 wrote on '1h' for every share from 2026-11-18 to 11-20 and which is not used again. No single id stands
 // beside them (v41's STOCKMACD_FADE_VERSION and STOCKMACD_RULE_ID are gone): one would read as the one in force, so
 // indicatorRuleId has no 'stockmacd' answer and signalRuleId takes the signal's chart's (stockmacdRuleId)
-export const STOCKMACD_FADE_VERSION_OF: Readonly<Record<StockmacdChart, number>> = { "15min": 5, "1h": 6 };
+// v44: 7 on the 5-minute chart (7267.T's), stockmacd_12_26_9_w600_5min_fade96of120_in_v7
+export const STOCKMACD_FADE_VERSION_OF: Readonly<Record<StockmacdChart, number>> = { "5min": 7, "15min": 5, "1h": 6 };
 export const stockmacdRuleId = (chart: string): string => {
   if (!Object.prototype.hasOwnProperty.call(STOCKMACD_FADE_VERSION_OF, chart)) {
     throw new Error(`stockmacdRuleId: the stock MACD fade has no version on the chart "${chart}"`);
@@ -176,8 +204,9 @@ export const stockNameClean = (v: unknown, sym: string): string | null => {
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
-// v41: a bar's length (the 15-minute chart's; spec 3.3 items 3-5). v43: and the 1-hour chart's (4063.T's)
-const BAR_MS: Readonly<Record<StockmacdChart, number>> = { "15min": 15 * MIN, "1h": HOUR };
+// v41: a bar's length (the 15-minute chart's; spec 3.3 items 3-5). v43: and the 1-hour chart's (4063.T's). v44: and
+// the 5-minute chart's (7267.T's)
+const BAR_MS: Readonly<Record<StockmacdChart, number>> = { "5min": 5 * MIN, "15min": 15 * MIN, "1h": HOUR };
 
 // The weekday and the time of day (minutes) at `ms` in the share's market: Tokyo's is UTC+9 all year, New York's
 // moves with daylight saving (the runtime's time zones)
@@ -216,8 +245,31 @@ export const CLOSES_1H: Record<"us" | "jp", readonly number[]> = {
   us: [hm(10, 30), hm(11, 30), hm(12, 30), hm(13, 30), hm(14, 30), hm(15, 30), hm(16, 0)],
   jp: [hm(10, 0), hm(11, 0), hm(11, 30), hm(13, 0), hm(14, 0), hm(15, 0), hm(15, 30)],
 };
+// v44: the 5-minute closes (a share on the 5-minute chart: 7267.T, 8058.T): every 5 minutes, New York 9:35 to 16:00,
+// Tokyo 9:05 to 11:30 and 12:35 to 15:30, the regular grid from the session's open to the lunch break and from the
+// afternoon's open to the closing auction, as the 15-minute closes run. They say only when Yahoo is read (stockCloseDue)
+// and when a close's read is done (stockSweepOf: a bar ending at or after it is in), not when Yahoo's bars close: in
+// Tokyo no bar ends at 9:05 (Yahoo's 9:00 row is empty), the 11:30 auction bar ends at 11:35, and the session's last
+// bar (15:20) at 15:30 (stockBarEnd)
+const every5 = (from: number, to: number): number[] => {
+  const out: number[] = [];
+  for (let t = from; t <= to; t += 5) out.push(t);
+  return out;
+};
+export const CLOSES_5M: Record<"us" | "jp", readonly number[]> = {
+  us: every5(hm(9, 35), hm(16, 0)),
+  jp: [...every5(hm(9, 5), hm(11, 30)), ...every5(hm(12, 35), hm(15, 30))],
+};
 // a share's closes, by the chart it is judged on
-const closesOf = (sym: string): readonly number[] => (stockmacdChartOf(sym) === "1h" ? CLOSES_1H : CLOSES)[stockMarketOf(sym)];
+const CLOSES_OF: Readonly<Record<StockmacdChart, Record<"us" | "jp", readonly number[]>>> = { "5min": CLOSES_5M, "15min": CLOSES, "1h": CLOSES_1H };
+const closesOf = (sym: string): readonly number[] => CLOSES_OF[stockmacdChartOf(sym)][stockMarketOf(sym)];
+// the bars before a break, by the chart (stockBarBreak reads it): the session's last bar's open and, in Tokyo, the
+// lunch break's
+const BREAKS: Readonly<Record<StockmacdChart, { jp: { close: number; lunch: number }; us: { close: number } }>> = {
+  "5min": { jp: { close: hm(15, 20), lunch: hm(11, 25) }, us: { close: hm(15, 55) } },
+  "15min": { jp: { close: hm(15, 15), lunch: hm(11, 15) }, us: { close: hm(15, 45) } },
+  "1h": { jp: { close: hm(15, 0), lunch: hm(11, 0) }, us: { close: hm(15, 30) } },
+};
 // how long after a close Yahoo is read for its bar
 export const STOCK_POLL_MS = 30 * MIN;
 // how long after its close a bar is still mailed (a lagging feed, a missed run). v41: kept at 45 minutes, which holds
@@ -254,7 +306,9 @@ export const stockCloseDue = (sym: string, nowMs: number): number | null => {
 // (11:30) and its 15:00 bar at the closing auction (15:30), New York's 15:30 bar at its close (16:00), each half an hour
 // after it opens; every other an hour after it opens (the bar stamped 12:00 in Tokyo, trading 12:30-13:00, at 13:00).
 // `chart` is the chart the bar is of: by default the share's own (stockmacdChartOf); stockBarsOf passes the chart of
-// the answer it parses
+// the answer it parses. v44: on the 5-minute chart every bar ends 5 minutes after it opens, but Tokyo's 15:20 bar, which
+// ends at the closing auction (15:30: Yahoo's 15:25 row is empty and the auction's point joins the 15:20 bar), or at an
+// earlier session end Yahoo gives
 export const stockBarEnd = (
   sym: string,
   openMs: number,
@@ -267,6 +321,8 @@ export const stockBarEnd = (
     const half = stockMarketOf(sym) === "jp" ? l.min === hm(11, 0) || l.min === hm(15, 0) : l.min === hm(15, 30);
     if (half) len = 30 * MIN;
   }
+  // v44: Tokyo's last 5-minute bar (15:20) runs to the closing auction, 15:30
+  if (chart === "5min" && stockMarketOf(sym) === "jp" && localOf(sym, openMs).min === hm(15, 20)) len = 10 * MIN;
   const end = openMs + len;
   return sessionEndMs !== null && openMs < sessionEndMs && sessionEndMs < end ? sessionEndMs : end;
 };
@@ -380,15 +436,14 @@ export const stockSweepOf = (
 // last bar (v41, spec 3.3 item 5: New York's 15:45, Tokyo's 15:15), "lunch" for Tokyo's 11:15 bar (the lunch break
 // follows), null for the others. A day that ends early is not told from here: its last bar reads as any other. v43: by
 // the share's own chart; on the 1-hour chart v40's: Tokyo's 15:00 bar "close" and its 11:00 bar "lunch", New York's
-// 15:30 bar "close"
+// 15:30 bar "close". v44: on the 5-minute chart Tokyo's 15:20 bar "close" (the session's last bar in Yahoo's answer:
+// its 15:25 row is empty, and the closing auction's point joins the 15:20 bar on the session's own day) and its 11:25
+// bar "lunch" (the bar before the morning's closing auction at 11:30), New York's 15:55 bar "close"
 export const stockBarBreak = (sym: string, openMs: number): "close" | "lunch" | null => {
   const l = localOf(sym, openMs);
-  const hour = stockmacdChartOf(sym) === "1h";
-  if (stockMarketOf(sym) === "jp") {
-    const [close, lunch] = hour ? [hm(15, 0), hm(11, 0)] : [hm(15, 15), hm(11, 15)];
-    return l.min === close ? "close" : l.min === lunch ? "lunch" : null;
-  }
-  return l.min === (hour ? hm(15, 30) : hm(15, 45)) ? "close" : null;
+  const b = BREAKS[stockmacdChartOf(sym)];
+  if (stockMarketOf(sym) === "jp") return l.min === b.jp.close ? "close" : l.min === b.jp.lunch ? "lunch" : null;
+  return l.min === b.us.close ? "close" : null;
 };
 
 // The MACD numbers as the email writes them: the price's decimals, or more where the pane's edge the mail is about
@@ -430,13 +485,25 @@ const macdText = (sym: string, end: number | null): ((v: number | null) => strin
 // fact of the rule: the live chart draws the newest CHART_BARS, 120, closed bars of a share's chart on every
 // timeframe, and ZONE_BARS is CHART_BARS). A share's mail on the 15-minute chart is word for word as in v42. A signal
 // off its share's chart is refused (the 1-hour text says the share is judged on 1-hour bars, and the run would have
-// read and judged it otherwise)
+// read and judged it otherwise).
+// v44: a share on its own chart (STOCKMACD_CHART_OF: 4063.T's 1-hour, 7267.T's 5-minute) has item (10)'s own sentence,
+// with the day the owner chose that chart (STOCKMACD_CHART_CHOSEN) and, beside it, that the other shares are judged on
+// 15-minute bars except those given a chart of their own (so no such share's text says the others are all on
+// 15-minute bars). Item (8) on the 5-minute chart is the 15-minute chart's sentence with its "not measured yet"
+// clause (Yahoo's delay was measured on the 1-hour reads only) and that a read judges only the newest bar closed by
+// then (a 5-minute bar is Yahoo's newest closed bar for some 5 minutes: runs missing that long miss its mail); on the
+// 1-hour chart it is v43's
 export const renderStockMail = (s: IndicatorSignal, lang: Lang): Mail => {
   if (!isStockmacdJudged(s.pair, s.interval)) {
     throw new Error(`the stock MACD email: ${s.pair} is not judged on "${s.interval}" (its chart is ${stockmacdChartOf(s.pair)})`);
   }
-  // v43: on the 1-hour chart (spec above), and the word of the other shares' chart
+  // v43: on the 1-hour chart (spec above), and the word of the other shares' chart. v44: `own`, a share on a chart of
+  // its own (not the 15-minute one), and the day that was chosen
   const hour = s.interval === "1h";
+  const five = s.interval === "5min";
+  const own = s.interval !== STOCKMACD_INTERVALS[0];
+  const chosen = STOCKMACD_CHART_CHOSEN[s.pair] ?? null;
+  if (own && chosen === null) throw new Error(`the stock MACD email: ${s.pair} has a chart of its own and no day it was chosen`);
   const others = tfLabel(lang, STOCKMACD_INTERVALS[0]);
   const f = s.fade ?? null;
   const jp = stockMarketOf(s.pair) === "jp";
@@ -483,12 +550,12 @@ export const renderStockMail = (s: IndicatorSignal, lang: Lang): Mail => {
       (jp
         ? hour
           ? "Yahoo's Tokyo prices come about 15 minutes late (measured on 2026-11-06, on the 1-hour reads), so this email is judged and sent some 15 minutes after the bar closed."
-          : `Yahoo's Tokyo prices come about 15 minutes late (measured on 2026-11-06, on the 1-hour reads), so this email is judged and sent some 15 minutes after the bar closed (how many minutes on ${tf} bars has not been measured yet).`
+          : `Yahoo's Tokyo prices come about 15 minutes late (measured on 2026-11-06, on the 1-hour reads), so this email is judged and sent some 15 minutes after the bar closed (how many minutes on ${tf} bars has not been measured yet${five ? "; a read judges only the newest bar closed by then" : ""}).`
         : `This email is judged and sent at a read after the bar closes (a read judges only the newest bar closed by then; a bar more than ${freshMin} minutes past its close is not sent; how long it takes to arrive has not been measured).`) +
         " The price when it arrives may differ from the close above (the difference has not been measured).",
       "Not measured on shares.",
-      hour
-        ? `This rule is Sextant's own, not a published indicator. ${FADE_PCT}%, judging at the bar's close, the fade side (shares included) and stating no take-profit or stop price are the app owner's choices. Judging this share on ${tf} bars, while the other shares are judged on ${others} bars, is the app owner's choice too (2026-11-27). The MACD pane is the newest ${ZONE_BARS} bars of the ${tf} chart, the same as the app's ${tf} chart's pane.`
+      own
+        ? `This rule is Sextant's own, not a published indicator. ${FADE_PCT}%, judging at the bar's close, the fade side (shares included) and stating no take-profit or stop price are the app owner's choices. Judging this share on ${tf} bars (the other shares are judged on ${others} bars, except those given a chart of their own) is the app owner's choice too (${chosen}). The MACD pane is the newest ${ZONE_BARS} bars of the ${tf} chart, the same as the app's ${tf} chart's pane.`
         : `This rule is Sextant's own, not a published indicator. ${FADE_PCT}%, judging at the bar's close, judging shares on ${tf} bars, the MACD pane of the newest ${ZONE_BARS} ${tf} bars, the fade side (shares included) and stating no take-profit or stop price are the app owner's choices. That pane is the same as the app's ${tf} chart's.`,
       `${yahooName ? "The bars, the price and the stock's name are" : "The bars and the price are"} Yahoo Finance's public data (not an official feed; it may stop), the same as the app's stock chart. Check the latest state in the app before you place an order:\n${APP_URL}`,
       "To stop these emails, open Settings → Email alerts in the app and untick the share under Stock MACD.\nThis is reference information, not investment advice. Every trading decision is your own.",
@@ -513,12 +580,12 @@ export const renderStockMail = (s: IndicatorSignal, lang: Lang): Mail => {
     (jp
       ? hour
         ? "東証の値段は Yahoo では約15分遅れて届きます（2026-11-06 に、1時間足の読み込みで測りました）。そのため、このメールは足が確定してから15分ほど後に判定して送ります。"
-        : `東証の値段は Yahoo では約15分遅れて届きます（2026-11-06 に、1時間足の読み込みで測りました）。そのため、このメールは足が確定してから15分ほど後に判定して送ります（${tf}で実際に何分後になるかは、まだ測っていません）。`
+        : `東証の値段は Yahoo では約15分遅れて届きます（2026-11-06 に、1時間足の読み込みで測りました）。そのため、このメールは足が確定してから15分ほど後に判定して送ります（${tf}で実際に何分後になるかは、まだ測っていません${five ? "。読み込みで判定するのは、その時に確定している一番新しい足だけです" : ""}）。`
       : `このメールは、足の確定の後の読み込みで判定して送ります（読み込みで判定するのは、その時に確定している一番新しい足だけです。確定から${freshMin}分を過ぎた足は送りません。実際に何分で届くかは測っていません）。`) +
       "届いた時の値段は、上の終値と違うことがあります（その差は測っていません）。",
     "株では測っていません。",
-    hour
-      ? `この決まりは Sextant 独自のもので、公開されているインジケーターではありません。${FADE_PCT}%・足の確定で判定すること・逆張りの向き（株にも当てはめること）・利確と損切りの値段を書かないことは、アプリのオーナーが決めたものです。この銘柄を${tf}で判定すること（ほかの株は${others}で判定します）も、アプリのオーナーが決めたものです（2026-11-27）。MACD の枠は${tf}の新しい${ZONE_BARS}本で、アプリの${tf}のチャートの枠と同じです。`
+    own
+      ? `この決まりは Sextant 独自のもので、公開されているインジケーターではありません。${FADE_PCT}%・足の確定で判定すること・逆張りの向き（株にも当てはめること）・利確と損切りの値段を書かないことは、アプリのオーナーが決めたものです。この銘柄を${tf}で判定すること（ほかの株は、銘柄ごとに別の時間足にしたものを除いて、${others}で判定します）も、アプリのオーナーが決めたものです（${chosen}）。MACD の枠は${tf}の新しい${ZONE_BARS}本で、アプリの${tf}のチャートの枠と同じです。`
       : `この決まりは Sextant 独自のもので、公開されているインジケーターではありません。${FADE_PCT}%・足の確定で判定すること・株を${tf}で判定すること・MACD の枠を${tf}の新しい${ZONE_BARS}本にすること・逆張りの向き（株にも当てはめること）・利確と損切りの値段を書かないことは、アプリのオーナーが決めたものです。この枠は、アプリの${tf}のチャートの枠と同じです。`,
     `${yahooName ? "足と値段と銘柄の名前は" : "足と値段は"} Yahoo Finance の公開データ（公式の配信ではないため、止まることがあります）で、アプリの株のチャートと同じです。注文の前にアプリで最新の状態を確認してください。\n${APP_URL}`,
     "この通知を止めるには、アプリの「設定」→「メール通知」の「株の MACD」でチェックを外してください。\n本メールは参考情報であり、投資助言ではありません。取引の最終判断はご自身の責任で行ってください。",
