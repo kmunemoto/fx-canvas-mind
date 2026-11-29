@@ -1,0 +1,7 @@
+-- cut = the day's last bar is not the last 5-minute bar of the GMO day (it opened at END_MS minus 5 min = 300000 ms): a cut file, or a day that ends early (a holiday). The
+-- pairs' 5-minute day files hold the Friday 20:55 bar although its close (Friday 21:00) is in the weekend window and production never judges it, so the v3 test with the
+-- 5-minute step is right for the pairs (dayend-pairs-v7.part on 5-minute bars).
+dayend as (
+  select y.symbol, (ss.day_bars > 0 and ss.last_day_ot <> pp.end_ms - 300000) as cut
+  from syms y cross join pp join sstat ss on ss.symbol = y.symbol
+),

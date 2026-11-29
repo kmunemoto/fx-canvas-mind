@@ -1,0 +1,70 @@
+（毎朝の自分への作業・調べるだけ。signal-alerts v43・v44 を v42 の時間足に戻した時の版）前の GMO の日の MACD メールが、決まりどおりに出ていたかを照らし合わせ、オーナーに日本語で短く報告する。v43 の窓（下の値）の間は、5ペア（USD/JPY・EUR/JPY・AUD/JPY・EUR/USD・AUD/USD）が5分足の「MACD の逆張り」〈v13〉、株は信越化学工業（4063.T）・任天堂（7974.T）が1時間足〈株の v6〉、ホンダ（7267.T）・三菱商事（8058.T）が5分足〈株の v7。v44 から〉。窓の後は v42 の時間足に戻る: USD/JPY・AUD/USD と株は15分足〈v12、株の v5〉、EUR/JPY・AUD/JPY・EUR/USD は1時間足〈v11〉。金はどの日も1時間足〈v11〉。CLAUDE.md を毎回意識する（順番に丁寧に・嘘をつかない・オーナーには日本語。途中の短い連絡も、ツール呼び出しの説明文も日本語）。勝率・損益・メールの後の値動きは、この照合では測っていないので書かない。読み取りだけ。コード・DB・設定は変えない。user_id・メールアドレス・event_id は表に出さない。cron.job の command と vault は読まない。docs には書かない（2026-10-08 に決めたとおり、報告だけ）。リポジトリは git fetch と git show でしか触らない（commit・push はしない）。Routine は変えない。複数エージェントの仕組み（ワークフロー）は使わない。測っていないこと・確かめていないことは、そう書く。
+
+戻した時の値（戻した時に、run の記録から入れる。scripts/morning-check/README.md v13.6。5ペアと4銘柄〈4063.T・7974.T・7267.T・8058.T〉のそれぞれについて。違えば銘柄ごと）:
+- LIVE = 2026-11-29 21:00 UTC（1795986000000。pairs-v13 の判定の始まりとした時刻〈日の鍵 20261130 の始まり〉で、v43 が最初に判定した5分足の始まりではない〈市場は日曜 22:00 UTC ごろに開く〉。pairs-v13.min.sql に入っている値）
+- LAST_5 = 〔v43 が最後に判定した5分足の始まり。UTC の時刻とエポックミリ秒。5ペアのそれぞれ〕
+- BACK_15 = 〔戻した後に v42 が最初に判定した15分足の始まり。UTC の時刻とエポックミリ秒。USD/JPY と AUD/USD のそれぞれ〕
+- BACK_1H = 〔戻した後に v42 が最初に判定した1時間足の始まり。UTC の時刻とエポックミリ秒。EUR/JPY・AUD/JPY・EUR/USD のそれぞれ〕
+- LAST_OWN_株 = 〔v43・v44 が最後に判定した、その株の自分の足〈4063.T・7974.T は1時間足、7267.T・8058.T は5分足〉の始まり。UTC の時刻とエポックミリ秒。4銘柄のそれぞれ〕
+- BACK_15_株 = 〔戻した後に v42 が最初に判定した、その株の15分足の始まり。UTC の時刻とエポックミリ秒。4銘柄のそれぞれ〕
+- 窓の日 = 〔v43 の窓（v43 が最初に答えた時から、v42 がもう一度最初に答えた時まで）が触れる GMO の日の鍵 YYYYMMDD のうち、20261130 以後のもの。すべて〕
+
+見る決まり（README の v11・v12・v13）:
+・v13（5分足。signal-alerts v43）: 確定した5分足ごとに、その足までの確定足600本で MACD(12,26,9) を出し、新しい120本の枠の上の端・下の端の96%で、逆張りの1通。入りの値段はその足の終値の売値（売り）・買値（買い）。利確・損切りの値段は無い。ルール ID macdx_12_26_9_w600_5min_fade96of120_in_v13（interval 5min）。数え直しは pairs-v13.min.sql。株は 4063.T・7974.T が stockmacd_12_26_9_w600_1h_fade96of120_in_v6（interval 1h）、7267.T・8058.T が stockmacd_12_26_9_w600_5min_fade96of120_in_v7（interval 5min。v44 から）、ほかが stockmacd_12_26_9_w600_15min_fade96of120_in_v5（interval 15min）で、stocks-v13.min.sql で行どうしを確かめるだけ。
+・v12 と v11（v42 の時間足）: USD/JPY・AUD/USD は15分足の macdx_12_26_9_w600_15min_fade96of120_in_v12（pairs-v12.min.sql）、EUR/JPY・AUD/JPY・EUR/USD は1時間足の macdx_12_26_9_w600_1h_fade96of120_in_v11（pairs1h-v11.min.sql）、株は15分足の stockmacd_12_26_9_w600_15min_fade96of120_in_v5（stocks-v12.min.sql、行どうしの確かめだけ）。
+・金: どの日も1時間足の macdx_12_26_9_w600_1h_fade96of120_in_v11（gold-v11.min.sql）。gold-v12.min.sql は、どの日も送らない。
+・入れ替えの時に開いていた v9 の取引4件は、v11・v12・v13 の日には食い違いとして書かない（public.macd_rides に open のまま残る）。
+
+1. 範囲: 今日を X（UTC の日付）として、START_MS = (X−2日) 21:00 UTC のエポックミリ秒、END_MS = START_MS + 86400000。日の鍵 K = START_MS + 3時間 の UTC の日付（YYYYMMDD）。手順1 の計算は、通常の指示（scripts/morning-check/routine/prompt-v13.txt）の手順1 の python をそのまま使う（火曜は「先週金曜」も）。通常の指示は、git -C /home/user/fx-canvas-mind fetch -q origin main（この指示で1回だけ。手順2 の git fetch は、これで済んだものとする。失敗したときの扱いは通常の指示の手順2 のとおり）の後に、git -C /home/user/fx-canvas-mind show origin/main:scripts/morning-check/routine/prompt-v13.txt で読む（作業ツリーのファイルは読まない）。
+2. 送る文（リポジトリの main の最新の scripts/morning-check/）を K で選ぶ:
+   - K が窓の日のどれか: pairs-v13.min.sql、gold-v11.min.sql、stocks-v13.min.sql と、pairs-v12.min.sql、pairs1h-v11.min.sql、stocks-v12.min.sql。
+   - K が窓の日より後: pairs-v12.min.sql、pairs1h-v11.min.sql、gold-v11.min.sql、stocks-v12.min.sql だけ（v13 の文は送らない）。
+   - K が 20261127 以前: 通常の指示のとおり（pairs-v12・pairs1h-v11・gold-v11・stocks-v12）。
+   - gold-v12.min.sql は、どの日も送らない。
+   用意は、通常の指示の手順2 の ① の python の代わりに、次を使う（最初に1回だけ git fetch をするのも、エラーの扱いも、通常の指示のとおり）。WINDOW の行は、戻した時に、窓の日の鍵をすべて並べて書く（書くまでは、この python は止まる）:
+
+python3 -I - 文 START_MS END_MS <<'PY'
+import datetime as dt, hashlib, os, re, subprocess, sys, tempfile
+name, s, e = sys.argv[1:4]
+NAMES = ('pairs-v13', 'pairs-v12', 'pairs1h-v11', 'gold-v11', 'stocks-v13', 'stocks-v12')
+assert name in NAMES and len(s) == len(e) == 13 and s.isdigit() and e.isdigit() and int(e) - int(s) == 86400000, '引数は文の名前（' + '・'.join(NAMES) + '）と、手順1の START_MS・END_MS'
+WINDOW = ('〔窓の日の鍵 YYYYMMDD を、ここに並べる〕',)
+assert WINDOW and all(re.fullmatch(r'20\d{6}', k) and k >= '20261130' for k in WINDOW), '窓の日の鍵が、まだ書かれていない（戻した時の値）'
+V12_FROM = 1795208400000  # 日の鍵 20261121
+V13_FROM = 1795986000000  # 日の鍵 20261130（LIVE）
+S = int(s)
+K = dt.datetime.fromtimestamp((S + 10800000) / 1000, dt.timezone.utc).strftime('%Y%m%d')
+def show(fname):
+    g = subprocess.run(['git', '-C', '/home/user/fx-canvas-mind', 'show', f'origin/main:scripts/morning-check/{fname}'], capture_output=True)
+    if g.returncode: sys.exit('git show に失敗: ' + g.stderr.decode(errors='replace')[:300])
+    return g.stdout
+if S < V12_FROM: sys.exit('この日は日の鍵 20261120 以前。この指示では流さない')
+if K in WINDOW: send = ('pairs-v13', 'gold-v11', 'stocks-v13', 'pairs-v12', 'pairs1h-v11', 'stocks-v12')
+elif S >= V13_FROM and K < min(WINDOW): send = ('pairs-v13', 'gold-v11', 'stocks-v13')
+else: send = ('pairs-v12', 'pairs1h-v11', 'gold-v11', 'stocks-v12')
+if name not in send:
+    sys.exit(f'この日（K={K}）に {name} は送らない。この日に送る文: ' + '・'.join(send))
+fname = f'{name}.min.sql'
+t = show(fname).decode('ascii')
+assert sorted(set(re.findall(r'\{\{[A-Za-z0-9_]+\}\}', t))) == ['{{END_MS}}', '{{START_MS}}'], 'この文には、まだ入っていない値の印がある。送らない（手順5 の決まった文を書く）'
+assert t.count('{{START_MS}}') == 1 and t.count('{{END_MS}}') == 1
+t = t.replace('{{START_MS}}', s).replace('{{END_MS}}', e)
+q = re.sub(r"'(?:[^']|'')*'", "''", t)
+w = re.search(r'\b(insert|update|delete|drop|create|alter|truncate|grant|revoke|copy|call|set|do|execute|merge|into|user_id|event_id|email|vault|cron|auth)\b|\b(pg_|lo_|dblink|http|net\.)', q, re.I)
+assert t.startswith('with') and t.endswith('\n') and '{{' not in t and ';' not in q and not w, f'この文は送らない: {w.group(0) if w else "形が違う"}'
+fd, f = tempfile.mkstemp(prefix=f'mc-{name}-{s}-', suffix='.sql')
+with os.fdopen(fd, 'w') as o: o.write(t)
+print(f'VERSION={name.split("-")[1]} SQL={fname} MD5={hashlib.md5(t.encode()).hexdigest()} CHARS={len(t)} FILE={f}')
+PY
+
+   送るのと、RUN 行の確かめは、通常の指示の手順2 の ② と ③ のとおり。順番は、窓の日は (a) pairs-v13 → (a2) pairs-v12 → (a3) pairs1h-v11 → (b) gold-v11 → (s) stocks-v13 → (s2) stocks-v12、窓の日より後の日は (a) pairs-v12 → (a2) pairs1h-v11 → (b) gold-v11 → (s) stocks-v12。
+3. 送り方: 各ファイルの {{START_MS}} と {{END_MS}} だけを数字に替え、ほかは何も変えずに、1つの文を execute_sql の1回で送る。答えの RUN 行の sql_md5 と sql_chars が、送るつもりの文の md5 と字数と同じかを確かめる。違えば、ファイルから送り直す（違ったままの答えは使わない）。1回で送れなかった文は、送れなかったと書き、その答えは無いものとして報告する。
+4. 読み方（窓の日だけのもの。ほかは README の v11.3・v12.3・v13.3 と、通常の指示の手順4 のとおり）:
+   - v13 の答え（pairs-v13）: bar_open_utc が LAST_5 より後の5分足の行は、v13 のものではない（v43 はもう判定していない。そこの missing と、それだけから来る SUMMARY の CHECK〈missing=N〉は、誤りとして扱わない）。RUN の macdx_rows_not_5min と、SUMMARY の other_macdx_1h_rule_rows のうち、窓の後の v42 の15分足・1時間足の行から来るものは、予定どおり（数をそのまま書く）。RUN の macdx_5min_rows_other_pairs と other_macdx_5min_rule_rows は、どの日でも 0 でなければ見つけたこととして書く。
+   - v12 の答え（pairs-v12、USD/JPY・AUD/USD）: bar_open_utc が LIVE 以後で BACK_15 より前の15分足の行は、v12 のものではない（v42 は判定していない）。そこの missing と、それだけから来る SUMMARY の CHECK は、誤りとして扱わない。macdx_1h_rows_after_end_1h と RUN の macdx_15min_rows_other_pairs は、どの日でも 0 でなければ見つけたこととして書く。
+   - v11 の答え（pairs1h-v11、EUR/JPY・AUD/JPY・EUR/USD）: bar_open_utc が LIVE 以後で BACK_1H より前の1時間足の行は、v11 のものではない（v42 は判定していない）。そこの missing と、それだけから来る SUMMARY の CHECK は、誤りとして扱わない。gold-v11 は、窓の日も、いつもの日と同じに読む。
+   - 株: stocks-v13 の4銘柄の行のうち、bar_open_utc がその株の LAST_OWN_株 より後のもの（戻した後の v42 の15分足・v5 の行）から来る interval_not_its_chart・rule_not_its_chart・closed_at_not_within_its_bar は、窓の日は予定どおり。stocks-v12 の4銘柄の other_stockmacd_rule_rows（v43・v44 の1時間足・v6 と5分足・v7 の行）も、窓の日は予定どおり。stocks-v12 の4銘柄の bar_open_utc が LIVE 以後でその株の BACK_15_株 より前の足にメールが無いのは、v42 が判定していないから（stocks は数え直さないので、行が無いことは LINE に出ない）。ほかの株は、どちらの文でも、いつもの日と同じに読む。
+   - 購読: 戻す時、5ペアの '15min'・'1h' の macdx の購読（v42 が読む行）が残っている（または作り直してある）ことが前提。pairs-v12・pairs1h-v11 の guard.subscriptions が 0（no_subscription_row）なら、そのことを書き、その銘柄の v42 の部分は「確認できず」と書く。pairs-v13 の no_subscription_row（'5min' の購読を消した後）は、窓の日の後は送らないので、窓の日だけ読む。
+5. まだ数え直していないもの: 窓の日に pairs-v13 を送らなかった日（手順 2 の印が残っている、または 1回で送れなかった）の報告には、次の文をそのまま書く。「5ペアの新しい形（5分足・確定96%・逆張り）の判定は数え直していません」。pairs-v12 を送らなかった日には、次の文をそのまま書く。「USD/JPY と AUD/USD の新しい形（15分足・確定96%・逆張り）の判定は数え直していません」。株については、毎日、次の文をそのまま書く。「株は足が保存されていないので、判定は数え直していません（行どうしの確かめだけです）」。
+6. 報告: 通常の指示の手順6 の形で、文ごとに、md5 と字数が合ったか、銘柄ごとの SUMMARY の verdict と attention、ok 以外の LINE（足・向き・verdict・why）を書く。窓の日に予定どおりのもの（手順 4）は、予定どおりとして分けて書く。窓の最後の日を照合した日は、そう書く（その次の日からは、窓の日より後の文だけを送る）。手順3 (d) の照合の外のメールは、窓の日は v13 の組と v42 の組の両方を見ている組とする。窓の日より後の日は、通常の指示の中で日の鍵で分けて書いてあること（手順3 (d) の見ている組、読み方、手順6 の報告の時間足）を、どれも日の鍵 20261121〜20261127 の日のもの（v42 の組: USD/JPY・AUD/USD は15分足の v12、EUR/JPY・AUD/JPY・EUR/USD と金は1時間足の v11、株は15分足の v5）として読む。そのとき、5ペアの5分足の v13 の行や 4063.T の1時間足の v6 の行があれば、照合の外のメールとして書く。
+7. 報告の前に、用意した一時ファイルを、名前を指して rm -f で消す（* は使わない）。報告したら止まる（コミット・docs への記録・追加の作業はしない）。
