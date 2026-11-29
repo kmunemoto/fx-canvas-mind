@@ -1,16 +1,17 @@
--- stocks-v13.sql  -  the morning check of the MACD fade e-mails of the SHARES, each on its own chart (signal-alerts v44): Shin-Etsu Chemical (4063.T) and Nintendo (7974.T)
--- on the 1-hour chart (rule stockmacd_12_26_9_w600_1h_fade96of120_in_v6), Honda (7267.T) and Mitsubishi Corporation (8058.T) on the 5-minute chart (rule
--- stockmacd_12_26_9_w600_5min_fade96of120_in_v7), every other share on the 15-minute chart (rule stockmacd_12_26_9_w600_15min_fade96of120_in_v5).
+-- stocks-v13.sql  -  the morning check of the MACD fade e-mails of the SHARES, each on its own chart (signal-alerts v45): 4063.T, 6861.T, 7974.T, 8035.T and TSLA on the
+-- 1-hour chart (rule stockmacd_12_26_9_w600_1h_fade96of120_in_v6), 7203.T, 8306.T and MSFT on the 30-minute chart (rule stockmacd_12_26_9_w600_30min_fade96of120_in_v8),
+-- 7267.T, 8058.T and 9983.T on the 5-minute chart (rule stockmacd_12_26_9_w600_5min_fade96of120_in_v7), every other share on the 15-minute chart (rule
+-- stockmacd_12_26_9_w600_15min_fade96of120_in_v5).
 -- ONE read-only statement (WITH ... SELECT) for mcp__Supabase__execute_sql. Replace the two markers START_MS and END_MS (each written once, in double curly braces, in the first CTE) by the epoch
 -- milliseconds of the range: the same GMO day as pairs-v13 / gold-v11, (X-2d) 21:00 UTC .. (X-1d) 21:00 UTC, END_MS = START_MS + 86400000; a row belongs to the range by its
 -- bar's OPEN (bar_time). Nothing else is to be edited. It has no go-live constant: it reads rows only; it is sent for the GMO days from key 20261130 on (README.md v13.1).
 -- The shares' bars are not stored, so NOTHING IS RECOUNTED: an entry production missed, a mail at a bar with no entry, a wrong side or a wrong price cannot be seen here
 -- (rows against mails only). What is checked are the rows of public.signal_alerts themselves, per bar: one side a bar (other_side), one entry in every row of the bar
--- (entries_differ), no stop and no target (stop_or_target), the row on its share's own chart (interval_not_its_chart: a 4063.T or 7974.T row not on '1h', a 7267.T or
--- 8058.T row not on '5min', another share's not on '15min') and under that chart's id (rule_not_its_chart), closed_at within the share's longest bar after the open
--- (closed_at_not_within_its_bar: 1 hour for 4063.T and 7974.T, 10 minutes for 7267.T and 8058.T (Tokyo's 15:20 bar), 15 minutes for the others; stockBarEnd), and, as for
--- the pairs, rows not sent (not_sent) and more rows than followers (dup). Every share is followed by its '15min' subscription row, those of the four shares too
+-- (entries_differ), no stop and no target (stop_or_target), the row on its share's own chart (interval_not_its_chart: a row not on its share's chart, '1h', '30min',
+-- '5min' or '15min') and under that chart's id (rule_not_its_chart), closed_at within the share's longest bar after the open (closed_at_not_within_its_bar: 1 hour on
+-- '1h', 30 minutes on '30min', 10 minutes on '5min' (Tokyo's 15:20 bar), 15 minutes on '15min'; stockBarEnd), and, as for the pairs, rows not sent (not_sent) and more
+-- rows than followers (dup). Every share is followed by its '15min' subscription row, those of the eleven shares too
 -- (signal-alerts/index.ts stockSweep hands their followers the signal of the share's own chart): that row is expected, not a finding.
--- It is stocks-v12.sql with the chart map (ch: stocks.ts STOCKMACD_CHART_OF), the three ids and those per-chart bounds.
+-- It is stocks-v12.sql with the chart map (ch: stocks.ts STOCKMACD_CHART_OF), the four ids and those per-chart bounds.
 -- It reads no user_id / event_id / e-mail address and writes nothing.
 -- Result: the same columns as pairs-v13.sql: row_type (RUN | SUMMARY | LINE), instrument, bar_open_utc, side, verdict, data (json). See README.md (section v13).

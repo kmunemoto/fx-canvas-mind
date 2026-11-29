@@ -122,8 +122,9 @@ export const STOCKMACD_INTERVALS = ["15min"] as const;
 // judged on); not whether a signal's chart is the share's (isStockmacdJudged)
 export const isStockmacdChart = (pair: unknown, interval: unknown): boolean =>
   isStockSymbol(pair) && typeof interval === "string" && (STOCKMACD_INTERVALS as readonly string[]).includes(interval);
-// v43: the charts a share's email may be judged on (v44: and the 5-minute one, 7267.T's)
-export type StockmacdChart = "5min" | "15min" | "1h";
+// v43: the charts a share's email may be judged on (v44: and the 5-minute one, 7267.T's; v45: and the 30-minute one,
+// 8306.T's)
+export type StockmacdChart = "5min" | "15min" | "30min" | "1h";
 // v43 (the owner, 2026-11-27: 「信越化学工業 のメールは1時間足で判断して」): the shares judged on a chart other than the
 // 15-minute one. The one place that says it: stockmacdChartOf reads it for the run (the bars read, the closes, the
 // signal's interval and its id), the mail and the status call (stockmacd.charts, which the screen shows beside the share)
@@ -131,9 +132,24 @@ export type StockmacdChart = "5min" | "15min" | "1h";
 // 「三菱商事は5分足で判断して。」, 「日立製作所 は15分足で判断して」, 「任天堂は一時間足で判断して」): Honda Motor (7267.T) and
 // Mitsubishi Corporation (8058.T) on their 5-minute bars, Nintendo (7974.T) on its 1-hour bars as 4063.T; Lasertec
 // (6920.T) and Hitachi (6501.T) stay on their 15-minute bars, as every share the map does not name
-export const STOCKMACD_CHART_OF: Readonly<Record<string, StockmacdChart>> = { "4063.T": "1h", "7267.T": "5min", "7974.T": "1h", "8058.T": "5min" };
+// v45 (the owner, 2026-11-29: 「東京エレクトロンは1時間足で判断して」「ファーストリテイク君は5分足」「キーエンスは1時間足。」
+// 「三菱 UFJ フィナンシャルグループは30分足で」「ソフトバンクグループは15分足で」「ソニーグループは15分足で」「トヨタ自動車は30分足で」
+// 「テスラは1時間足で。」「量らなくていい、すぐ実装して これからも」, and 「マイクロソフトは30分足。」「Amazon は15分足で。」「Google は15分足で」
+// 「アップルは15分足で」「インテルは15分足で」): Tokyo Electron (8035.T), Keyence (6861.T) and Tesla (TSLA) on their 1-hour
+// bars; Fast Retailing (9983.T) on its 5-minute bars; Mitsubishi UFJ Financial Group (8306.T), Toyota Motor (7203.T)
+// and Microsoft (MSFT) on their 30-minute bars (Yahoo's `30m` over `60d`, sixty trading days: 721 rows with a close
+// for 8306.T and 7203.T, 775 for MSFT on 2026-11-29, so 600 closed bars are there); SoftBank Group (9984.T), Sony Group
+// (6758.T), Amazon (AMZN), Alphabet (GOOGL), Apple (AAPL) and Intel (INTC) stay on their 15-minute bars. Not measured
+// on any chart (the owner: no measuring)
+export const STOCKMACD_CHART_OF: Readonly<Record<string, StockmacdChart>> = {
+  "4063.T": "1h", "6861.T": "1h", "7203.T": "30min", "7267.T": "5min", "7974.T": "1h", "8035.T": "1h", "8058.T": "5min", "8306.T": "30min",
+  "9983.T": "5min", MSFT: "30min", TSLA: "1h",
+};
 // v44: the day the owner chose each share's own chart (the mail's item 10 says it)
-export const STOCKMACD_CHART_CHOSEN: Readonly<Record<string, string>> = { "4063.T": "2026-11-27", "7267.T": "2026-11-29", "7974.T": "2026-11-29", "8058.T": "2026-11-29" };
+export const STOCKMACD_CHART_CHOSEN: Readonly<Record<string, string>> = {
+  "4063.T": "2026-11-27", "6861.T": "2026-11-29", "7203.T": "2026-11-29", "7267.T": "2026-11-29", "7974.T": "2026-11-29", "8035.T": "2026-11-29",
+  "8058.T": "2026-11-29", "8306.T": "2026-11-29", "9983.T": "2026-11-29", MSFT: "2026-11-29", TSLA: "2026-11-29",
+};
 // A share's chart: its entry in STOCKMACD_CHART_OF, else the 15-minute one (the map's own entries only, so no name
 // of Object.prototype reads as a share's)
 export const stockmacdChartOf = (sym: string): StockmacdChart =>
@@ -154,8 +170,9 @@ export const isStockmacdJudged = (pair: unknown, chart: unknown): boolean => isS
 // which v40 wrote on '1h' for every share from 2026-11-18 to 11-20 and which is not used again. No single id stands
 // beside them (v41's STOCKMACD_FADE_VERSION and STOCKMACD_RULE_ID are gone): one would read as the one in force, so
 // indicatorRuleId has no 'stockmacd' answer and signalRuleId takes the signal's chart's (stockmacdRuleId)
-// v44: 7 on the 5-minute chart (7267.T's), stockmacd_12_26_9_w600_5min_fade96of120_in_v7
-export const STOCKMACD_FADE_VERSION_OF: Readonly<Record<StockmacdChart, number>> = { "5min": 7, "15min": 5, "1h": 6 };
+// v44: 7 on the 5-minute chart (7267.T's), stockmacd_12_26_9_w600_5min_fade96of120_in_v7. v45: 8 on the 30-minute
+// chart (8306.T's), stockmacd_12_26_9_w600_30min_fade96of120_in_v8
+export const STOCKMACD_FADE_VERSION_OF: Readonly<Record<StockmacdChart, number>> = { "5min": 7, "15min": 5, "30min": 8, "1h": 6 };
 export const stockmacdRuleId = (chart: string): string => {
   if (!Object.prototype.hasOwnProperty.call(STOCKMACD_FADE_VERSION_OF, chart)) {
     throw new Error(`stockmacdRuleId: the stock MACD fade has no version on the chart "${chart}"`);
@@ -205,8 +222,8 @@ export const stockNameClean = (v: unknown, sym: string): string | null => {
 const MIN = 60_000;
 const HOUR = 60 * MIN;
 // v41: a bar's length (the 15-minute chart's; spec 3.3 items 3-5). v43: and the 1-hour chart's (4063.T's). v44: and
-// the 5-minute chart's (7267.T's)
-const BAR_MS: Readonly<Record<StockmacdChart, number>> = { "5min": 5 * MIN, "15min": 15 * MIN, "1h": HOUR };
+// the 5-minute chart's (7267.T's). v45: and the 30-minute chart's (8306.T's)
+const BAR_MS: Readonly<Record<StockmacdChart, number>> = { "5min": 5 * MIN, "15min": 15 * MIN, "30min": 30 * MIN, "1h": HOUR };
 
 // The weekday and the time of day (minutes) at `ms` in the share's market: Tokyo's is UTC+9 all year, New York's
 // moves with daylight saving (the runtime's time zones)
@@ -260,14 +277,34 @@ export const CLOSES_5M: Record<"us" | "jp", readonly number[]> = {
   us: every5(hm(9, 35), hm(16, 0)),
   jp: [...every5(hm(9, 5), hm(11, 30)), ...every5(hm(12, 35), hm(15, 30))],
 };
+// v45: the 30-minute closes (a share on the 30-minute chart: 8306.T, 7203.T, MSFT): every 30 minutes, New York 10:00 to
+// 16:00 (13: the bars 9:30 … 15:30), Tokyo 9:30 to 11:30 (5) and 13:00 to 15:30 (6). Yahoo's 30-minute answer of
+// 2026-11-29 (its rows' times only, 8306.T and MSFT) stamps Tokyo's bars 9:00 … 11:00, 11:30 (the morning's closing
+// auction, a bar of its own, 11:30 to 12:00), an empty 12:00 row, then 12:30 … 15:00, and New York's 9:30 … 15:30; the
+// 15:30 closing point of the session's own day joins the 15:00 bar (parseYahooChart). As the 15-minute closes, they say
+// only when Yahoo is read and when a close's read is done: no close is due at 12:00, the auction bar's end
+const every30 = (from: number, to: number): number[] => {
+  const out: number[] = [];
+  for (let t = from; t <= to; t += 30) out.push(t);
+  return out;
+};
+export const CLOSES_30M: Record<"us" | "jp", readonly number[]> = {
+  us: every30(hm(10, 0), hm(16, 0)),
+  jp: [...every30(hm(9, 30), hm(11, 30)), ...every30(hm(13, 0), hm(15, 30))],
+};
 // a share's closes, by the chart it is judged on
-const CLOSES_OF: Readonly<Record<StockmacdChart, Record<"us" | "jp", readonly number[]>>> = { "5min": CLOSES_5M, "15min": CLOSES, "1h": CLOSES_1H };
+const CLOSES_OF: Readonly<Record<StockmacdChart, Record<"us" | "jp", readonly number[]>>> = {
+  "5min": CLOSES_5M, "15min": CLOSES, "30min": CLOSES_30M, "1h": CLOSES_1H,
+};
 const closesOf = (sym: string): readonly number[] => CLOSES_OF[stockmacdChartOf(sym)][stockMarketOf(sym)];
 // the bars before a break, by the chart (stockBarBreak reads it): the session's last bar's open and, in Tokyo, the
 // lunch break's
 const BREAKS: Readonly<Record<StockmacdChart, { jp: { close: number; lunch: number }; us: { close: number } }>> = {
   "5min": { jp: { close: hm(15, 20), lunch: hm(11, 25) }, us: { close: hm(15, 55) } },
   "15min": { jp: { close: hm(15, 15), lunch: hm(11, 15) }, us: { close: hm(15, 45) } },
+  // v45: Tokyo's 15:00 bar ends at the closing auction (15:30), its 11:00 bar at the lunch break (11:30); New York's 15:30
+  // bar at its close
+  "30min": { jp: { close: hm(15, 0), lunch: hm(11, 0) }, us: { close: hm(15, 30) } },
   "1h": { jp: { close: hm(15, 0), lunch: hm(11, 0) }, us: { close: hm(15, 30) } },
 };
 // how long after a close Yahoo is read for its bar

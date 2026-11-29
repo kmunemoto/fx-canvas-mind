@@ -316,8 +316,9 @@ const pct = (v: number | null) => (v === null ? "—" : `${Math.round(v * 100)}`
 // #155: the 5-minute chart too (Q-Trend's and ULTRA's alerts)
 const TF_LABEL: Record<Lang, Record<string, string>> = {
   // #291: gold's 1-minute chart (the video's way)
-  ja: { "1min": "1分足", "5min": "5分足", "15min": "15分足", "1h": "1時間足", "4h": "4時間足", "1day": "日足" },
-  en: { "1min": "1-minute", "5min": "5-minute", "15min": "15-minute", "1h": "1-hour", "4h": "4-hour", "1day": "daily" },
+  // v45: the 30-minute chart (the shares judged on it: stocks.ts STOCKMACD_CHART_OF)
+  ja: { "1min": "1分足", "5min": "5分足", "15min": "15分足", "30min": "30分足", "1h": "1時間足", "4h": "4時間足", "1day": "日足" },
+  en: { "1min": "1-minute", "5min": "5-minute", "15min": "15-minute", "30min": "30-minute", "1h": "1-hour", "4h": "4-hour", "1day": "daily" },
 };
 export const tfLabel = (lang: Lang, interval: string) => TF_LABEL[lang][interval] ?? interval;
 

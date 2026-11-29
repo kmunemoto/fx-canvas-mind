@@ -5,7 +5,8 @@ holds no `;` and none of the words insert / update / delete / drop / create / al
 Routine's own check (routine/prompt-v13.txt step 2: also into, user_id, event_id, email, vault, cron, auth, pg_, lo_, dblink, http, net.); no `select *` on signal_alerts and
 no `error` column of it; it starts with `with` and ends with one newline. pairs-v13: the five pairs' rows of syms each hold the go-live constant (MC_LIVE_MS, default
 1795986000000) and nothing of another chart is left (no 15-minute or 1-hour step, no '15min' / '1hour' file, no v12 id, no switch field). stocks-v13: the chart map holds
-signal-alerts v44's four rows (4063.T and 7974.T on '1h' under v6, 7267.T and 8058.T on '5min' under v7) and nothing else, and the three ids are read.
+signal-alerts v45's eleven rows (4063.T, 6861.T, 7974.T, 8035.T and TSLA on '1h' under v6, 7203.T, 8306.T and MSFT on '30min' under v8, 7267.T, 8058.T and 9983.T on
+'5min' under v7) and nothing else, and the four ids are read.
 
 usage: python3 -I structure13.py [DIR]   (DIR: the folder of the statements, default ..)
 Exit 1 on any problem.
@@ -24,6 +25,7 @@ R13 = "macdx_12_26_9_w600_5min_fade96of120_in_v13"
 V5 = "stockmacd_12_26_9_w600_15min_fade96of120_in_v5"
 V6 = "stockmacd_12_26_9_w600_1h_fade96of120_in_v6"
 V7 = "stockmacd_12_26_9_w600_5min_fade96of120_in_v7"  # signal-alerts v44
+V8 = "stockmacd_12_26_9_w600_30min_fade96of120_in_v8"  # signal-alerts v45
 
 
 def strip(t):
@@ -80,18 +82,21 @@ for base in ("pairs-v13", "stocks-v13"):
             if k not in m:
                 probs.append(f"lacks {k}")
     else:
-        for row in (f"('4063.T', '1h', '{V6}', 3600)", f"('7267.T', '5min', '{V7}', 600)", f"('7974.T', '1h', '{V6}', 3600)", f"('8058.T', '5min', '{V7}', 600)"):
+        rows = [f"('{p}', '1h', '{V6}', 3600)" for p in ("4063.T", "6861.T", "7974.T", "8035.T", "TSLA")]
+        rows += [f"('{p}', '30min', '{V8}', 1800)" for p in ("7203.T", "8306.T", "MSFT")]
+        rows += [f"('{p}', '5min', '{V7}', 600)" for p in ("7267.T", "8058.T", "9983.T")]
+        for row in rows:
             if m.count(row) != 1:
                 probs.append(f"the chart map row {row}")
         chm = re.search(r"ch as \(select \* from \(values (.*?)\) v\(pair, chart, rule, max_len\)\)", m, re.S)
-        if not chm or len(re.findall(r"\('[^']*', '[^']*', '[^']*', [0-9]+\)", chm.group(1))) != 4:
-            probs.append("the chart map holds other rows than v44's four")
-        if f"a.rule in ('{V5}', '{V6}', '{V7}')" not in m:
-            probs.append("the rows of the three ids are not read")
-        if f"a.rule not in ('{V5}', '{V6}', '{V7}')" not in m:
-            probs.append("another id is not every id but the three")
-        if f"'rule_5min', '{V7}'" not in m:
-            probs.append("the RUN row lacks rule_5min")
+        if not chm or len(re.findall(r"\('[^']*', '[^']*', '[^']*', [0-9]+\)", chm.group(1))) != 11:
+            probs.append("the chart map holds other rows than v45's eleven")
+        if f"a.rule in ('{V5}', '{V6}', '{V7}', '{V8}')" not in m:
+            probs.append("the rows of the four ids are not read")
+        if f"a.rule not in ('{V5}', '{V6}', '{V7}', '{V8}')" not in m:
+            probs.append("another id is not every id but the four")
+        if f"'rule_5min', '{V7}', 'rule_30min', '{V8}'" not in m:
+            probs.append("the RUN row lacks rule_5min or rule_30min")
     bad += len(probs)
     print(f"{base}: {len(m):,} chars (.min.sql), {len(a):,} (.sql): " + ("ok" if not probs else "; ".join(probs)))
 print(f"problems {bad}")

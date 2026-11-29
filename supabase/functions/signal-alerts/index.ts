@@ -541,7 +541,17 @@ import type { Candle } from "../analyze/indicators.ts";
 // docs §8.141): on the 5-minute chart some three bars; not measured on
 // 5-minute reads. Nothing else changes: the five pairs, gold and every other
 // share are judged as in v43.
-const FUNCTION_VERSION = "signal-alerts-v44-2026-11-29";
+// v45 (the owner, 2026-11-29: 「東京エレクトロンは1時間足で判断して」「ファーストリテイク君は5分足」
+// 「キーエンスは1時間足。」「三菱 UFJ フィナンシャルグループは30分足で」「ソフトバンクグループは15分足で」
+// 「ソニーグループは15分足で」「トヨタ自動車は30分足で」「テスラは1時間足で。」「量らなくていい、すぐ実装して
+// これからも」, and 「マイクロソフトは30分足。」 with Amazon, Google, Apple and Intel on 15-minute bars): eleven
+// shares on a chart of their own (stocks.ts STOCKMACD_CHART_OF): 4063.T, 6861.T, 7974.T, 8035.T and TSLA on 1-hour
+// bars (v6), 7203.T, 8306.T and MSFT on 30-minute bars, a new chart for the shares (Yahoo's `30m` over `60d`, the live
+// chart's read; due at its 30-minute closes, stocks.ts CLOSES_30M; the signal on '30min' under
+// stockmacd_12_26_9_w600_30min_fade96of120_in_v8), and 7267.T, 8058.T and 9983.T on 5-minute bars (v7). The follows
+// stay '15min' rows; the status call's `charts` names the eleven. Nothing is measured on any of these charts (the
+// owner: no measuring). The five pairs, gold and every other share are judged as in v44.
+const FUNCTION_VERSION = "signal-alerts-v45-2026-11-29";
 
 const MIN = 60_000;
 // What one sweep may spend on the feed before it stops starting new charts
