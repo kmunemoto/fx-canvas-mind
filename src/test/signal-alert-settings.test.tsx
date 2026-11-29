@@ -127,7 +127,7 @@ const V43: Record<"timing" | "pairs" | "other" | "win" | "honest" | "intro" | "n
 // for word, as the describes below check. Every v43 side names Shin-Etsu Chemical. v44 (the owner, 2026-11-29:
 // 「ホンダは5分足で判断してメール。」): Honda Motor's (7267.T) on 5-minute bars, named beside Shin-Etsu Chemical in each v43
 // side (the sides below are v44's), and three swaps more, each marked "v44"
-const V43S: Record<"stockNote" | "faq" | "intro" | "notes0" | "notes1" | "notes2" | "notes3", Record<"ja" | "en", readonly Swap[]>> = {
+const V43S: Record<"stockNote" | "faq" | "intro" | "notes0" | "notes1" | "notes2" | "notes3" | "notes5", Record<"ja" | "en", readonly Swap[]>> = {
   // the chart's stock data note: its last parenthesis
   stockNote: {
     ja: [["（Yahoo の検索で見つかる株の15分足。使う人全員で合わせて50銘柄まで）", "（Yahoo の検索で見つかる株の15分足。信越化学工業・任天堂・東京エレクトロン・キーエンス・テスラ・メタは1時間足、三菱UFJフィナンシャル・グループ・トヨタ自動車・マイクロソフトは30分足、ホンダ・三菱商事・ファーストリテイリングは5分足。使う人全員で合わせて50銘柄まで）"]],
@@ -170,7 +170,7 @@ const V43S: Record<"stockNote" | "faq" | "intro" | "notes0" | "notes1" | "notes2
       ["米国株はニューヨークの 9:45〜16:00 の15分ごと、", "米国株はニューヨークの 9:45〜16:00 の15分ごと（1時間足のテスラ・メタは 10:30・11:30・12:30・13:30・14:30・15:30・16:00 に確定し、15:30 の足は 16:00 までです。30分足のマイクロソフトは 10:00〜16:00 の30分ごとに確定します）、"],
       ["15分足では、まだ見ていません）。受信箱", "15分足と、30分足のマイクロソフトでは、まだ見ていません）。受信箱"],
       ["確定から45分を過ぎた足は送りません。日本株の前場の引け（11:30）の値段は、", "確定から45分を過ぎた足は送りません。15分足では、日本株の前場の引け（11:30）の値段は、"],
-      ["15分ほど後に判定して送ります（15分足で実際に何分後になるかは、まだ測っていません）。", "15分ほど後に判定して送ります（1時間足では、2026-11-06 に、確定の約15分後に判定していました。15分足と、30分足（三菱UFJフィナンシャル・グループ・トヨタ自動車・マイクロソフト）と5分足（ホンダ・三菱商事・ファーストリテイリング）で実際に何分後になるかは、まだ測っていません。5分足（ホンダ・三菱商事・ファーストリテイリング）では、15分の遅れは足3本ほどです。読み込みで判定するのは、その時に確定している一番新しい足だけなので、5分足（ホンダ・三菱商事・ファーストリテイリング）では、読み込みが5分ほど止まると、その間の足のメールは出ません）。"],
+      ["15分ほど後に判定して送ります（15分足で実際に何分後になるかは、まだ測っていません）。", "15分ほど後に判定して送ります（1時間足では、2026-11-06 に、確定の約15分後に判定していました。15分足と、30分足（三菱UFJフィナンシャル・グループ・トヨタ自動車）と5分足（ホンダ・三菱商事・ファーストリテイリング）で実際に何分後になるかは、まだ測っていません。5分足（ホンダ・三菱商事・ファーストリテイリング）では、15分の遅れは足3本ほどです。読み込みで判定するのは、その時に確定している一番新しい足だけなので、5分足（ホンダ・三菱商事・ファーストリテイリング）では、読み込みが5分ほど止まると、その間の足のメールは出ません）。"],
       // v44: 7267.T's 5-minute auction bar, never mailed
       ["まだ見ていません）。東証の値段は", "まだ見ていません）。5分足（ホンダ・三菱商事・ファーストリテイリング）の 11:30〜11:35 の足と、30分足（三菱UFJフィナンシャル・グループ・トヨタ自動車）の 11:30〜12:00 の足でも同じく、メールを送りません（コードから数えたもので、昼休みの間の Yahoo の答えは、まだ見ていません）。東証の値段は"],
     ],
@@ -180,7 +180,7 @@ const V43S: Record<"stockNote" | "faq" | "intro" | "notes0" | "notes1" | "notes2
       ["US bars close every 15 minutes from 9:45 to 16:00 New York time, ", "US bars close every 15 minutes from 9:45 to 16:00 New York time (Tesla's and Meta's, on the 1-hour chart, at 10:30, 11:30, 12:30, 13:30, 14:30, 15:30 and 16:00, the 15:30 bar ending at 16:00; Microsoft's, on the 30-minute chart, every 30 minutes from 10:00 to 16:00), "],
       ["not yet seen on 15-minute bars). How long", "not yet seen on 15-minute bars or on Microsoft's 30-minute bars). How long"],
       ["is not mailed. Tokyo's morning closing price (11:30)", "is not mailed. On 15-minute bars, Tokyo's morning closing price (11:30)"],
-      ["after the bar closed (how many minutes on 15-minute bars has not been measured yet);", "after the bar closed (on 1-hour bars they were judged some 15 minutes after the close on 2026-11-06; how many minutes on 15-minute bars, on the 30-minute bars of Mitsubishi UFJ Financial Group, Toyota Motor and Microsoft and on the 5-minute bars of Honda Motor, Mitsubishi Corporation and Fast Retailing has not been measured yet; on those 5-minute bars a 15-minute delay is some three bars, and as a read judges only the newest bar closed by then, a pause of some 5 minutes in the reads leaves those bars' emails unsent);"],
+      ["after the bar closed (how many minutes on 15-minute bars has not been measured yet);", "after the bar closed (on 1-hour bars they were judged some 15 minutes after the close on 2026-11-06; how many minutes on 15-minute bars, on the 30-minute bars of Mitsubishi UFJ Financial Group and Toyota Motor and on the 5-minute bars of Honda Motor, Mitsubishi Corporation and Fast Retailing has not been measured yet; on those 5-minute bars a 15-minute delay is some three bars, and as a read judges only the newest bar closed by then, a pause of some 5 minutes in the reads leaves those bars' emails unsent);"],
       // v44
       ["has not been seen yet). Yahoo's Tokyo prices", "has not been seen yet). Likewise, no email is sent on the 11:30 to 11:35 bar of the 5-minute bars (Honda Motor, Mitsubishi Corporation and Fast Retailing) nor on the 11:30 to 12:00 bar of the 30-minute bars (Mitsubishi UFJ Financial Group and Toyota Motor) (counted from the code; Yahoo's answer during the lunch break has not been seen yet). Yahoo's Tokyo prices"],
     ],
@@ -195,6 +195,12 @@ const V43S: Record<"stockNote" | "faq" | "intro" | "notes0" | "notes1" | "notes2
       ["judging shares on 15-minute bars,", "judging shares on 15-minute bars (Shin-Etsu Chemical on 1-hour bars, 2026-11-27; Nintendo, Tokyo Electron, Keyence, Tesla and Meta on 1-hour bars, Mitsubishi UFJ Financial Group, Toyota Motor and Microsoft on 30-minute bars and Honda Motor, Mitsubishi Corporation and Fast Retailing on 5-minute bars, 2026-11-29),"],
       ["That pane is the same as the app's 15-minute chart's.", "That pane is the same as the app's 15-minute chart's. The MACD pane of Shin-Etsu Chemical, Nintendo, Tokyo Electron, Keyence, Tesla and Meta is the newest 120 bars of the 1-hour chart, the same as the app's 1-hour chart's. The MACD pane of Mitsubishi UFJ Financial Group, Toyota Motor and Microsoft is the newest 120 bars of the 30-minute chart, the same as the app's 30-minute chart's. The MACD pane of Honda Motor, Mitsubishi Corporation and Fast Retailing is the newest 120 bars of the 5-minute chart, the same as the app's 5-minute chart's."],
     ],
+  },
+  // v45 (the review of 2026-11-29): [5], a US half day's last bar by the chart: Microsoft's 30-minute one, and Tesla's
+  // and Meta's 1-hour one, judged at the 13:30 read (13:00 is not one of CLOSES_1H.us; stockmacd-alerts.test.tsx pins it)
+  notes5: {
+    ja: [["米国の取引が早く終わる日は、最後の足（終わりの15分）も、ほかの足と同じく確定の後の読み込みで判定します（本物の早く終わる日では、まだ見ていません）。", "米国の取引が早く終わる日は、最後の足（15分足では終わりの15分、30分足のマイクロソフトでは終わりの30分）も、ほかの足と同じく確定の後の読み込みで判定します（本物の早く終わる日では、まだ見ていません）。1時間足のテスラ・メタでは、13:00 に終わる日の最後の足は 12:30〜13:00 で、13:00 は1時間足の確定の時刻ではないため、ふつうは 13:30 の読み込みで、確定の約30分後に判定します。確定から45分以内なので、メールは送ります（コードから数えたもので、本物の早く終わる日では、まだ見ていません）。"]],
+    en: [["On a US half day the last bar (the last 15 minutes) is judged at a read after its close like any other (not yet seen on a real half day).", "On a US half day the last bar (the last 15 minutes; on Microsoft's 30-minute chart the last 30 minutes) is judged at a read after its close like any other (not yet seen on a real half day). On Tesla's and Meta's 1-hour chart, the last bar of a day that ends at 13:00 runs from 12:30 to 13:00, and 13:00 is not a 1-hour close, so it is usually judged at the 13:30 read, some 30 minutes after its close; that is within 45 minutes, so it is mailed (counted from the code; not yet seen on a real half day)."]],
   },
 };
 // the other way: the text before with v43's swaps made (each of its sides found once)
@@ -1517,7 +1523,7 @@ describe("#275 the MACD ride (once the peak-and-valley rule) in the email-alert 
     expect(back43(items[2], V43S.notes2.ja)).toBe(
       "足と値段は Yahoo Finance の公開データで、チャートの株の足と同じです（公式の配信ではないため、止まることがあります）。足が確定してから送ります。米国株はニューヨークの 9:45〜16:00 の15分ごと、日本株は 9:15〜11:30 と 12:45〜15:30 の15分ごとに足が確定し、Yahoo の最後の約定の時刻がそれを過ぎたら判定します。確定から45分を過ぎた足は送りません。日本株の前場の引け（11:30）の値段は、Yahoo では1本の足（11:30〜11:45）になり、チャートと MACD の600本に入りますが、その足ではメールを送りません。その足を判定できるのは 12:45 からの午後の読み込みで、確定から45分を過ぎているためです（コードから数えたもので、昼休みの間の Yahoo の答えは、まだ見ていません）。東証の値段は Yahoo では約15分遅れて届きます（2026-11-06 に、1時間足の読み込みで測りました）。そのため、日本株のメールは足が確定してから15分ほど後に判定して送ります（15分足で実際に何分後になるかは、まだ測っていません）。米国株は、1時間足の時に、確定の数秒後に送っていました（2026-11-05 の2通。15分足では、まだ見ていません）。受信箱に届くまでの時間は確かめていません。",
     );
-    expect(items[5]).toBe("週末と、足が無い日（祝日など）は判定しません。米国の取引が早く終わる日は、最後の足（終わりの15分）も、ほかの足と同じく確定の後の読み込みで判定します（本物の早く終わる日では、まだ見ていません）。");
+    expect(back43(items[5], V43S.notes5.ja)).toBe("週末と、足が無い日（祝日など）は判定しません。米国の取引が早く終わる日は、最後の足（終わりの15分）も、ほかの足と同じく確定の後の読み込みで判定します（本物の早く終わる日では、まだ見ていません）。");
     expect(items[6]).toBe("通知は注文の指示ではありません。届いたサインの勝ち負けの記録は付けていません。");
     // docs §8.133's numbers belong to an earlier rule; v9's two emails are gone
     for (const no of ["1,696回", "99.36%", "−1,837.40%", "1,709通", "95%", "90%", "山・谷", "1通目", "2通目", "損切りも目標もありません", "損切り・利確の目安は付けていません", "MACD の流れ"]) expect(notes, no).not.toContain(no);
@@ -1551,7 +1557,7 @@ describe("#275 the MACD ride (once the peak-and-valley rule) in the email-alert 
     expect(back43(itemsEn[2], V43S.notes2.en)).toBe(
       "The bars and the price are Yahoo Finance's public data, the same as the app's stock chart (not an official feed; it may stop). Mailed once the bar has closed: US bars close every 15 minutes from 9:45 to 16:00 New York time, Japanese ones every 15 minutes from 9:15 to 11:30 and from 12:45 to 15:30 Tokyo time; a bar is judged once Yahoo's last trade is past its close. A bar that closed more than 45 minutes ago is not mailed. Tokyo's morning closing price (11:30) is a bar of its own on Yahoo (11:30 to 11:45); it is in the chart and in the MACD's 600 bars, but no email is sent on that bar. It can be judged only at the afternoon's reads, from 12:45, more than 45 minutes after it closed (counted from the code; Yahoo's answer during the lunch break has not been seen yet). Yahoo's Tokyo prices come about 15 minutes late (measured on 2026-11-06, on the 1-hour reads), so Japanese stocks' emails are judged and sent some 15 minutes after the bar closed (how many minutes on 15-minute bars has not been measured yet); US stocks' were sent a few seconds after the close on 1-hour bars (the two on 2026-11-05; not yet seen on 15-minute bars). How long they take to reach the inbox has not been checked.",
     );
-    expect(itemsEn[5]).toBe("Not judged at weekends or on a day with no bars (a holiday). On a US half day the last bar (the last 15 minutes) is judged at a read after its close like any other (not yet seen on a real half day).");
+    expect(back43(itemsEn[5], V43S.notes5.en)).toBe("Not judged at weekends or on a day with no bars (a holiday). On a US half day the last bar (the last 15 minutes) is judged at a read after its close like any other (not yet seen on a real half day).");
     for (const no of ["1,696", "99.36%", "1,837.40%", "95%", "90%", "peak", "valley", "Email 1", "Email 2", "There is no stop and no target", "MACD ride"]) expect(notesEn, no).not.toContain(no);
     expectFadeGuards(notesEn, "en", "the stock notes (en)");
   });
@@ -1744,8 +1750,8 @@ describe("v41 the screen's texts on the fade, word for word against research/mac
     inJa(back43(ja.alerts.stockmacdNotes[3], V43S.notes3.ja));
     inEn(back43(en.alerts.stockmacdNotes[3], V43S.notes3.en));
     expect(specJa).toContain("「米国の取引が早く終わる日は、最後の足（終わりの15分）も、ほかの足と同じく確定の後の読み込みで判定します（本物の早く終わる日では、まだ見ていません）。」");
-    expect(ja.alerts.stockmacdNotes[5]).toContain("米国の取引が早く終わる日は、最後の足（終わりの15分）も、ほかの足と同じく確定の後の読み込みで判定します（本物の早く終わる日では、まだ見ていません）。");
-    expect(en.alerts.stockmacdNotes[5]).toContain("On a US half day the last bar (the last 15 minutes) is judged at a read after its close like any other (not yet seen on a real half day).");
+    expect(back43(ja.alerts.stockmacdNotes[5], V43S.notes5.ja)).toContain("米国の取引が早く終わる日は、最後の足（終わりの15分）も、ほかの足と同じく確定の後の読み込みで判定します（本物の早く終わる日では、まだ見ていません）。");
+    expect(back43(en.alerts.stockmacdNotes[5], V43S.notes5.en)).toContain("On a US half day the last bar (the last 15 minutes) is judged at a read after its close like any other (not yet seen on a real half day).");
     // v42 (research/allstocks-prod-spec.md 6.4): [0] replaced; word for word against that spec in its own describe below
     expect(back43(ja.alerts.stockmacdNotes[0], V43S.notes0.ja)).toBe(V42_NOTE0_JA);
     expect(back43(en.alerts.stockmacdNotes[0], V43S.notes0.en)).toBe(V42_NOTE0_EN);
@@ -1865,15 +1871,16 @@ describe("v41 the screen's texts on the fade, word for word against research/mac
     expect(hourLeft(jaShares, /。|\n/, "1時間足", ...H1_JA)).toEqual([]);
     // (the intro, [0], [1] and [2] once each, [3] four times: the owner's choice twice, 4063.T's and, v44, 7974.T's, the
     // pane, the app's chart)
-    // (v45: and [2] once more, Tesla's 1-hour closes)
-    expect(jaShares.split("1時間足").length - 1).toBe(9);
+    // (v45: and [2] once more, Tesla's 1-hour closes; and [5] twice, Tesla's and Meta's half-day bar, the review of
+    // 2026-11-29)
+    expect(jaShares.split("1時間足").length - 1).toBe(11);
     const enShares = strip([en.alerts.indicatorIntro.stockmacd, ...en.alerts.stockmacdNotes].join("\n"), ["on the 1-hour reads", "after the close on 1-hour bars", "on 1-hour bars they were judged some 15 minutes after the close on 2026-11-06"]);
     expect(hourLeft(enShares, /\. |\n/, "1-hour", ...H1_EN)).toEqual([]);
     // v45: 「30分足」 / "30-minute" in the shares' texts only in a sentence that names one of the three on 30-minute bars
     expect(hourLeft(jaShares, /。|\n/, "30分足", "三菱UFJフィナンシャル・グループ", "トヨタ自動車", "マイクロソフト")).toEqual([]);
     expect(hourLeft(enShares, /\. |\n/, "30-minute", "Mitsubishi UFJ Financial Group", "Toyota Motor", "Microsoft")).toEqual([]);
     expect(hourLeft("ソニーグループは30分足で判定します。", /。|\n/, "30分足", "三菱UFJフィナンシャル・グループ", "トヨタ自動車", "マイクロソフト")).not.toEqual([]);
-    expect(enShares.split("1-hour").length - 1).toBe(9);
+    expect(enShares.split("1-hour").length - 1).toBe(11);
     // v44: 「5分足」 / "5-minute" in the shares' texts only in a sentence that names Honda Motor (「5分足」 not inside
     // 「15分足」)
     const fiveLeft = (t: string, sep: RegExp, word: RegExp, name: string) => t.split(sep).filter((x) => word.test(x) && !x.includes(name));
@@ -1886,7 +1893,7 @@ describe("v41 the screen's texts on the fade, word for word against research/mac
     expect(fiveLeft("トヨタ自動車は15分足で判定します。", /。|\n/, /(?<!1)5分足/, "ホンダ")).toEqual([]);
     // with V43S's swaps put back, v41's and v42's texts: no 1-hour word but the two reads
     const before = (d: typeof ja | typeof en, lang: "ja" | "en") =>
-      [back43(d.alerts.indicatorIntro.stockmacd, V43S.intro[lang]), ...d.alerts.stockmacdNotes.map((t, k) => (k <= 3 ? back43(t, V43S[`notes${k}` as "notes0"][lang]) : t))].join("\n");
+      [back43(d.alerts.indicatorIntro.stockmacd, V43S.intro[lang]), ...d.alerts.stockmacdNotes.map((t, k) => (k <= 3 || k === 5 ? back43(t, V43S[`notes${k}` as "notes0"][lang]) : t))].join("\n");
     expect(strip(before(ja, "ja"), ["1時間足の読み込みで測りました", "1時間足の時に、確定の数秒後に送っていました"])).not.toContain("1時間足");
     expect(strip(before(en, "en"), ["on the 1-hour reads", "after the close on 1-hour bars"])).not.toContain("1-hour");
     // the check catches a share on 1-hour bars that names no 4063.T
@@ -1960,6 +1967,39 @@ describe("v41 the screen's texts on the fade, word for word against research/mac
       "NVDA 15分 買い（株の MACD・逆張り）",
       "USD/JPY 1時間 買い（MACD の逆張り）",
     ]);
+  });
+
+  it("v45's 30-minute share rows (v8) read 「30分」 / \"30m\" from their interval, as the 5-minute (v7) and 1-hour (v6) share rows read theirs", async () => {
+    const rows = [
+      { id: "s30-tokyo", kind: "signal", rule: "stockmacd_12_26_9_w600_30min_fade96of120_in_v8", pair: "8306.T", interval: "30min", side: "BUY", closed_at: "2026-11-30T01:00:00.000Z", entry: 2001.5, stop: null, target: null, status: "sent", created_at: "2026-11-30T01:15:40.000Z" },
+      { id: "s30-ny", kind: "signal", rule: "stockmacd_12_26_9_w600_30min_fade96of120_in_v8", pair: "MSFT", interval: "30min", side: "SELL", closed_at: "2026-11-30T15:30:00.000Z", entry: 401.25, stop: null, target: null, status: "sent", created_at: "2026-11-30T15:30:40.000Z" },
+      { id: "s5", kind: "signal", rule: "stockmacd_12_26_9_w600_5min_fade96of120_in_v7", pair: "9983.T", interval: "5min", side: "SELL", closed_at: "2026-11-30T00:35:00.000Z", entry: 50010, stop: null, target: null, status: "sent", created_at: "2026-11-30T00:50:40.000Z" },
+      { id: "s1h", kind: "signal", rule: "stockmacd_12_26_9_w600_1h_fade96of120_in_v6", pair: "TSLA", interval: "1h", side: "BUY", closed_at: "2026-11-30T15:30:00.000Z", entry: 350.5, stop: null, target: null, status: "sent", created_at: "2026-11-30T15:30:40.000Z" },
+    ];
+    const s = settings({ alerts: rows });
+    expect(s.alerts.map((r) => [r.rule, r.interval, r.fade])).toEqual([
+      ["stockmacd", "30min", { pct: 96 }],
+      ["stockmacd", "30min", { pct: 96 }],
+      ["stockmacd", "5min", { pct: 96 }],
+      ["stockmacd", "1h", { pct: 96 }],
+    ]);
+    const { unmount } = render(<SignalAlertSettings call={async () => settings({ alerts: rows })} />);
+    let shown = await screen.findAllByTestId("signal-alert-row");
+    expect(shown.map((r) => (r.querySelector("span:not(.font-mono)") as HTMLElement).textContent)).toEqual([
+      "8306.T 30分 買い（株の MACD・逆張り）",
+      "MSFT 30分 売り（株の MACD・逆張り）",
+      "9983.T 5分 売り（株の MACD・逆張り）",
+      "TSLA 1時間 買い（株の MACD・逆張り）",
+    ]);
+    // no row shows the interval as it is stored
+    for (const r of shown) expect(r.textContent).not.toContain("30min");
+    expect(ja.alerts.intervals["30min"]).toBe("30分");
+    unmount();
+    render(<SignalAlertSettings call={async () => settings({ alerts: rows })} />, "en");
+    shown = await screen.findAllByTestId("signal-alert-row");
+    const labels = shown.map((r) => (r.querySelector("span:not(.font-mono)") as HTMLElement).textContent ?? "");
+    expect(labels.map((t) => t.split(" ").slice(0, 2).join(" "))).toEqual(["8306.T 30m", "MSFT 30m", "9983.T 5m", "TSLA 1h"]);
+    expect(en.alerts.intervals["30min"]).toBe("30m");
   });
 });
 // the intro's owner sentence (section 5's third replacement, after the sentence before it)

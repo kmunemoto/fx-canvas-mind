@@ -855,6 +855,25 @@ const THIRTY = (() => {
   return { sym, times: t, ends: t.map((x) => stockBarEnd(sym, x)), closes: Array.from({ length: N }, (_, i) => Number((100 + 3 * wave(i)).toFixed(1))) };
 })();
 const mEntryAt = (i: number): FadeEntry | null => fadeCloseEntryAt(THIRTY.closes.slice(i - 599, i + 1));
+// v45 (the review of 2026-11-29): the US shares' own charts, made on the same wave (about 100 dollars, no real price):
+// MSFT's 30-minute bars, New York 9:30 … 15:30, 13 a weekday, and TSLA's 1-hour bars, 9:30 … 14:30 and the 15:30 bar
+// ending at the close (16:00), 7 a weekday, the open found by the time of day in New York as the 15-minute bars' is
+// (localOf). Not Yahoo's answer: the 30-minute rows' times of MSFT were looked at on 2026-11-29 (9:30 … 15:30); the
+// 1-hour US rows' are v40's (docs §8.141)
+const usChart = (sym: string, opens: readonly number[]) => {
+  const t: number[] = [];
+  for (let day = Date.UTC(2025, 9, 1); t.length < N; day += 24 * H) {
+    const wd = new Date(day).getUTCDay();
+    if (wd === 0 || wd === 6) continue;
+    const first = localOf(sym, day + 13.5 * H).min === 9 * 60 + 30 ? day + 13.5 * H : day + 14.5 * H;
+    for (const m of opens) if (t.length < N) t.push(first + m * MIN);
+  }
+  return { sym, times: t, ends: t.map((x) => stockBarEnd(sym, x)), closes: Array.from({ length: N }, (_, i) => Number((100 + 3 * wave(i)).toFixed(2))) };
+};
+const US30 = usChart("MSFT", Array.from({ length: 13 }, (_, k) => k * 30));
+const US60 = usChart("TSLA", Array.from({ length: 7 }, (_, k) => k * 60));
+const u30EntryAt = (i: number): FadeEntry | null => fadeCloseEntryAt(US30.closes.slice(i - 599, i + 1));
+const u60EntryAt = (i: number): FadeEntry | null => fadeCloseEntryAt(US60.closes.slice(i - 599, i + 1));
 
 // v44 (the owner, 2026-11-29: 「ホンダは5分足で判断してメール。」): Honda Motor (7267.T) judged on its 5-minute bars; its
 // follow stays its '15min' row
@@ -1067,8 +1086,11 @@ describe("v45 the 30-minute chart: 8306.T, 7203.T and MSFT (stocks.ts STOCKMACD_
       ["MSFT", "2026-11-02T14:30:00Z", "2026-11-02T15:00:00Z"],
       ["MSFT", "2026-11-02T20:30:00Z", "2026-11-02T21:00:00Z"],
     ] as const) expect(stockBarEnd(sym, at(open)), `${sym} ${open}`).toBe(at(end));
-    // a day that ends early (New York at 13:00 on 2026-11-27): the session's end
-    expect(stockBarEnd("MSFT", at("2026-11-27T17:45:00Z"), at("2026-11-27T18:00:00Z"))).toBe(at("2026-11-27T18:00:00Z"));
+    // a day that ends early (New York at 13:00 on 2026-11-27, taken as a half day from NYSE's usual calendar): the last
+    // 30-minute bar, 12:30, ends at the session's end, which is its own end, and 13:00 is one of the 30-minute closes
+    expect(stockBarEnd("MSFT", at("2026-11-27T17:30:00Z"), at("2026-11-27T18:00:00Z"))).toBe(at("2026-11-27T18:00:00Z"));
+    expect(stockBarEnd("MSFT", at("2026-11-27T17:30:00Z"))).toBe(at("2026-11-27T18:00:00Z"));
+    expect(stockCloseDue("MSFT", at("2026-11-27T18:00:30Z"))).toBe(at("2026-11-27T18:00:00Z"));
     expect(stockBarBreak("8306.T", at("2026-11-02T02:00:00Z"))).toBe("lunch");
     expect(stockBarBreak("8306.T", at("2026-11-02T06:00:00Z"))).toBe("close");
     expect(stockBarBreak("MSFT", at("2026-11-02T20:30:00Z"))).toBe("close");
@@ -1076,6 +1098,32 @@ describe("v45 the 30-minute chart: 8306.T, 7203.T and MSFT (stocks.ts STOCKMACD_
       expect(stockBarBreak("8306.T", at(t)), t).toBeNull();
     }
     expect(stockBarBreak("MSFT", at("2026-11-02T20:00:00Z"))).toBeNull();
+  });
+
+  it("a US half day on the 1-hour chart (Tesla, Meta): the last bar, 12:30 to 13:00, ends at the session's end, and as 13:00 is not one of CLOSES_1H.us it is judged at the 13:30 read, some 30 minutes after its close, still fresh (the review of 2026-11-29; the stock notes [5] say so)", () => {
+    // 2026-11-27, New York 13:00 = 18:00 UTC (taken as a half day from NYSE's usual calendar, not checked here)
+    const open = at("2026-11-27T17:30:00Z");
+    const end = at("2026-11-27T18:00:00Z");
+    for (const sym of ["TSLA", "META"]) {
+      expect(stockmacdChartOf(sym), sym).toBe("1h");
+      // cut at the session's end (an hour after it opens on a full day)
+      expect(stockBarEnd(sym, open, end), sym).toBe(end);
+      expect(stockBarEnd(sym, open), sym).toBe(at("2026-11-27T18:30:00Z"));
+      expect(CLOSES_1H.us.includes(13 * 60), sym).toBe(false);
+      // at 13:00 the due is still the 12:30 close (done once the 11:30 bar is in, index.ts stockDone), then none until 13:30
+      expect(stockCloseDue(sym, end), sym).toBe(at("2026-11-27T17:30:00Z"));
+      for (const t of ["2026-11-27T18:01:00Z", "2026-11-27T18:15:00Z", "2026-11-27T18:29:59Z"]) expect(stockCloseDue(sym, at(t)), `${sym} ${t}`).toBeNull();
+      expect(stockCloseDue(sym, at("2026-11-27T18:30:10Z")), sym).toBe(at("2026-11-27T18:30:00Z"));
+      // the 13:30 read: the 12:30 bar is the newest closed one, judged, and still mailed (30 minutes after its end)
+      const bar = (o: string, e: string): StockBar => ({ datetime: o, open: 1, high: 1, low: 1, close: 1, open_ms: at(o), end: at(e), closed: true });
+      const bars = [bar("2026-11-27T16:30:00Z", "2026-11-27T17:30:00Z"), bar("2026-11-27T17:30:00Z", "2026-11-27T18:00:00Z")];
+      const sweep = stockSweepOf(sym, bars, at("2026-11-27T18:30:00Z"), at("2026-11-27T16:30:00Z"), at("2026-11-27T18:30:10Z"));
+      expect(sweep.newest!.open_ms, sym).toBe(open);
+      expect(sweep.judge, sym).toBe(true);
+      expect(sweep.fresh, sym).toBe(true);
+      expect(stockBarFresh({ end }, at("2026-11-27T18:30:10Z")), sym).toBe(true);
+      expect(stockBarFresh({ end }, end + STOCK_FRESH_MS + 1000), sym).toBe(false);
+    }
   });
 
   // A made 30-minute answer of 8306.T in the shape Yahoo's 30-minute answer of 2026-11-29 was seen in (its rows' times and
@@ -2019,7 +2067,7 @@ describe("#391 the MACD email on shares in the settings", () => {
     // delay on 5-minute bars not measured
     expect(notes).toContain("5分足のホンダ・三菱商事・ファーストリテイリングは、足が 9:05〜11:25 と 12:30〜15:20 に始まり、それぞれ5分後に確定します。15:20 の足は取引時間の最後の足で、大引けの 15:30 に確定します。前場の引け（11:30）の値段は1本の足〈11:30〜11:35〉になります。9:00 の足は、見た2日とも Yahoo では空でした。その日のうちは、大引けの 15:30 の値段が 15:20 の足の終値になります（取引時間の後の答えで見たもので、取引時間中の答えでは、まだ見ていません）。2026-11-29 に、Yahoo のホンダ・三菱商事の5分足の時刻の並びだけを見ました〈ファーストリテイリングの5分足は見ていません〉）");
     expect(notes).toContain("5分足（ホンダ・三菱商事・ファーストリテイリング）の 11:30〜11:35 の足と、30分足（三菱UFJフィナンシャル・グループ・トヨタ自動車）の 11:30〜12:00 の足でも同じく、メールを送りません（コードから数えたもので、昼休みの間の Yahoo の答えは、まだ見ていません）。");
-    expect(notes).toContain("15分足と、30分足（三菱UFJフィナンシャル・グループ・トヨタ自動車・マイクロソフト）と5分足（ホンダ・三菱商事・ファーストリテイリング）で実際に何分後になるかは、まだ測っていません。5分足（ホンダ・三菱商事・ファーストリテイリング）では、15分の遅れは足3本ほどです。読み込みで判定するのは、その時に確定している一番新しい足だけなので、5分足（ホンダ・三菱商事・ファーストリテイリング）では、読み込みが5分ほど止まると、その間の足のメールは出ません");
+    expect(notes).toContain("15分足と、30分足（三菱UFJフィナンシャル・グループ・トヨタ自動車）と5分足（ホンダ・三菱商事・ファーストリテイリング）で実際に何分後になるかは、まだ測っていません。5分足（ホンダ・三菱商事・ファーストリテイリング）では、15分の遅れは足3本ほどです。読み込みで判定するのは、その時に確定している一番新しい足だけなので、5分足（ホンダ・三菱商事・ファーストリテイリング）では、読み込みが5分ほど止まると、その間の足のメールは出ません");
     expect(notes).toContain("株では測っていません。5ペアで測った数字は、株には当てはまりません。");
     // none of docs §8.133's numbers (the 95% rule's), nor that a price always comes back
     for (const no of ["1,696回", "99.36%", "−1,837.40%", "95%", "必ず戻"]) expect(`${intro}\n${notes}`, no).not.toContain(no);
@@ -2618,9 +2666,11 @@ const yahooAnswer = (sym: string, interval: string | null = "15m") => {
   const seen = clock - world.yahooLag;
   const hourly = interval === "60m";
   const five = interval === "5m";
-  // v45: a Tokyo share's `30m` answer, THIRTY's bars (Yahoo's `60d` is sixty trading days, some 88 calendar days)
-  const thirty = interval === "30m" && sym.endsWith(".T");
-  const S = hourly ? HOURLY : five ? FIVE : thirty ? THIRTY : sym.endsWith(".T") ? TOKYO : { times, ends, closes };
+  // v45: a Tokyo share's `30m` answer, THIRTY's bars (Yahoo's `60d` is sixty trading days, some 88 calendar days); a US
+  // share's `30m` answer US30's, its `60m` answer US60's (the review of 2026-11-29: MSFT and TSLA read to the mail)
+  const thirty = interval === "30m";
+  const us = !sym.endsWith(".T");
+  const S = hourly ? (us ? US60 : HOURLY) : five ? FIVE : thirty ? (us ? US30 : THIRTY) : sym.endsWith(".T") ? TOKYO : { times, ends, closes };
   const back = (hourly ? 365 : five ? 31 : thirty ? 88 : 60) * 24 * H;
   let last = -1;
   let from = 0;
@@ -2643,7 +2693,7 @@ const yahooAnswer = (sym: string, interval: string | null = "15m") => {
   }
   // (v44: the lunch break on the 5-minute answer, above)
   const local = (((seen + 9 * H) % (24 * H)) + 24 * H) % (24 * H);
-  const lunch = (five || thirty) && local > (11 * 60 + 30) * MIN && local < (12 * 60 + 30) * MIN;
+  const lunch = (five || thirty) && !us && local > (11 * 60 + 30) * MIN && local < (12 * 60 + 30) * MIN;
   const market = lunch ? seen - (local - (11 * 60 + 30) * MIN) : seen;
   return { chart: { result: [{ meta: { symbol: sym, gmtoffset: -14400, regularMarketPrice: q.close[q.close.length - 1], regularMarketTime: Math.floor(market / 1000) }, timestamp: ts, indicators: { quote: [q] } }] } };
 };
@@ -3501,6 +3551,46 @@ describe("v41 the shares' run: the real index.ts replayed over fake tables (spec
     for (const m of [16, 20, 29]) expect((await fresh(end + m * MIN + 1_000)).sent ?? 0, `minute ${m}`).toBe(0);
     clean();
   });
+  // the review of 2026-11-29: the US shares on their own charts read to the mail, MSFT on `30m` and TSLA on `60m` (each
+  // given the US bars of its chart, US30 and US60), Yahoo's US prices not behind
+  for (const c of [
+    { S: US30, entryAt: u30EntryAt, chart: "30min", read: "MSFT 30m 60d", id: V8_ID, len: 30 * MIN, ja: "マイクロソフト（MSFT）30分足", en: "Microsoft (MSFT) 30-minute" },
+    { S: US60, entryAt: u60EntryAt, chart: "1h", read: "TSLA 60m 1y", id: V6_ID, len: 60 * MIN, ja: "テスラ（TSLA）1時間足", en: "Tesla (TSLA) 1-hour" },
+  ] as const) {
+    it(`v45: ${c.S.sym}, followed by its '15min' rows, is read on its own chart (${c.read.split(" ").slice(1).join(" over ")}) and judged at its ${c.chart} closes: each follower mailed once with the '${c.chart}' signal, its row '${c.chart}' and its chart's id`, async () => {
+      const S = c.S;
+      expect(stockmacdChartOf(S.sym)).toBe(c.chart);
+      // the first entry on a bar inside the session (opening 9:30 … 14:00 New York), the bar after none
+      let i = -1;
+      for (let k = 700; k < N - 2 && i < 0; k++) {
+        const m = localOf(S.sym, S.times[k]).min;
+        if (m >= 9 * 60 + 30 && m <= 14 * 60 && c.entryAt(k) !== null && c.entryAt(k + 1) === null) i = k;
+      }
+      expect(i).toBeGreaterThan(0);
+      const end = S.ends[i];
+      expect(end - S.times[i]).toBe(c.len);
+      // its close is one of the chart's closes
+      expect(stockCloseDue(S.sym, end + 30_000)).toBe(end);
+      const side = c.entryAt(i)!.side;
+      world.subs = [follow("userA", S.sym), follow("userB", S.sym, "en")];
+      const s1 = await fresh(end + 1 * MIN + 1_000);
+      expect(readOf(s1, S.sym)).toMatchObject({ due: iso(end), newest: dt(S.times[i]), close: S.closes[i], judged: true, signals: [`stockmacd:${side}`], fade: { fresh: true, entry: side, price: S.closes[i] } });
+      expect(Number(readOf(s1, S.sym)!.bars)).toBeGreaterThanOrEqual(600);
+      expect(s1).toMatchObject({ sent: 2 });
+      expect([...new Set(world.yahoo)]).toEqual([c.read]);
+      const buy = side === "BUY";
+      expect(mails()).toEqual([
+        `userA: 【Sextant】${c.ja} ${buy ? "買い（BUY）" : "売り（SELL・空売り）"}: 青い線が${buy ? "下" : "上"}の端の96%で確定（株の MACD）`,
+        `userB: [Sextant] ${c.en} ${buy ? "BUY" : "SELL (short sale)"}: the MACD line closed at 96% of the ${buy ? "bottom" : "top"} (Stock MACD)`,
+      ]);
+      const rows = () => world.alerts.map((r) => [r.user_id, r.pair, r.interval, r.rule, r.bar_time, r.closed_at, r.side, r.entry, r.stop, r.target]);
+      expect(rows()).toEqual(["userA", "userB"].map((u) => [u, S.sym, c.chart, c.id, iso(S.times[i]), iso(end), side, S.closes[i], null, null]));
+      // read again within the half hour, fresh instances each: the same bar, nobody mailed twice
+      for (const m of [2, 10, 29]) expect((await fresh(end + m * MIN + 1_000)).sent ?? 0, `minute ${m}`).toBe(0);
+      clean();
+    });
+  }
+
   it("v44: the 11:30 auction bar of 7267.T is never mailed, its BUY notwithstanding: through the lunch break Yahoo's last trade stays at 11:30 (assumed, not seen), so it closes only once the 12:30 bar is in, past 45 minutes; the 11:25 bar before it is judged at 11:45, the 12:30 bar after it at 12:50", async () => {
     const S = FIVE;
     const i = F_AUCTION;
