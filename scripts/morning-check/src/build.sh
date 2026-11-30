@@ -125,5 +125,15 @@ $A $O/pairs-v13.min.sql                              head-v13.part syms-pairs-v1
 $A $O/stocks-v13.sql         header-stocks-v13.part  stocks-v13.part --sub SQLNAME=stocks.sql
 $A $O/stocks-v13.min.sql                             stocks-v13.part --sub SQLNAME=stocks.sql --strip
 
+# ---- v14 (signal-alerts v46, the owner 2026-11-30: 「ユーロ円は15分足」: EUR/JPY's fade on its 15-minute chart under v12's id, the other four pairs on the 5-minute chart
+#      under v13's, see ../README.md v14): two statements made of parts already here, each with its own syms and header only.
+#      pairs4-v13: pairs-v13's parts with syms-pairs4-v13 (the four pairs; EUR/JPY out), RUN sql 'pairs4.sql v13'.
+#      eurjpy15-v12: pairs-v12's parts with syms-eurjpy15-v12 (EUR/JPY alone; the go-live marker GO_LIVE_MS_EURJPY until it is set from v46's first answers), RUN sql
+#      'eurjpy15.sql v12', the RUN_OTHER_PAIRS slot filled as for pairs-v12. ----
+$A $O/pairs4-v13.sql         header-pairs4-v13.part  head-v13.part syms-pairs4-v13.part front-pairs-v13.part engine-head-v4.part engine-closes.part engine-rec-v4.part back1-v13.part guard-pairs-v13.part dayend-pairs-v13.part back2-v13.part --sub SQLNAME=pairs4.sql
+$A $O/pairs4-v13.min.sql                             head-v13.part syms-pairs4-v13.part front-pairs-v13.part engine-head-v4.part engine-closes.part engine-rec-v4.part back1-v13.part guard-pairs-v13.part dayend-pairs-v13.part back2-v13.part --sub SQLNAME=pairs4.sql --strip
+$A $O/eurjpy15-v12.sql       header-eurjpy15-v12.part head-v7.part syms-eurjpy15-v12.part front-pairs-v12.part engine-head-v4.part engine-closes.part engine-rec-v4.part back1-v12.part guard-pairs-v7.part dayend-pairs-v7.part back2-v12.part --sub SQLNAME=eurjpy15.sql --sub "$OTHER15"
+$A $O/eurjpy15-v12.min.sql                           head-v7.part syms-eurjpy15-v12.part front-pairs-v12.part engine-head-v4.part engine-closes.part engine-rec-v4.part back1-v12.part guard-pairs-v7.part dayend-pairs-v7.part back2-v12.part --sub SQLNAME=eurjpy15.sql --sub "$OTHER15" --strip
+
 # ---- v3 must be unchanged ----
 md5sum -c v3.md5

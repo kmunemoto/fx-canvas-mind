@@ -1,0 +1,18 @@
+-- ===== FRONT (four pairs: USD/JPY, AUD/JPY, EUR/USD, AUD/USD): public.gmo_kline_files -> us(symbol, ot, seq, m8, d, bc, ac), the 5-minute series production judges on, and paid, the price in =====
+-- instrument table: GMO symbol, the app's pair name, display order, the instant from which the v13 rule (signal-alerts v43, the MACD fade on the 5-minute chart) was live,
+-- and the decimals of the chart's rounding (decimalsOf: 3 for a ...JPY pair, 5 for the others).
+-- pairs4-v13 (README.md v14): pairs-v13's syms without EUR/JPY. From signal-alerts v46 (the owner, 2026-11-30: 「ユーロ円は15分足」) EUR/JPY's fade is judged on the
+-- 15-minute chart under v12's id (signal-alerts/indicators.ts MACDH_INTERVAL_OF: "15min" for EUR/JPY, "5min" for these four, "1h" for gold) and is checked by
+-- eurjpy15-v12.sql; the four pairs here stay on the 5-minute chart under v13's id, with the same go-live constant as pairs-v13 (nothing of theirs changed at v46).
+-- Every CTE of the recount is scoped by syms, so EUR/JPY's rows are not read here: the RUN row's macdx_5min_rows_other_pairs counts the day's 5-minute macdx rows of a
+-- pair not in syms, EUR/JPY's own among them (v43's on the switch day, GMO day 20261130, before v46's first answer: expected that day only; none after it, README.md v14.1),
+-- and macdx_rows_not_5min counts the four pairs only (EUR/JPY's 15-minute rows are eurjpy15-v12's).
+-- live_ms = 1795986000000 (2026-11-29 21:00 UTC, the start of GMO day 20261130), as in pairs-v13 (README.md v13.1).
+-- The rest of the FRONT is v12's on 5-minute bars (front-pairs-v13.part: interval '5min', the closure test on open + 5 min, each bar's BID close (bc) and ASK close (ac) as
+-- given, and the CTE paid: paid_buy = the ASK close, paid_sell = the BID close, ridePaidAt on the 5-minute read's own quote, fadeQuotes under `${pair}|5min`).
+syms as (
+  select * from (values
+    ('USD_JPY', 'USD/JPY', 1, 1795986000000::bigint, 3), ('AUD_JPY', 'AUD/JPY', 3, 1795986000000::bigint, 3),
+    ('EUR_USD', 'EUR/USD', 4, 1795986000000::bigint, 5), ('AUD_USD', 'AUD/USD', 5, 1795986000000::bigint, 5)
+  ) v(symbol, pair, ord, live_ms, d)
+),
