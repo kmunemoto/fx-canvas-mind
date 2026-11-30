@@ -321,16 +321,33 @@ export const STOCK_FRESH_MS = 45 * MIN;
 // after one of its own 1-hour closes (stockCloseDue), so it adds no read outside those
 export const STOCK_RUN_BUDGET_MS = 30_000;
 
+// v47 (task #23, the review of 2026-11-29): the days the US exchanges close early, at 13:00 New York time, by NYSE Group's
+// holiday and early closings calendar for 2026, 2027 and 2028 (announced 2025-12-23), as a web search quoted its
+// footnote on 2026-11-30: Friday 2026-11-27 and Friday 2027-11-26 and Friday 2028-11-24 (the day after Thanksgiving),
+// and Thursday 2026-12-24 (Christmas Eve). The release itself could not be opened from the session (its hosts are not
+// in the session's network), so no other early close of those years is listed here (none was in the quoted footnote).
+// New York dates (YYYY-MM-DD). On them a share on the 1-hour chart in New York (TSLA, META) is due at 13:00 too
+// (stockCloseDue): its last bar, 12:30 to 13:00, ends at the session's end (stockBarEnd, Yahoo's currentTradingPeriod)
+// and is judged at the 13:00 read, not some 30 minutes later at the 13:30 one. On an early close not listed, it is
+// judged at the 13:30 read as before v47, still within STOCK_FRESH_MS, so a missing date delays the mail, it does not
+// lose it. The 15-minute and 30-minute closes have 13:00 already, and no New York share is on the 5-minute chart
+export const US_EARLY_CLOSES: ReadonlySet<string> = new Set(["2026-11-27", "2026-12-24", "2027-11-26", "2028-11-24"]);
+const NY_DATE = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" });
+// whether `ms` falls on one of US_EARLY_CLOSES, New York's date
+export const usEarlyCloseOn = (ms: number): boolean => US_EARLY_CLOSES.has(NY_DATE.format(new Date(ms)));
+
 // The newest regular close (ms, on the minute) at or before `nowMs` and within STOCK_POLL_MS of it, on a weekday;
 // null when there is none (outside the session, the weekend). A holiday is told by the bars (stockSweepOf). v43: the
 // closes of the share's own chart (CLOSES, or CLOSES_1H for a share on the 1-hour chart)
 export const stockCloseDue = (sym: string, nowMs: number): number | null => {
   const closes = closesOf(sym);
+  // v47: a New York share on the 1-hour chart is due at 13:00 too on the days of US_EARLY_CLOSES
+  const early1h = stockmacdChartOf(sym) === "1h" && stockMarketOf(sym) === "us";
   const minute = Math.floor(nowMs / MIN) * MIN;
   for (let k = 0; k * MIN <= STOCK_POLL_MS; k++) {
     const t = minute - k * MIN;
     const l = localOf(sym, t);
-    if (l.wd >= 1 && l.wd <= 5 && closes.includes(l.min)) return t;
+    if (l.wd >= 1 && l.wd <= 5 && (closes.includes(l.min) || (early1h && l.min === hm(13, 0) && usEarlyCloseOn(t)))) return t;
   }
   return null;
 };

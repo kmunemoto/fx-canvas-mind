@@ -198,10 +198,12 @@ const V43S: Record<"stockNote" | "faq" | "intro" | "notes0" | "notes1" | "notes2
     ],
   },
   // v45 (the review of 2026-11-29): [5], a US half day's last bar by the chart: Microsoft's 30-minute one, and Tesla's
-  // and Meta's 1-hour one, judged at the 13:30 read (13:00 is not one of CLOSES_1H.us; stockmacd-alerts.test.tsx pins it)
+  // and Meta's 1-hour one, judged at the 13:30 read (13:00 is not one of CLOSES_1H.us; stockmacd-alerts.test.tsx pins it).
+  // v47: at the 13:00 read on the early closes of stocks.ts US_EARLY_CLOSES (the three still to come named), at the 13:30
+  // read on any other day that ends at 13:00
   notes5: {
-    ja: [["米国の取引が早く終わる日は、最後の足（終わりの15分）も、ほかの足と同じく確定の後の読み込みで判定します（本物の早く終わる日では、まだ見ていません）。", "米国の取引が早く終わる日は、最後の足（15分足では終わりの15分、30分足のマイクロソフトでは終わりの30分）も、ほかの足と同じく確定の後の読み込みで判定します（本物の早く終わる日では、まだ見ていません）。1時間足のテスラ・メタでは、13:00 に終わる日の最後の足は 12:30〜13:00 で、13:00 は1時間足の確定の時刻ではないため、ふつうは 13:30 の読み込みで、確定の約30分後に判定します。確定から45分以内なので、メールは送ります（コードから数えたもので、本物の早く終わる日では、まだ見ていません）。"]],
-    en: [["On a US half day the last bar (the last 15 minutes) is judged at a read after its close like any other (not yet seen on a real half day).", "On a US half day the last bar (the last 15 minutes; on Microsoft's 30-minute chart the last 30 minutes) is judged at a read after its close like any other (not yet seen on a real half day). On Tesla's and Meta's 1-hour chart, the last bar of a day that ends at 13:00 runs from 12:30 to 13:00, and 13:00 is not a 1-hour close, so it is usually judged at the 13:30 read, some 30 minutes after its close; that is within 45 minutes, so it is mailed (counted from the code; not yet seen on a real half day)."]],
+    ja: [["米国の取引が早く終わる日は、最後の足（終わりの15分）も、ほかの足と同じく確定の後の読み込みで判定します（本物の早く終わる日では、まだ見ていません）。", "米国の取引が早く終わる日は、最後の足（15分足では終わりの15分、30分足のマイクロソフトでは終わりの30分）も、ほかの足と同じく確定の後の読み込みで判定します（本物の早く終わる日では、まだ見ていません）。1時間足のテスラ・メタでは、13:00 に終わる日の最後の足は 12:30〜13:00 です。取引所（NYSE）が発表した早く終わる日（2026年12月24日・2027年11月26日・2028年11月24日）は、テスラ・メタでも 13:00 を1時間足の確定の時刻として読み込み、13:00 の読み込みで判定します。ほかに 13:00 に終わる日があれば、テスラ・メタでは 13:00 は1時間足の確定の時刻ではないため、ふつうは 13:30 の読み込みで、確定の約30分後に判定します。確定から45分以内なので、メールは送ります（どちらもコードから数えたもので、本物の早く終わる日では、まだ見ていません）。"]],
+    en: [["On a US half day the last bar (the last 15 minutes) is judged at a read after its close like any other (not yet seen on a real half day).", "On a US half day the last bar (the last 15 minutes; on Microsoft's 30-minute chart the last 30 minutes) is judged at a read after its close like any other (not yet seen on a real half day). On Tesla's and Meta's 1-hour chart, the last bar of a day that ends at 13:00 runs from 12:30 to 13:00. On the early closes the exchange (NYSE) has announced (24 December 2026, 26 November 2027 and 24 November 2028), 13:00 is read as a 1-hour close for Tesla and Meta too, and the bar is judged at the 13:00 read. On any other day that ends at 13:00, 13:00 is not a 1-hour close for Tesla and Meta, so it is usually judged at the 13:30 read, some 30 minutes after its close; that is within 45 minutes, so it is mailed (both counted from the code; not yet seen on a real half day)."]],
   },
 };
 // the other way: the text before with v43's swaps made (each of its sides found once)
@@ -1912,15 +1914,16 @@ describe("v41 the screen's texts on the fade, word for word against research/mac
     // (the intro, [0], [1] and [2] once each, [3] four times: the owner's choice twice, 4063.T's and, v44, 7974.T's, the
     // pane, the app's chart)
     // (v45: and [2] once more, Tesla's 1-hour closes; and [5] twice, Tesla's and Meta's half-day bar, the review of
-    // 2026-11-29)
-    expect(jaShares.split("1時間足").length - 1).toBe(11);
+    // 2026-11-29; v47: three times, the early closes of US_EARLY_CLOSES read at 13:00 as a 1-hour close)
+    expect(jaShares.split("1時間足").length - 1).toBe(12);
     const enShares = strip([en.alerts.indicatorIntro.stockmacd, ...en.alerts.stockmacdNotes].join("\n"), ["on the 1-hour reads", "after the close on 1-hour bars", "on 1-hour bars they were judged some 15 minutes after the close on 2026-11-06"]);
     expect(hourLeft(enShares, /\. |\n/, "1-hour", ...H1_EN)).toEqual([]);
     // v45: 「30分足」 / "30-minute" in the shares' texts only in a sentence that names one of the three on 30-minute bars
     expect(hourLeft(jaShares, /。|\n/, "30分足", "三菱UFJフィナンシャル・グループ", "トヨタ自動車", "マイクロソフト")).toEqual([]);
     expect(hourLeft(enShares, /\. |\n/, "30-minute", "Mitsubishi UFJ Financial Group", "Toyota Motor", "Microsoft")).toEqual([]);
     expect(hourLeft("ソニーグループは30分足で判定します。", /。|\n/, "30分足", "三菱UFJフィナンシャル・グループ", "トヨタ自動車", "マイクロソフト")).not.toEqual([]);
-    expect(enShares.split("1-hour").length - 1).toBe(11);
+    // (v47: 12, [5] three times as in ja)
+    expect(enShares.split("1-hour").length - 1).toBe(12);
     // v44: 「5分足」 / "5-minute" in the shares' texts only in a sentence that names Honda Motor (「5分足」 not inside
     // 「15分足」)
     const fiveLeft = (t: string, sep: RegExp, word: RegExp, name: string) => t.split(sep).filter((x) => word.test(x) && !x.includes(name));
