@@ -39,6 +39,7 @@ import {
 } from "../../supabase/functions/_shared/macd-fade";
 import {
   FADE_MAILED_TF,
+  FADE_MAILED_TF_OF,
   FADE_MEASURED,
   FADE_MEASURED_NOTES,
   FADE_MEASURED_SOURCE,
@@ -221,7 +222,8 @@ describe("the MACD fade's constants and rule ids (spec 3.1, 3.7)", () => {
       expect(shareHour).not.toBe(other);
     }
     expect(macdhRuleId(MACDH_INTERVAL_OF["XAU/USD"])).toBe(hour);
-    for (const p of MACDH_PAIRS.filter((x) => x !== "XAU/USD")) expect(macdhRuleId(MACDH_INTERVAL_OF[p]), p).toBe(five);
+    // (v46: EUR/JPY on '15min' under v41's v12 again; the other four on '5min' under v13)
+    for (const p of MACDH_PAIRS.filter((x) => x !== "XAU/USD")) expect(macdhRuleId(MACDH_INTERVAL_OF[p]), p).toBe(p === "EUR/JPY" ? pairs : five);
   });
 
   it("the copies above are the app's RIDE_ID as written, and section 5's FADE_ID (the app's, once it has one)", () => {
@@ -568,15 +570,22 @@ describe("FADE_MEASURED: one run of record per chart (research/macdfade15min-pro
     expect(h.chance.nullSha256).toBe("3d285440123d50ac776228092b1a2560db12ff1d114b97bbec676350175b9b96");
   });
 
-  it("v43: FADE_MAILED_TF is the function's map (MACDH_INTERVAL_OF): all five pairs' emails are judged on 5-minute bars, where no run is held (none can be built); the runs of record stay the 15-minute and 1-hour ones, each holding the five pairs; gold on its 1-hour chart, measured on neither", () => {
+  it("v46: FADE_MAILED_TF_OF is the function's map (MACDH_INTERVAL_OF): four pairs' emails on FADE_MAILED_TF, 5-minute bars, where no run is held (none can be built), EUR/JPY's on 15-minute bars, the 15-minute run's chart; the runs of record stay the 15-minute and 1-hour ones, each holding the five pairs; gold on its 1-hour chart, measured on neither", () => {
     expect(FADE_MAILED_TF).toBe("5min");
     const five = MACDH_PAIRS.filter((p) => p !== "XAU/USD");
     expect([...five].sort()).toEqual([...PAIRS].sort());
+    expect(Object.keys(FADE_MAILED_TF_OF).sort()).toEqual([...five].sort());
     for (const p of five) {
-      expect(MACDH_INTERVAL_OF[p], p).toBe(FADE_MAILED_TF);
-      expect(isMacdhChart(p, FADE_MAILED_TF), p).toBe(true);
+      expect(FADE_MAILED_TF_OF[p], p).toBe(MACDH_INTERVAL_OF[p]);
+      expect(isMacdhChart(p, FADE_MAILED_TF_OF[p]), p).toBe(true);
     }
-    // no run is held on the mailed chart, and none can be built for it (nothing was measured on 5-minute bars)
+    expect(FADE_MAILED_TF_OF).toEqual({ "USD/JPY": "5min", "EUR/JPY": "15min", "AUD/JPY": "5min", "EUR/USD": "5min", "AUD/USD": "5min" });
+    const onFive = five.filter((p) => FADE_MAILED_TF_OF[p] === FADE_MAILED_TF);
+    expect(onFive).toEqual(["USD/JPY", "AUD/JPY", "EUR/USD", "AUD/USD"]);
+    // EUR/JPY's chart is a run's (its mail carries the 15-minute run's paragraph, renderFadeMail)
+    expect(FADE_TFS as readonly string[]).toContain(FADE_MAILED_TF_OF["EUR/JPY"]);
+    for (const lang of ["ja", "en"] as const) expect(() => fadeMeasuredLine(lang, "EUR/JPY", "15min")).not.toThrow();
+    // no run is held on the 5-minute chart, and none can be built for it (nothing was measured on 5-minute bars)
     expect(FADE_TFS as readonly string[]).not.toContain(FADE_MAILED_TF);
     expect(Object.keys(FADE_MEASURED)).not.toContain(FADE_MAILED_TF);
     expect(Object.keys(FADE_MEASURED_NOTES)).not.toContain(FADE_MAILED_TF);
@@ -595,15 +604,16 @@ describe("FADE_MEASURED: one run of record per chart (research/macdfade15min-pro
     for (const tf of FADE_TFS) expect(FADE_MEASURED[tf].pairs.map((x) => x.pair)).not.toContain("XAU/USD");
   });
 
-  it("v43: the module loads with the five pairs on 5 minutes (FADE_MEASURED_NOTES is built as it loads): both runs' notes, ja and en, each with v43's 〔mailedOn〕 and its own run's bar word", () => {
+  it("v43: the module loads with the five pairs on their email charts (FADE_MEASURED_NOTES is built as it loads; v46: EUR/JPY on 15 minutes): both runs' notes, ja and en, each with v46's 〔mailedOn〕 and its own run's bar word", () => {
     expect(Object.keys(FADE_MEASURED_NOTES).sort()).toEqual(["15min", "1h"]);
     for (const tf of FADE_TFS) {
       for (const lang of ["ja", "en"] as const) {
         const t = FADE_MEASURED_NOTES[tf][lang];
         expect(t.length, `${tf} ${lang}`).toBeGreaterThan(1000);
         expect(t, `${tf} ${lang}`).toContain(MAILED_ON[tf][lang]);
-        // v41's sentence is gone
+        // v41's and v43's sentences are gone
         expect(t, `${tf} ${lang}`).not.toContain(MAILED_ON_V41[tf][lang]);
+        expect(t, `${tf} ${lang}`).not.toContain(MAILED_ON_V43[tf][lang]);
         expect(t, `${tf} ${lang}`).not.toMatch(/この5ペアのうち、メールを|Of these five pairs, the email is judged on/);
       }
     }
@@ -645,8 +655,9 @@ const MAILED_ON_V41: Record<FadeTf, Record<Lang, string>> = {
 };
 // v43's 〔mailedOn〕 (the five pairs' emails judged on 5-minute bars, the owner's 2026-11-26 and 2026-11-27; no spec
 // file holds it): all five pairs' emails are judged on 5-minute bars, and every number of the paragraph was measured on
-// the run's own bars, not on 5-minute bars. It takes v41's place in every paragraph, the mail's form and the notes'
-const MAILED_ON: Record<FadeTf, Record<Lang, string>> = {
+// the run's own bars, not on 5-minute bars. It took v41's place in every paragraph, the mail's form and the notes'.
+// Kept as the record of v43 to v45's paragraphs (none holds it from v46)
+const MAILED_ON_V43: Record<FadeTf, Record<Lang, string>> = {
   "15min": {
     ja: "この5ペアのメールは、今はすべて5分足で判定しています。この段落の数字は、どのペアの分も、すべて15分足で測ったもので、5分足で測ったものではありません。",
     en: "The emails of all five pairs are now judged on 5-minute bars. Every number in this paragraph, for every pair, was measured on 15-minute bars, not on 5-minute bars.",
@@ -654,6 +665,20 @@ const MAILED_ON: Record<FadeTf, Record<Lang, string>> = {
   "1h": {
     ja: "この5ペアのメールは、今はすべて5分足で判定しています。この段落の数字は、どのペアの分も、すべて1時間足で測ったもので、5分足で測ったものではありません。",
     en: "The emails of all five pairs are now judged on 5-minute bars. Every number in this paragraph, for every pair, was measured on 1-hour bars, not on 5-minute bars.",
+  },
+};
+// v46's 〔mailedOn〕 (the owner, 2026-11-30: 「ユーロ円は15分足」; no spec file holds it): which pairs' emails are judged
+// on which chart (USD/JPY, AUD/JPY, EUR/USD and AUD/USD on 5-minute bars, EUR/JPY on 15-minute bars, the measured
+// module's FADE_MAILED_TF_OF), and that every number of the paragraph was measured on the run's own bars, not on the
+// other email charts. It takes v43's place in every paragraph, the mail's form and the notes'
+const MAILED_ON: Record<FadeTf, Record<Lang, string>> = {
+  "15min": {
+    ja: "この5ペアのメールは、今はドル/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルが5分足、ユーロ/円が15分足で判定しています。この段落の数字は、どのペアの分も、すべて15分足で測ったもので、5分足で測ったものではありません。",
+    en: "The emails of USD/JPY, AUD/JPY, EUR/USD and AUD/USD are now judged on 5-minute bars, and those of EUR/JPY on 15-minute bars. Every number in this paragraph, for every pair, was measured on 15-minute bars, not on 5-minute bars.",
+  },
+  "1h": {
+    ja: "この5ペアのメールは、今はドル/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルが5分足、ユーロ/円が15分足で判定しています。この段落の数字は、どのペアの分も、すべて1時間足で測ったもので、5分足・15分足で測ったものではありません。",
+    en: "The emails of USD/JPY, AUD/JPY, EUR/USD and AUD/USD are now judged on 5-minute bars, and those of EUR/JPY on 15-minute bars. Every number in this paragraph, for every pair, was measured on 1-hour bars, not on 5-minute or 15-minute bars.",
   },
 };
 const CHANCE_BELOW_SPEC = {
@@ -1075,16 +1100,16 @@ describe("the measured paragraph (spec 4.5), one per chart, ja and en, word for 
     }
   });
 
-  it("the paragraph's mail form (v41 and v42's mails; no mail carries it from v43) as the owner read it: USD/JPY's of the 15-minute run and EUR/JPY's of the 1-hour run, each its own pair's sentence and the per-pair chance sentence after it, v43's 〔mailedOn〕 after the first sentence", () => {
+  it("the paragraph's mail form (v41 and v42's mails; none from v43 to v45; v46: EUR/JPY's 15-minute mail's) as the owner read it: USD/JPY's of the 15-minute run and EUR/JPY's of the 1-hour run, each its own pair's sentence and the per-pair chance sentence after it, v46's 〔mailedOn〕 after the first sentence", () => {
     const uj = fadeMeasuredLine("ja", "USD/JPY", "15min");
-    expect(uj.startsWith("測った数字（5ペア、2024年1月1日 0:00（UTC）以後、2026年11月10日 21:00（UTC）より前に確定した15分足、スプレッド込み、docs §8.156）。この5ペアのメールは、今はすべて5分足で判定しています。この段落の数字は、どのペアの分も、すべて15分足で測ったもので、5分足で測ったものではありません。")).toBe(true);
+    expect(uj.startsWith("測った数字（5ペア、2024年1月1日 0:00（UTC）以後、2026年11月10日 21:00（UTC）より前に確定した15分足、スプレッド込み、docs §8.156）。この5ペアのメールは、今はドル/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルが5分足、ユーロ/円が15分足で判定しています。この段落の数字は、どのペアの分も、すべて15分足で測ったもので、5分足で測ったものではありません。")).toBe(true);
     expect(uj).toContain("ではありません）。ドル/円だけでは平均+2.67 pips（合図なしでは+5.69 pips）です。ペアごとの合図なしとの差は、偶然で出る差より大きいとは示せていません（値動きに傾きのない作り物の値段10本の幅の外には、偶然だけでも11回に約2回は出ます）。平均がマイナスだったペア: 豪ドル/円（-0.82 pips）。ほかに3回、");
     expect(uj).toContain("合図なしとの差（この決まり − 合図なし）は1回あたり-0.91 pips で、合図なしで入った時より低くありました。");
     const ue = fadeMeasuredLine("en", "USD/JPY", "15min");
-    expect(ue.startsWith("Measured (five pairs, 15-minute bars that closed from 1 January 2024, 00:00 UTC up to, not including, 10 November 2026, 21:00 UTC, spread paid, docs §8.156). The emails of all five pairs are now judged on 5-minute bars. Every number in this paragraph, for every pair, was measured on 15-minute bars, not on 5-minute bars. ")).toBe(true);
+    expect(ue.startsWith("Measured (five pairs, 15-minute bars that closed from 1 January 2024, 00:00 UTC up to, not including, 10 November 2026, 21:00 UTC, spread paid, docs §8.156). The emails of USD/JPY, AUD/JPY, EUR/USD and AUD/USD are now judged on 5-minute bars, and those of EUR/JPY on 15-minute bars. Every number in this paragraph, for every pair, was measured on 15-minute bars, not on 5-minute bars. ")).toBe(true);
     expect(ue).toContain("On USD/JPY alone the mean was +2.67 pips (with no signal, +5.69 pips). Each pair's difference from no signal has not been shown to be larger than chance gives");
     const ej = fadeMeasuredLine("ja", "EUR/JPY", "1h");
-    expect(ej.startsWith("測った数字（5ペア、2024年1月1日 0:00（UTC）以後、2026年11月10日 21:00（UTC）より前に確定した1時間足、スプレッド込み、docs §8.156）。この5ペアのメールは、今はすべて5分足で判定しています。この段落の数字は、どのペアの分も、すべて1時間足で測ったもので、5分足で測ったものではありません。")).toBe(true);
+    expect(ej.startsWith("測った数字（5ペア、2024年1月1日 0:00（UTC）以後、2026年11月10日 21:00（UTC）より前に確定した1時間足、スプレッド込み、docs §8.156）。この5ペアのメールは、今はドル/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルが5分足、ユーロ/円が15分足で判定しています。この段落の数字は、どのペアの分も、すべて1時間足で測ったもので、5分足・15分足で測ったものではありません。")).toBe(true);
     expect(ej).toContain("ユーロ/円だけでは平均+4.30 pips（合図なしでは+3.28 pips）です。ペアごとの合図なしとの差は");
     expect(ej).toContain("入ると+3.21 pips でした");
     // the AUD/JPY and EUR/USD sentences of the 1-hour run (no signal -0.75 and +2.61; v40's run said -0.77 and +2.60)
@@ -1143,7 +1168,7 @@ describe("the measured paragraph (spec 4.5), one per chart, ja and en, word for 
     }
   });
 
-  it("the bar's word per chart: a run's paragraph names its own chart only, but for the 5-minute chart its emails are judged on in 〔mailedOn〕 (v43; v41's named the other run's chart there)", () => {
+  it("the bar's word per chart: a run's paragraph names its own chart only, but for the email charts in 〔mailedOn〕 (v43: the 5-minute chart; v46: and EUR/JPY's 15-minute chart; v41's named the other run's chart there)", () => {
     // 「5分足」 / "5-minute" not as the end of 「15分足」 / "15-minute"
     const FIVE = { ja: /(?<!1)5分足/, en: /(?<!1)5-minute/ };
     for (const tf of FADE_TFS) {
@@ -1152,7 +1177,10 @@ describe("the measured paragraph (spec 4.5), one per chart, ja and en, word for 
         const i = lang === "ja" ? 0 : 1;
         expect(MAILED_ON[tf][lang], `${lang} ${tf}`).toMatch(FIVE[lang]);
         expect(MAILED_ON[tf][lang], `${lang} ${tf}`).toContain(own[i]);
-        expect(MAILED_ON[tf][lang], `${lang} ${tf}`).not.toContain(other[i]);
+        // v46: EUR/JPY's email chart, 15 minutes, named in both runs' 〔mailedOn〕; the 1-hour chart in neither's but the
+        // 1-hour run's own
+        expect(MAILED_ON[tf][lang], `${lang} ${tf}`).toContain(["15分足", "15-minute"][i]);
+        if (tf === "15min") expect(MAILED_ON[tf][lang], `${lang} ${tf}`).not.toContain(other[i]);
         for (const t of [fadeMeasuredLine(lang, "EUR/USD", tf), fadeMeasuredNotes(lang, tf)]) {
           const rest = t.replace(MAILED_ON[tf][lang], "");
           expect(rest, `${lang} ${tf}`).toContain(own[i]);

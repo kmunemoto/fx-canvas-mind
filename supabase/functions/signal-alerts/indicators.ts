@@ -41,7 +41,7 @@ import { ZONE_BARS } from "../_shared/macd-level.ts";
 // chart in the measured module. v43: the five pairs on 5-minute bars, where nothing was measured (the pairs' mail says
 // so, in the measured module's words), gold on 1-hour bars as before
 import { FADE_PCT, FADE_SHARE, fadeRuleId, type FadeEntry, type FadeZoneSide } from "../_shared/macd-fade.ts";
-import { FADE_MAILED_TF, FADE_NOT_MEASURED_ON_MAILED_TF } from "../_shared/macd-fade-measured.ts";
+import { FADE_MAILED_TF, FADE_MAILED_TF_OF, FADE_NOT_MEASURED_ON_MAILED_TF, fadeMeasuredLine } from "../_shared/macd-fade-measured.ts";
 import { pineAtr } from "../_shared/pine.ts";
 // #291: the owner's video's way (docs §8.112), the code the chart's marks are drawn with
 import { SWEEPX, sweepCrossOnWindow, sweepPip } from "../_shared/sweep-cross.ts";
@@ -209,6 +209,16 @@ export const MACDX_RULE_ID =
 // before the release; the pairs' old '15min' and '1h' rows are kept until the
 // morning check has read the new form (no run reads them: they are not 'macdx'
 // charts from v43), and gold's '1h' rows stay as they are.
+// v46: EUR/JPY on the 15-minute chart again, the other four pairs on 5-minute
+// bars, gold on 1-hour bars. The owner: 「ユーロ円は15分足」 (2026-11-30), not
+// measured first (「量らなくていい、すぐ実装して これからも」, 2026-11-29).
+// EUR/JPY is read as v41 and v42 read USD/JPY's and AUD/USD's 15-minute chart
+// (GMO's bars right after each quarter-hour close and 1 and 3 minutes after,
+// gmoIntervalsDue; fresh 20 minutes, freshFor("15min")) and mailed under v41's
+// macdx_12_26_9_w600_15min_fade96of120_in_v12 (MACDH_FADE_VERSION_OF), its
+// mail with the 15-minute run's measured paragraph (renderFadeMail). The rule
+// is the same. EUR/JPY's '15min' subscription twin is added in production by
+// hand before the release; its '5min' and '1h' rows stay (no run reads them).
 // MACDH_K is v26's k, kept with the rule it belongs to (decideScaledOnWindow,
 // which the morning check's SQL v3 mirrors); no email uses it from v28.
 export const MACDH_K = 0.8;
@@ -219,7 +229,8 @@ export const MACDH_K = 0.8;
 // (v40's MACDH_FADE_VERSION is gone): one would read as the one in force.
 // v43: 13 on the 5-minute chart (the five pairs'; no 'macdx' id ever held 13).
 // 11 stays gold's, in force; 12 is no chart's in force from v43 (no pair is on
-// '15min'), kept so the ids written up to v42 can still be built
+// '15min'), kept so the ids written up to v42 can still be built. v46: 12 is in
+// force again, EUR/JPY's (the only pair on '15min')
 export type MacdhChart = "5min" | "15min" | "1h";
 export const MACDH_FADE_VERSION_OF: Readonly<Record<MacdhChart, number>> = { "5min": 13, "15min": 12, "1h": 11 };
 // #291: the video's way (docs §8.112, _shared/sweep-cross.ts): EMA 20 and EMA
@@ -364,10 +375,17 @@ export const isMacdxChart = (pair: unknown, interval: unknown): boolean =>
 // deploy list: it is deployed by name (workflow_dispatch,
 // functions=econ-calendar) right after the merge, before the pairs' old rows
 // are deleted, as v41 did (docs §8.156).
+// v46: EUR/JPY on the 15-minute chart (the owner, 2026-11-30: 「ユーロ円は15分
+// 足」), read as v41 read USD/JPY's and AUD/USD's (0, 1 and 3 minutes after
+// each quarter hour, fresh 20 minutes); the other four pairs on 5-minute bars
+// and gold on 1-hour bars as v43 to v45. EUR/JPY's '15min' row gets a twin of
+// its '5min' row by hand before the release (the run reads a pair's own chart's
+// rows only); the econ digest's recipients follow (econ-calendar deployed by
+// name after the merge, as v41 and v43)
 export const MACDH_INTERVAL_OF: Readonly<Record<string, MacdhChart>> = {
   "USD/JPY": "5min",
   "AUD/USD": "5min",
-  "EUR/JPY": "5min",
+  "EUR/JPY": "15min",
   "AUD/JPY": "5min",
   "EUR/USD": "5min",
   "XAU/USD": "1h",
@@ -1611,14 +1629,26 @@ const macdNumbers = (pair: string, end: number | null): ((v: number | null) => s
 // "5-minute". v41's '15min' and the pairs' '1h' texts went: no pair is mailed
 // on those charts, and a pair off '5min' is refused (it would be judged and
 // read otherwise, and its not-measured sentence names 5-minute bars).
+// v46: EUR/JPY's mail on '15min' (MACDH_INTERVAL_OF) is the 5-minute mail with
+// item 9 the 15-minute run's measured paragraph in the mail's form
+// (fadeMeasuredLine, as v41 and v42's 15-minute mail; its 〔mailedOn〕 says which
+// pairs are mailed on which chart, FADE_MAILED_TF_OF); its item 8 is the same
+// words (GMO's 15-minute reads right after the close and 1 and 3 minutes
+// after), its item 10 the 5-minute mail's with the 15-minute pane (120 × 15
+// minutes = 30 hours). A pair whose interval is not its email chart in the
+// measured module's map (FADE_MAILED_TF_OF) is refused, so the two maps cannot
+// drift apart unseen.
 const renderFadeMail = (s: IndicatorSignal, lang: Lang): Mail => {
   if (!isMacdhChart(s.pair, s.interval)) {
     throw new Error(`the MACD fade's email: ${s.pair} is not judged on "${s.interval}" (its chart is ${MACDH_INTERVAL_OF[s.pair] ?? "none"})`);
   }
   const gold = isGold(s.pair);
-  if (!gold && s.interval !== FADE_MAILED_TF) {
-    throw new Error(`the MACD fade's email: a pair's text is written for "${FADE_MAILED_TF}", not "${s.interval}"`);
+  if (!gold && FADE_MAILED_TF_OF[s.pair] !== s.interval) {
+    throw new Error(`the MACD fade's email: ${s.pair}'s text is written for "${FADE_MAILED_TF_OF[s.pair] ?? "none"}", not "${s.interval}"`);
   }
+  // item 9 of a pair's mail: not measured on 5-minute bars, or the measured run's paragraph on its own chart (v46:
+  // EUR/JPY's 15-minute mail)
+  const measured = (l: Lang) => (s.interval === FADE_MAILED_TF ? FADE_NOT_MEASURED_ON_MAILED_TF[l] : fadeMeasuredLine(l, s.pair, s.interval));
   const f = s.fade ?? null;
   const d = decimalsOf(s.pair);
   const px = (v: number | null | undefined) => (v === null || v === undefined || !Number.isFinite(v) ? "—" : v.toFixed(d));
@@ -1652,7 +1682,7 @@ const renderFadeMail = (s: IndicatorSignal, lang: Lang): Mail => {
         " The price when it arrives may differ from the close above (the difference has not been measured). Bars that close in the weekend pause (Friday 21:00 to Sunday 22:00 UTC) are not judged.",
       gold
         ? "Not measured on gold (its bars are Twelve Data's, with no separate bid and ask). The numbers measured on the five pairs are in the app's settings notes."
-        : FADE_NOT_MEASURED_ON_MAILED_TF.en,
+        : measured("en"),
       gold
         ? `This rule is Sextant's own, not a published indicator. ${FADE_PCT}%, judging at the bar's close, judging the email on ${tf} bars, the fade side and stating no take-profit or stop price are the app owner's choices. The MACD pane (the newest ${ZONE_BARS} bars) is the same as the app's ${tf} chart's.`
         : `This rule is Sextant's own, not a published indicator. ${FADE_PCT}%, judging at the bar's close, judging the email on ${tf} bars, the fade side and stating no take-profit or stop price are the app owner's choices. The MACD pane is the newest ${ZONE_BARS} bars of the ${tf} chart (${ZONE_BARS} × ${barMinutes} minutes = ${paneHours} hours), the same as the app's ${tf} chart's pane.`,
@@ -1680,7 +1710,7 @@ const renderFadeMail = (s: IndicatorSignal, lang: Lang): Mail => {
       "届いた時の値段は、上の終値と違うことがあります（その差は測っていません）。週末の止まっている時間（日本時間 土曜6:00〜月曜7:00）に確定した足は判定しません。",
     gold
       ? "金では測っていません（足は Twelve Data のもので、売値・買値の別はありません）。5ペアで測った数字は、アプリの設定の注にあります。"
-      : FADE_NOT_MEASURED_ON_MAILED_TF.ja,
+      : measured("ja"),
     gold
       ? `この決まりは Sextant 独自のもので、公開されているインジケーターではありません。${FADE_PCT}%・足の確定で判定すること・メールを${tf}で判定すること・逆張りの向き・利確と損切りの値段を書かないことは、アプリのオーナーが決めたものです。MACD の枠（新しい${ZONE_BARS}本）は、アプリの${tf}のチャートの枠と同じです。`
       : `この決まりは Sextant 独自のもので、公開されているインジケーターではありません。${FADE_PCT}%・足の確定で判定すること・メールを${tf}で判定すること・逆張りの向き・利確と損切りの値段を書かないことは、アプリのオーナーが決めたものです。MACD の枠は${tf}の新しい${ZONE_BARS}本（${ZONE_BARS}本 × ${barMinutes}分 = ${paneHours}時間）で、アプリの${tf}のチャートの枠と同じです。`,
