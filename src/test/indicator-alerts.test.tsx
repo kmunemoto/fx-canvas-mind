@@ -980,9 +980,10 @@ describe("#339 the 1-hour MACD cross rule (each pair's own level, 0.8 times its 
   it("is what the subscriptions under 'macdx' follow: the owner's five pairs and gold (v27), each on its own chart (v41: MACDH_INTERVAL_OF, research/macdfade15min-prod-spec.md 3.2 items 1 and 2; v43: the five pairs on '5min', gold on '1h'), under the chart's id (from v28 the zone rule's)", () => {
     // research/macdfade15min-prod-spec.md 3.2 item 1: the one map of each pair's chart; MACDH_INTERVALS is the
     // screen's column list only, derived from the map in INDICATOR_INTERVALS' order. v43 (the owner, 2026-11-26 and
-    // 2026-11-27): the five pairs on 5 minutes, gold kept on 1 hour
-    expect(MACDH_INTERVAL_OF).toEqual({ "USD/JPY": "5min", "AUD/USD": "5min", "EUR/JPY": "5min", "AUD/JPY": "5min", "EUR/USD": "5min", "XAU/USD": "1h" });
-    expect([...MACDH_INTERVALS]).toEqual(["5min", "1h"]);
+    // 2026-11-27): the five pairs on 5 minutes, gold kept on 1 hour. v46 (the owner, 2026-11-30: 「ユーロ円は15分足」):
+    // EUR/JPY on 15 minutes, the columns 5-minute, 15-minute and 1-hour
+    expect(MACDH_INTERVAL_OF).toEqual({ "USD/JPY": "5min", "AUD/USD": "5min", "EUR/JPY": "15min", "AUD/JPY": "5min", "EUR/USD": "5min", "XAU/USD": "1h" });
+    expect([...MACDH_INTERVALS]).toEqual(["5min", "15min", "1h"]);
     // 「今の5ペア」, in the app's order (kept on #339: 「今の5ペア」), and (#345, v27) gold, last
     expect([...MACDH_PAIRS]).toEqual(["USD/JPY", "EUR/JPY", "AUD/JPY", "EUR/USD", "AUD/USD", "XAU/USD"]);
     expect(Object.keys(MACDH_INTERVAL_OF).sort()).toEqual([...MACDH_PAIRS].sort());
@@ -997,11 +998,14 @@ describe("#339 the 1-hour MACD cross rule (each pair's own level, 0.8 times its 
       }
     }
     // v43: each of the five pairs on '5min' only (not on v41 and v42's '15min' or '1h'); gold on '1h' only (not on
-    // '5min', a chart the run does not read for gold, nor on '15min')
-    for (const p of ["USD/JPY", "AUD/USD", "EUR/JPY", "AUD/JPY", "EUR/USD"]) {
+    // '5min', a chart the run does not read for gold, nor on '15min'). v46: EUR/JPY on '15min' only (not on v43 to
+    // v45's '5min', nor on v41 and v42's '1h'), the other four as v43
+    for (const p of ["USD/JPY", "AUD/USD", "AUD/JPY", "EUR/USD"]) {
       expect(isMacdhChart(p, "5min"), p).toBe(true);
       for (const iv of ["15min", "1h"]) expect(isMacdhChart(p, iv), `${p} ${iv}`).toBe(false);
     }
+    expect(isMacdhChart("EUR/JPY", "15min")).toBe(true);
+    for (const iv of ["5min", "1h"]) expect(isMacdhChart("EUR/JPY", iv), `EUR/JPY ${iv}`).toBe(false);
     expect(isMacdhChart("XAU/USD", "1h")).toBe(true);
     for (const iv of ["5min", "15min"]) expect(isMacdhChart("XAU/USD", iv), iv).toBe(false);
     // the other GMO pairs are not offered, nor the pairs read from Twelve Data (gold is, from v27)
@@ -1259,7 +1263,7 @@ describe("#339 the 1-hour MACD cross rule (each pair's own level, 0.8 times its 
     // #386: v33, back on the 1-hour chart; #387: v34, beside the EMA 20 / 200 way's; #397: v39, the MACD email a ride;
     // v40: the fade; v41: the fade on each pair's own chart; v42: the shares' email on any share, the pairs' as v41;
     // v43: the five pairs' fade on 5-minute bars, gold's kept on 1-hour bars (the date is set again at the release)
-    expect(fn).toContain('const FUNCTION_VERSION = "signal-alerts-v45-2026-11-29";');
+    expect(fn).toContain('const FUNCTION_VERSION = "signal-alerts-v46-2026-11-30";');
   });
 
   it("indicatorSignals stays what the live chart labels: Q-Trend's and ULTRA's, not the MACD rule's", () => {
@@ -2399,7 +2403,8 @@ describe("#353 the 1-hour MACD email from v28 to v38 (#362: 95% from v30): the b
   it("v41 (research/macdfade15min-prod-spec.md 3.2 item 7): renderFadeMail refuses a signal off its pair's chart (v43: gold on '5min' or '15min', a pair on '15min' or '1h'), and never writes HEAD's gold-on-15-minutes sentence", () => {
     const g = sample("SELL");
     for (const [pair, iv] of [
-      ["XAU/USD", "15min"], ["XAU/USD", "5min"], ["USD/JPY", "1h"], ["USD/JPY", "15min"], ["AUD/USD", "1h"], ["AUD/USD", "15min"], ["EUR/JPY", "15min"], ["EUR/JPY", "1h"],
+      // (v46: EUR/JPY's own chart is '15min': refused on '5min' and '1h')
+      ["XAU/USD", "15min"], ["XAU/USD", "5min"], ["USD/JPY", "1h"], ["USD/JPY", "15min"], ["AUD/USD", "1h"], ["AUD/USD", "15min"], ["EUR/JPY", "5min"], ["EUR/JPY", "1h"],
       ["AUD/JPY", "15min"], ["AUD/JPY", "1h"], ["EUR/USD", "15min"], ["EUR/USD", "1h"], ["USD/JPY", "4h"], ["XAU/USD", "4h"],
     ] as const) {
       for (const lang of ["ja", "en"] as const) {

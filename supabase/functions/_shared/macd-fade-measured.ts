@@ -217,8 +217,21 @@ export const FADE_MEASURED: Readonly<Record<FadeTf, FadeMeasured>> = {
 // v43: the chart all five pairs' emails are judged on, the same as the function's map for each of the five
 // (indicators.ts MACDH_INTERVAL_OF; src/test/macd-fade.test.ts pins the two together). Not a run's chart: nothing was
 // measured on it. (v41's FADE_MAILED_ON, which pairs were mailed on each run's chart, went with v43: its lists would
-// all be empty)
+// all be empty.) v46 (the owner, 2026-11-30: 「ユーロ円は15分足」): the chart of the four pairs still on 5-minute bars
+// (USD/JPY, AUD/JPY, EUR/USD, AUD/USD), where nothing is measured; EUR/JPY's emails are judged on 15-minute bars, the
+// 15-minute run's chart (FADE_MAILED_TF_OF below)
 export const FADE_MAILED_TF = "5min";
+// v46: each of the five pairs' email chart, the same as the function's map (indicators.ts MACDH_INTERVAL_OF;
+// src/test/macd-fade.test.ts pins the two together): EUR/JPY on 15-minute bars (the owner, 2026-11-30, not measured
+// first: 「量らなくていい、すぐ実装して これからも」, 2026-11-29), the other four on FADE_MAILED_TF. 〔mailedOn〕 is
+// written from it (mailedOnOf)
+export const FADE_MAILED_TF_OF: Readonly<Record<string, "5min" | "15min">> = {
+  "USD/JPY": "5min",
+  "EUR/JPY": "15min",
+  "AUD/JPY": "5min",
+  "EUR/USD": "5min",
+  "AUD/USD": "5min",
+};
 
 // v43: what a pair's email says in place of a measured paragraph (renderFadeMail, the five pairs on FADE_MAILED_TF):
 // the rule is not measured on 5-minute bars, and the numbers that were measured, on 15-minute and 1-hour bars, are in
@@ -344,14 +357,32 @@ const barWord = (tf: string, lang: FadeLang): string => {
 // 〔mailedOn〕 (section 4.5), the same in the mail and the notes. v43: all five pairs' emails are judged on
 // FADE_MAILED_TF's bars, and every number of the paragraph was measured on the run's own bars (`tf`), not on those.
 // (v41's sentence named the pairs mailed on each run's chart, from FADE_MAILED_ON.) It speaks of the run's pairs as the
-// five: a run that does not hold five pairs cannot be written, and the build stops.
+// five: a run that does not hold five pairs cannot be written, and the build stops. v46: written from
+// FADE_MAILED_TF_OF, the pairs grouped by their email's chart in the run's order (USD/JPY, AUD/JPY, EUR/USD and
+// AUD/USD on 5-minute bars, then EUR/JPY on 15-minute bars), and the numbers said not to be measured on each email
+// chart other than the run's own (the 15-minute run's: not on 5-minute bars; the 1-hour run's: not on 5-minute or
+// 15-minute bars). A run pair with no email chart stops the build.
 const mailedOnOf = (m: FadeMeasured, tf: FadeTf, lang: FadeLang): string => {
   if (m.pairs.length !== 5) throw new Error(`the measured paragraph: 〔mailedOn〕 speaks of five pairs, the run holds ${m.pairs.length}`);
   const here = barWord(tf, lang);
-  const mailed = barWord(FADE_MAILED_TF, lang);
-  return lang === "ja"
-    ? `この5ペアのメールは、今はすべて${mailed}で判定しています。この段落の数字は、どのペアの分も、すべて${here}で測ったもので、${mailed}で測ったものではありません。`
-    : `The emails of all five pairs are now judged on ${mailed} bars. Every number in this paragraph, for every pair, was measured on ${here} bars, not on ${mailed} bars.`;
+  const groups: { tf: string; pairs: string[] }[] = [];
+  for (const p of m.pairs) {
+    if (!Object.prototype.hasOwnProperty.call(FADE_MAILED_TF_OF, p.pair)) throw new Error(`the measured paragraph: ${p.pair} has no email chart (FADE_MAILED_TF_OF)`);
+    const t = FADE_MAILED_TF_OF[p.pair];
+    const g = groups.find((x) => x.tf === t);
+    if (g) g.pairs.push(p.pair);
+    else groups.push({ tf: t, pairs: [p.pair] });
+  }
+  const others = groups.map((g) => g.tf).filter((t) => t !== tf);
+  const andEn = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
+  if (lang === "ja") {
+    const where = groups.map((g) => `${g.pairs.map(pairJa).join("・")}が${barWord(g.tf, "ja")}`).join("、");
+    const not = others.map((t) => barWord(t, "ja")).join("・");
+    return `この5ペアのメールは、今は${where}で判定しています。この段落の数字は、どのペアの分も、すべて${here}で測ったもの${not === "" ? "です。" : `で、${not}で測ったものではありません。`}`;
+  }
+  const where = groups.map((g, i) => (i === 0 ? `The emails of ${andEn(g.pairs)} are now judged on ${barWord(g.tf, "en")} bars` : `those of ${andEn(g.pairs)} on ${barWord(g.tf, "en")} bars`)).join(", and ");
+  const not = others.map((t) => barWord(t, "en"));
+  return `${where}. Every number in this paragraph, for every pair, was measured on ${here} bars${not.length === 0 ? "." : `, not on ${not.length === 1 ? not[0] : `${not.slice(0, -1).join(", ")} or ${not[not.length - 1]}`} bars.`}`;
 };
 
 // 〔baseWhat〕 (section 4.5), from the run's chart; the same in the mail and the notes (it holds no 「このメール」)
@@ -500,6 +531,9 @@ const paragraphOf = (lang: FadeLang, pair: string | null, tf: string, m: FadeMea
 // passed the signal's interval, so a mail's numbers and bar word were always its chart's. v43: no mail carries it
 // (the five pairs' emails are judged on 5-minute bars, where no run is held: renderFadeMail writes
 // FADE_NOT_MEASURED_ON_MAILED_TF instead); it is kept buildable for the two runs, and its tests hold section 4.5's text.
+// v46 (the owner, 2026-11-30: 「ユーロ円は15分足」): EUR/JPY's emails are judged on 15-minute bars, so its mail carries
+// the 15-minute run's paragraph again (renderFadeMail, as v41 and v42's 15-minute mails did); the other four pairs'
+// mails still write FADE_NOT_MEASURED_ON_MAILED_TF.
 // It throws if `tf` has no run (5min among them), if the run is not `tf`'s, or if `pair` is not among the run's pairs.
 export const fadeMeasuredLine = (lang: FadeLang, pair: string, tf: string, m: FadeMeasured | undefined = runOf(tf)): string => paragraphOf(lang, pair, tf, m);
 

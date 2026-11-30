@@ -1,3 +1,6 @@
+// (v46: four pairs' 5-minute chart; EUR/JPY's fade is on 15 minutes since
+// 2026-11-30, the owner's 「ユーロ円は15分足」, and its 15-minute chart is read
+// by index.ts preload as v41 and v42's 15-minute charts were)
 // v43: the five pairs' 5-minute chart (the MACD fade's, read 36 minutes an
 // hour) takes the ended GMO day files it needs from GMO, checked file by file
 // against the copies public.gmo_kline_files keeps, instead of reading six days

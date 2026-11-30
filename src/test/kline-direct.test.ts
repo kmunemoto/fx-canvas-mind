@@ -204,8 +204,9 @@ describe("v43 kline-direct.ts: the index's rows and the charts read this way", (
     }
   });
 
-  it("isKlineDirectChart: the five pairs' 5-minute chart only (not gold on any chart, not the pairs on 15 minutes or 1 hour, not another GMO pair on 5 minutes)", () => {
-    const five = ["USD/JPY", "AUD/USD", "EUR/JPY", "AUD/JPY", "EUR/USD"];
+  it("isKlineDirectChart: the 5-minute chart of the pairs judged on it only (v46: four, EUR/JPY on 15 minutes since; not gold on any chart, not the pairs on 15 minutes or 1 hour, not another GMO pair on 5 minutes)", () => {
+    // (v46, the owner 2026-11-30: 「ユーロ円は15分足」: EUR/JPY's 5-minute chart is no longer followed, so not read this way)
+    const five = ["USD/JPY", "AUD/USD", "AUD/JPY", "EUR/USD"];
     for (const p of five) expect(isKlineDirectChart(p, "5min"), p).toBe(true);
     for (const p of [...MACDH_PAIRS, "GBP/JPY", "NZD/USD", "EUR/GBP", "USD/CAD", "XAU/USD", "AAPL", "4063.T"]) {
       for (const iv of [...INDICATOR_INTERVALS, "1min", "5m", "5MIN"]) {
@@ -213,8 +214,10 @@ describe("v43 kline-direct.ts: the index's rows and the charts read this way", (
       }
     }
     for (const [p, iv] of [[undefined, "5min"], ["USD/JPY", undefined], [null, null], [5, "5min"]]) expect(isKlineDirectChart(p, iv)).toBe(false);
-    // the five are GMO's symbols the index is asked for
-    expect(five.map((p) => GMO_SYMBOLS[p])).toEqual(["USD_JPY", "AUD_USD", "EUR_JPY", "AUD_JPY", "EUR_USD"]);
+    // the four are GMO's symbols the index is asked for
+    expect(five.map((p) => GMO_SYMBOLS[p])).toEqual(["USD_JPY", "AUD_USD", "AUD_JPY", "EUR_USD"]);
+    expect(isKlineDirectChart("EUR/JPY", "5min")).toBe(false);
+    expect(isKlineDirectChart("EUR/JPY", "15min")).toBe(false);
   });
 });
 

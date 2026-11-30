@@ -3,8 +3,9 @@ import { mailDigests, eventOfRow, type MailerDeps } from "../../supabase/functio
 import type { SendResult } from "../../supabase/functions/signal-alerts/logic.ts";
 
 // each pair's MACD email chart (signal-alerts v43, indicators.ts MACDH_INTERVAL_OF, written out here: the five pairs on
-// 5 minutes, gold on 1 hour; v41 and v42 had USD/JPY and AUD/USD on 15 minutes, the other four on 1 hour)
-const OWN_CHART: Record<string, string> = { "USD/JPY": "5min", "AUD/USD": "5min", "EUR/JPY": "5min", "AUD/JPY": "5min", "EUR/USD": "5min", "XAU/USD": "1h" };
+// 5 minutes, gold on 1 hour; v41 and v42 had USD/JPY and AUD/USD on 15 minutes, the other four on 1 hour; v46: EUR/JPY
+// on 15 minutes, the other four pairs on 5 minutes)
+const OWN_CHART: Record<string, string> = { "USD/JPY": "5min", "AUD/USD": "5min", "EUR/JPY": "15min", "AUD/JPY": "5min", "EUR/USD": "5min", "XAU/USD": "1h" };
 
 // #370: one morning's run of the big-events mail (docs §8.123) against a fake database
 
@@ -272,8 +273,9 @@ describe("mailDigests", () => {
     const db = freshDb();
     db.subs = [
       // a pair's other chart is not the MACD email's (v43: the five pairs' '15min' and '1h' rows left over from v41 and
-      // v42 make no recipient, nor do gold's '5min' and '15min' rows), nor is a pair it does not follow
-      ...["USD/JPY", "AUD/USD", "EUR/JPY", "AUD/JPY", "EUR/USD"].flatMap((pair) => ["15min", "1h"].map((interval) => ({ user_id: OWNER, pair, interval, rule: "macdx", lang: "ja" }))),
+      // v42 make no recipient, nor do gold's '5min' and '15min' rows; v46: EUR/JPY's '5min' and '1h' rows), nor is a pair
+      // it does not follow
+      ...["USD/JPY", "AUD/USD", "EUR/JPY", "AUD/JPY", "EUR/USD"].flatMap((pair) => ["5min", "15min", "1h"].filter((iv) => iv !== OWN_CHART[pair]).map((interval) => ({ user_id: OWNER, pair, interval, rule: "macdx", lang: "ja" }))),
       { user_id: OWNER, pair: "XAU/USD", interval: "5min", rule: "macdx", lang: "ja" },
       { user_id: OWNER, pair: "XAU/USD", interval: "15min", rule: "macdx", lang: "ja" },
       { user_id: OWNER, pair: "HKD/JPY", interval: "15min", rule: "macdx", lang: "ja" },
@@ -285,7 +287,7 @@ describe("mailDigests", () => {
     ];
     const a = await run(db);
     expect(a.result).toMatchObject({ recipients: 0 });
-    // each pair's own chart makes one: '5min' for the five pairs, '1h' for gold
+    // each pair's own chart makes one: '5min' for four pairs, '15min' for EUR/JPY (v46), '1h' for gold
     for (const pair of ["USD/JPY", "AUD/USD", "EUR/JPY", "AUD/JPY", "EUR/USD", "XAU/USD"]) {
       const one = freshDb();
       one.subs = [...db.subs, { user_id: OWNER, pair, interval: OWN_CHART[pair], rule: "macdx", lang: "ja" }];

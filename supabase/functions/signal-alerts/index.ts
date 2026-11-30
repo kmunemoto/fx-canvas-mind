@@ -551,7 +551,13 @@ import type { Candle } from "../analyze/indicators.ts";
 // stockmacd_12_26_9_w600_30min_fade96of120_in_v8), and 7267.T, 8058.T and 9983.T on 5-minute bars (v7). The follows
 // stay '15min' rows; the status call's `charts` names the twelve. Nothing is measured on any of these charts (the
 // owner: no measuring). The five pairs, gold and every other share are judged as in v44.
-const FUNCTION_VERSION = "signal-alerts-v45-2026-11-29";
+// v46 (the owner, 2026-11-30: 「ユーロ円は15分足」): EUR/JPY's MACD fade on its 15-minute chart again
+// (indicators.ts MACDH_INTERVAL_OF), read 0, 1 and 3 minutes after each quarter hour as v41 and v42 read USD/JPY's
+// and AUD/USD's, mailed under v41's macdx_12_26_9_w600_15min_fade96of120_in_v12 with the 15-minute run's measured
+// paragraph; its follows are its '15min' rows (a twin of its '5min' row is added by hand before the release). Not
+// measured first (the owner: no measuring). USD/JPY, AUD/JPY, EUR/USD and AUD/USD stay on 5-minute bars, gold on
+// 1-hour bars, the shares as in v45.
+const FUNCTION_VERSION = "signal-alerts-v46-2026-11-30";
 
 const MIN = 60_000;
 // What one sweep may spend on the feed before it stops starting new charts
