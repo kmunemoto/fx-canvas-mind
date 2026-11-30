@@ -36,8 +36,9 @@ LIVE_P = int(opt("--live-pairs", str(int(dt.datetime(2026, 11, 25, 10, tzinfo=UT
 LIVE_G = int(opt("--live-gold", str(int(dt.datetime(2026, 11, 25, 9, 45, tzinfo=UTC).timestamp() * 1000))))
 END_P = int(opt("--end-pairs", str(int(dt.datetime(2026, 11, 25, 10, tzinfo=UTC).timestamp() * 1000))))
 END_G = int(opt("--end-gold", str(int(dt.datetime(2026, 11, 25, 10, tzinfo=UTC).timestamp() * 1000))))
-FOLLOWERS = {"USD/JPY": 2}
-INSTS = {"USD/JPY", "AUD/USD"} if KIND == "pairs" else {"XAU/USD"}
+FOLLOWERS = {"USD/JPY": 2, "EUR/JPY": 2}  # (v14: sim12.ts gives EUR/JPY two followers, for eurjpy15-v12)
+# v14 (README.md v14.4): --insts names the pairs of the statement under test (eurjpy15-v12: EUR/JPY alone); the default is pairs-v12's two
+INSTS = set(opt("--insts", "USD/JPY,AUD/USD").split(",")) if KIND == "pairs" else {"XAU/USD"}
 
 
 def psql(sql, *extra):
@@ -52,7 +53,7 @@ def psql(sql, *extra):
 
 
 def run(text, s, e):
-    t = text.replace("{{START_MS}}", str(s)).replace("{{END_MS}}", str(e)).replace("{{GO_LIVE_MS_PAIRS}}", str(LIVE_P)).replace("{{GO_LIVE_MS_GOLD}}", str(LIVE_G))
+    t = text.replace("{{START_MS}}", str(s)).replace("{{END_MS}}", str(e)).replace("{{GO_LIVE_MS_PAIRS}}", str(LIVE_P)).replace("{{GO_LIVE_MS_EURJPY}}", str(LIVE_P)).replace("{{GO_LIVE_MS_GOLD}}", str(LIVE_G))
     t = t.replace("{{END_1H_MS_PAIRS}}", str(END_P)).replace("{{END_1H_MS_GOLD}}", str(END_G))
     out = psql(t, "-At", "-F", "\x1f")
     return [ln.split("\x1f") for ln in out.strip().split("\n") if ln]

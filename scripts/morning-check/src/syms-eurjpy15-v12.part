@@ -1,0 +1,23 @@
+-- ===== FRONT (one pair: EUR/JPY): public.gmo_kline_files -> us(symbol, ot, seq, m8, d, bc, ac), the 15-minute series production judges on, and paid, the price in =====
+-- instrument table: GMO symbol, the app's pair name, display order, the instant from which the v12 rule (here: signal-alerts v46, the MACD fade on EUR/JPY's 15-minute
+-- chart) was live, the decimals of the chart's rounding (decimalsOf: 3 for a ...JPY pair), and the end of v40's 1-hour form for the chart (a v12 field, see below).
+-- eurjpy15-v12 (README.md v14): pairs-v12's statement with EUR/JPY alone in syms. From signal-alerts v46 (the owner, 2026-11-30: 「ユーロ円は15分足」) EUR/JPY's fade is
+-- judged on the 15-minute chart under v12's id, macdx_12_26_9_w600_15min_fade96of120_in_v12, the id v41 and v42 used for USD/JPY's and AUD/USD's 15-minute chart
+-- (signal-alerts/indicators.ts MACDH_INTERVAL_OF: "15min" for EUR/JPY). The other four pairs stay on the 5-minute chart (pairs4-v13.sql), gold on its 1-hour chart
+-- (gold-v11.sql). Every CTE of this statement is scoped by syms; a stray 15-minute macdx row of another pair (or of gold) is counted in the RUN row's
+-- macdx_15min_rows_other_pairs (back2-v12.part, the RUN_OTHER_PAIRS slot).
+-- live_ms = 1796049900000 (2026-11-30 14:45 UTC), set at the release (README.md v14.1) from the run's records in net._http_response: v46
+-- (signal-alerts-v46-2026-11-30) first answered at 15:03:00 UTC (v45 last at 15:02:00 UTC), and its first read of EUR/JPY's 15-minute chart, at 15:03:00 (the read 3 minutes
+-- after the 15:00 close; the reads at 15:00 and 15:01 were v45's), judged the bar opened 14:45 (newest 14:45, fresh, no error). EUR/JPY's 5-minute bars up to the one opened
+-- 14:55 were v45's (its last read of them, 15:01:00, newest 14:55); the 5-minute bars from 15:00 on are judged by no one (pairs-v13.sql on the switch day, README.md v14.1).
+-- The 15-minute bar 14:45 to 15:00 and the 5-minute bars inside it were both judged, each on its own chart.
+-- end_1h_ms = live_ms: EUR/JPY's 1-hour form (v40's id) ended with v42 on 2026-11-27 21:00 UTC, days before, and v46 does not follow from it but from the 5-minute form;
+-- with end_1h_ms = live_ms, the switch fields of v12 read 0 (switch_gap_bars, switch_overlap_bars: no 15-minute slot is between them), and a 1-hour macdx row of EUR/JPY
+-- whose bar closed after live_ms is a finding (macdx_1h_rows_after_end_1h). The 5-minute rows v43 left before live_ms are not counted here (v12 counts '1h' and '15min' only).
+-- The rest of the FRONT is v12's (front-pairs-v12.part: interval '15min', the closure test on open + 15 min, each bar's BID close (bc) and ASK close (ac) as given, and the CTE
+-- paid: paid_buy = the ASK close, paid_sell = the BID close, ridePaidAt on the 15-minute read's own quote, fadeQuotes under `${pair}|15min`).
+syms as (
+  select * from (values
+    ('EUR_JPY', 'EUR/JPY', 2, 1796049900000::bigint, 3, 1796049900000::bigint)
+  ) v(symbol, pair, ord, live_ms, d, end_1h_ms)
+),

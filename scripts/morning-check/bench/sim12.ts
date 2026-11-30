@@ -24,9 +24,10 @@ const RULE = "macdx_12_26_9_w600_15min_fade96of120_in_v12";
 // the pairs v41 judges on the 15-minute chart (research/macdfade15min-prod-spec.md 7.3, the per-pair form): USD/JPY and AUD/USD only. EUR/JPY, AUD/JPY and EUR/USD stay on
 // v40's 1-hour form (pairs1h-v11), so in the pairs' run the followers and the rows written narrow to these two: gen12.py's other three pairs get no '15min' subscription and no
 // '15min' row (so a clean bench day shows pairs-v12's RUN macdx_15min_rows_other_pairs 0) and no expected line. The gold run is as it was (gold-v12 is kept as a record).
-const PAIRS_15MIN = new Set(["USD/JPY", "AUD/USD"]);
+// v14 (README.md v14.4): MC_PAIRS15 names them for another statement (eurjpy15-v12: EUR/JPY alone, signal-alerts v46); the default is v41's two
+const PAIRS_15MIN = new Set((Deno.env.get("MC_PAIRS15") ?? "USD/JPY,AUD/USD").split(","));
 // followers (the user column is a stand-in): two on USD/JPY, one on AUD/USD and one on gold, all on '15min' (the twins, spec 3.6)
-const FOLLOWERS: Record<string, string[]> = { "USD/JPY": ["u1", "u2"], "AUD/USD": ["u1"], "XAU/USD": ["u1"] };
+const FOLLOWERS: Record<string, string[]> = { "USD/JPY": ["u1", "u2"], "AUD/USD": ["u1"], "XAU/USD": ["u1"], "EUR/JPY": ["u1", "u2"] };
 const src = JSON.parse(Deno.readTextFileSync(`${dir}/bars.json`)) as Record<string, { pair: string; d: number; gold?: boolean; bars: (string | number)[][] }>;
 
 const iso = (ms: number) => new Date(ms).toISOString();
