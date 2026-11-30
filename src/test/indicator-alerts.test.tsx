@@ -1263,7 +1263,7 @@ describe("#339 the 1-hour MACD cross rule (each pair's own level, 0.8 times its 
     // #386: v33, back on the 1-hour chart; #387: v34, beside the EMA 20 / 200 way's; #397: v39, the MACD email a ride;
     // v40: the fade; v41: the fade on each pair's own chart; v42: the shares' email on any share, the pairs' as v41;
     // v43: the five pairs' fade on 5-minute bars, gold's kept on 1-hour bars (the date is set again at the release)
-    expect(fn).toContain('const FUNCTION_VERSION = "signal-alerts-v46-2026-11-30";');
+    expect(fn).toContain('const FUNCTION_VERSION = "signal-alerts-v47-2026-11-30";');
   });
 
   it("indicatorSignals stays what the live chart labels: Q-Trend's and ULTRA's, not the MACD rule's", () => {

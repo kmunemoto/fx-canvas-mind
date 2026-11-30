@@ -557,7 +557,11 @@ import type { Candle } from "../analyze/indicators.ts";
 // paragraph; its follows are its '15min' rows (a twin of its '5min' row is added by hand before the release). Not
 // measured first (the owner: no measuring). USD/JPY, AUD/JPY, EUR/USD and AUD/USD stay on 5-minute bars, gold on
 // 1-hour bars, the shares as in v45.
-const FUNCTION_VERSION = "signal-alerts-v46-2026-11-30";
+// v47 (task #23, the review of 2026-11-29): on the US early closes of NYSE Group's calendar (stocks.ts US_EARLY_CLOSES:
+// 2026-11-27, 2026-12-24, 2027-11-26, 2028-11-24, 13:00 New York) TSLA and META, on the 1-hour chart, are due at 13:00
+// too (stocks.ts stockCloseDue), so their last bar, 12:30 to 13:00, is judged at the 13:00 read and not some 30 minutes
+// later at the 13:30 one. Nothing else changes; no early close has been seen live yet.
+const FUNCTION_VERSION = "signal-alerts-v47-2026-11-30";
 
 const MIN = 60_000;
 // What one sweep may spend on the feed before it stops starting new charts

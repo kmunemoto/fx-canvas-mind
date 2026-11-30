@@ -62,6 +62,8 @@ import {
   stockBarFresh,
   stockBarsOf,
   stockCloseDue,
+  US_EARLY_CLOSES,
+  usEarlyCloseOn,
   stockFadeClose,
   stockNameClean,
   stockNameOf,
@@ -1100,28 +1102,71 @@ describe("v45 the 30-minute chart: 8306.T, 7203.T and MSFT (stocks.ts STOCKMACD_
     expect(stockBarBreak("MSFT", at("2026-11-02T20:00:00Z"))).toBeNull();
   });
 
-  it("a US half day on the 1-hour chart (Tesla, Meta): the last bar, 12:30 to 13:00, ends at the session's end, and as 13:00 is not one of CLOSES_1H.us it is judged at the 13:30 read, some 30 minutes after its close, still fresh (the review of 2026-11-29; the stock notes [5] say so)", () => {
-    // 2026-11-27, New York 13:00 = 18:00 UTC (taken as a half day from NYSE's usual calendar, not checked here)
-    const open = at("2026-11-27T17:30:00Z");
-    const end = at("2026-11-27T18:00:00Z");
+  it("a US half day on the 1-hour chart (Tesla, Meta): the last bar, 12:30 to 13:00, ends at the session's end; v47: on an early close of US_EARLY_CLOSES 13:00 is due too and the bar is judged at the 13:00 read; on a day that ends at 13:00 but is not listed it is judged at the 13:30 read, some 30 minutes after its close, still fresh (the review of 2026-11-29; the stock notes [5] say so)", () => {
+    // v47: NYSE Group's early closes of 2026 to 2028 as a web search quoted them on 2026-11-30 (the release itself not read)
+    expect([...US_EARLY_CLOSES]).toEqual(["2026-11-27", "2026-12-24", "2027-11-26", "2028-11-24"]);
+    // New York's date, not UTC's: 2026-12-24 runs from 05:00 UTC that day to 05:00 UTC the next (EST)
+    expect(usEarlyCloseOn(at("2026-12-24T05:00:00Z"))).toBe(true);
+    expect(usEarlyCloseOn(at("2026-12-24T04:59:59Z"))).toBe(false);
+    expect(usEarlyCloseOn(at("2026-12-25T04:59:59Z"))).toBe(true);
+    expect(usEarlyCloseOn(at("2026-12-23T18:00:00Z"))).toBe(false);
+    expect(CLOSES_1H.us.includes(13 * 60)).toBe(false);
+    const bar = (o: string, e: string): StockBar => ({ datetime: o, open: 1, high: 1, low: 1, close: 1, open_ms: at(o), end: at(e), closed: true });
+    // a listed early close (Christmas Eve 2026, New York 13:00 = 18:00 UTC), and 2026-11-27 (listed, the Friday after
+    // Thanksgiving)
+    for (const day of ["2026-12-24", "2026-11-27"]) {
+      const open = at(`${day}T17:30:00Z`);
+      const end = at(`${day}T18:00:00Z`);
+      for (const sym of ["TSLA", "META"]) {
+        expect(stockmacdChartOf(sym), sym).toBe("1h");
+        // cut at the session's end (an hour after it opens on a full day)
+        expect(stockBarEnd(sym, open, end), sym).toBe(end);
+        expect(stockBarEnd(sym, open), sym).toBe(at(`${day}T18:30:00Z`));
+        // 13:00 is due (v47), through the half hour after it
+        expect(stockCloseDue(sym, end), `${sym} ${day}`).toBe(end);
+        for (const t of ["18:00:10", "18:15:00", "18:29:59", "18:30:00"]) expect(stockCloseDue(sym, at(`${day}T${t}Z`)), `${sym} ${day} ${t}`).toBe(t === "18:30:00" ? at(`${day}T18:30:00Z`) : end);
+        // the 13:00 read: the 12:30 bar, ended at the session's end, is the newest closed one, judged, fresh, and the close
+        // due is done (its end is at the due)
+        const bars = [bar(`${day}T16:30:00Z`, `${day}T17:30:00Z`), bar(`${day}T17:30:00Z`, `${day}T18:00:00Z`)];
+        const sweep = stockSweepOf(sym, bars, end, at(`${day}T16:30:00Z`), at(`${day}T18:00:10Z`));
+        expect(sweep.newest!.open_ms, sym).toBe(open);
+        expect(sweep.judge, sym).toBe(true);
+        expect(sweep.fresh, sym).toBe(true);
+        expect(sweep.done, sym).toBe(true);
+        // a read before Yahoo's closing point is in: the 12:30 bar not yet closed, the close due not done (read again)
+        const early = stockSweepOf(sym, [bars[0], { ...bars[1], closed: false }], end, at(`${day}T16:30:00Z`), at(`${day}T18:00:05Z`));
+        expect(early.done, sym).toBe(false);
+        expect(early.judge, sym).toBe(false);
+      }
+      // the other charts are as they were (13:00 one of their closes already): a 15-minute and a 30-minute US share
+      expect(stockCloseDue("AAPL", end)).toBe(end);
+      expect(stockCloseDue("MSFT", end)).toBe(end);
+      // a Tokyo share on the 1-hour chart is not touched by a US date
+      expect(stockmacdChartOf("4063.T")).toBe("1h");
+    }
+    // a full day: 13:00 is not due on the 1-hour chart (the 12:30 bar ends at 13:30): at 13:00 the due is still the 12:30
+    // close, then none until 13:30
+    expect(stockCloseDue("TSLA", at("2026-12-23T18:00:10Z"))).toBe(at("2026-12-23T17:30:00Z"));
+    expect(stockCloseDue("TSLA", at("2026-12-23T18:01:00Z"))).toBeNull();
+    expect(stockCloseDue("TSLA", at("2026-12-23T18:30:10Z"))).toBe(at("2026-12-23T18:30:00Z"));
+    // a day that ends at 13:00 but is not listed (2029-11-23, the Friday after Thanksgiving 2029, outside the calendar
+    // read): as before v47, the due is still the 12:30 close at 13:00, then none until 13:30, and the 13:30 read judges
+    // the 12:30 bar some 30 minutes after its end, still fresh
+    const day = "2029-11-23";
+    expect(usEarlyCloseOn(at(`${day}T18:00:00Z`))).toBe(false);
+    const open = at(`${day}T17:30:00Z`);
+    const end = at(`${day}T18:00:00Z`);
     for (const sym of ["TSLA", "META"]) {
-      expect(stockmacdChartOf(sym), sym).toBe("1h");
-      // cut at the session's end (an hour after it opens on a full day)
       expect(stockBarEnd(sym, open, end), sym).toBe(end);
-      expect(stockBarEnd(sym, open), sym).toBe(at("2026-11-27T18:30:00Z"));
-      expect(CLOSES_1H.us.includes(13 * 60), sym).toBe(false);
-      // at 13:00 the due is still the 12:30 close (done once the 11:30 bar is in, index.ts stockDone), then none until 13:30
-      expect(stockCloseDue(sym, end), sym).toBe(at("2026-11-27T17:30:00Z"));
-      for (const t of ["2026-11-27T18:01:00Z", "2026-11-27T18:15:00Z", "2026-11-27T18:29:59Z"]) expect(stockCloseDue(sym, at(t)), `${sym} ${t}`).toBeNull();
-      expect(stockCloseDue(sym, at("2026-11-27T18:30:10Z")), sym).toBe(at("2026-11-27T18:30:00Z"));
-      // the 13:30 read: the 12:30 bar is the newest closed one, judged, and still mailed (30 minutes after its end)
-      const bar = (o: string, e: string): StockBar => ({ datetime: o, open: 1, high: 1, low: 1, close: 1, open_ms: at(o), end: at(e), closed: true });
-      const bars = [bar("2026-11-27T16:30:00Z", "2026-11-27T17:30:00Z"), bar("2026-11-27T17:30:00Z", "2026-11-27T18:00:00Z")];
-      const sweep = stockSweepOf(sym, bars, at("2026-11-27T18:30:00Z"), at("2026-11-27T16:30:00Z"), at("2026-11-27T18:30:10Z"));
+      expect(stockCloseDue(sym, end), sym).toBe(at(`${day}T17:30:00Z`));
+      for (const t of ["18:01:00", "18:15:00", "18:29:59"]) expect(stockCloseDue(sym, at(`${day}T${t}Z`)), `${sym} ${t}`).toBeNull();
+      expect(stockCloseDue(sym, at(`${day}T18:30:10Z`)), sym).toBe(at(`${day}T18:30:00Z`));
+      const bars = [bar(`${day}T16:30:00Z`, `${day}T17:30:00Z`), bar(`${day}T17:30:00Z`, `${day}T18:00:00Z`)];
+      const sweep = stockSweepOf(sym, bars, at(`${day}T18:30:00Z`), at(`${day}T16:30:00Z`), at(`${day}T18:30:10Z`));
       expect(sweep.newest!.open_ms, sym).toBe(open);
       expect(sweep.judge, sym).toBe(true);
       expect(sweep.fresh, sym).toBe(true);
-      expect(stockBarFresh({ end }, at("2026-11-27T18:30:10Z")), sym).toBe(true);
+      expect(stockBarFresh({ end }, at(`${day}T18:30:10Z`)), sym).toBe(true);
       expect(stockBarFresh({ end }, end + STOCK_FRESH_MS + 1000), sym).toBe(false);
     }
   });
@@ -1813,7 +1858,7 @@ describe("#391 the shares' run and the database", () => {
     const fn = readFileSync("supabase/functions/signal-alerts/index.ts", "utf8");
     // (v40: the MACD email, the shares' too, is the fade; v41 on 15-minute bars; v42 on any share, up to 50; v43 moved
     // the five pairs' fade to 5-minute bars, the shares' as v42)
-    expect(fn).toContain('const FUNCTION_VERSION = "signal-alerts-v46-2026-11-30";');
+    expect(fn).toContain('const FUNCTION_VERSION = "signal-alerts-v47-2026-11-30";');
     // v42 (research/allstocks-prod-spec.md 4.2): the '15min' rows, paged by key
     expect(fn).toContain(
       "`signal_alert_subscriptions?rule=eq.stockmacd&interval=eq.15min&select=id,user_id,pair,interval,lang,rule&order=id.asc&limit=1000${after === null ? \"\" : `&id=gt.${encodeURIComponent(after)}`}`",
@@ -3103,7 +3148,7 @@ describe("v41 the shares' run: the real index.ts replayed over fake tables (spec
     world.failPlanFor.add("userB");
     const s0 = await fresh(after(I_BUY, 0));
     expect(s0).toMatchObject({ ok: true, mode: "stocks", subscriptions: 2, sent: 1, not_allowed: 1 });
-    expect(String(s0.version)).toMatch(/^signal-alerts-v46-/);
+    expect(String(s0.version)).toMatch(/^signal-alerts-v47-/);
     // (the follower whose lookup failed got no row: said, with no name)
     expect(readOf(s0)).toMatchObject({
       pair: SYM, due: iso(closeOf(I_BUY)), bars: I_BUY + 1, newest: dt(times[I_BUY]), close: closes[I_BUY], judged: true, signals: ["stockmacd:BUY"],
@@ -4326,7 +4371,7 @@ describe("v41 the shares' run: the real index.ts replayed over fake tables (spec
         world.subsFailAt = failAt;
         world.subsNotListAt = notListAt;
         const s = await fresh(after(I_BUY, 0));
-        expect(s, `${failAt} ${notListAt}`).toEqual({ ok: false, mode: "stocks", version: "signal-alerts-v46-2026-11-30", email_configured: true, error: "subscriptions_unread", took_ms: 0 });
+        expect(s, `${failAt} ${notListAt}`).toEqual({ ok: false, mode: "stocks", version: "signal-alerts-v47-2026-11-30", email_configured: true, error: "subscriptions_unread", took_ms: 0 });
         expect(world.yahoo).toEqual([]);
         expect(world.log.filter((x) => x.includes("signal_alert_stocks"))).toEqual([]);
         expect(world.sent).toEqual([]);
