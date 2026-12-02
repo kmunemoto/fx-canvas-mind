@@ -230,9 +230,11 @@ export const MACDH_K = 0.8;
 // v43: 13 on the 5-minute chart (the five pairs'; no 'macdx' id ever held 13).
 // 11 stays gold's, in force; 12 is no chart's in force from v43 (no pair is on
 // '15min'), kept so the ids written up to v42 can still be built. v46: 12 is in
-// force again, EUR/JPY's (the only pair on '15min')
-export type MacdhChart = "5min" | "15min" | "1h";
-export const MACDH_FADE_VERSION_OF: Readonly<Record<MacdhChart, number>> = { "5min": 13, "15min": 12, "1h": 11 };
+// force again, EUR/JPY's (the only pair on '15min'). v48: 14 on the 30-minute
+// chart (gold's; no 'macdx' id ever held 14). 11 is no chart's in force from
+// v48 (nothing on '1h'), kept so the ids written up to v47 can still be built
+export type MacdhChart = "5min" | "15min" | "30min" | "1h";
+export const MACDH_FADE_VERSION_OF: Readonly<Record<MacdhChart, number>> = { "5min": 13, "15min": 12, "30min": 14, "1h": 11 };
 // #291: the video's way (docs §8.112, _shared/sweep-cross.ts): EMA 20 and EMA
 // 80, judged on the 600 closed bars ending at the bar, crosses counted from
 // its 241st, the stop a pip beyond the last five bars, the targets 15 and 20
@@ -382,21 +384,36 @@ export const isMacdxChart = (pair: unknown, interval: unknown): boolean =>
 // its '5min' row by hand before the release (the run reads a pair's own chart's
 // rows only); the econ digest's recipients follow (econ-calendar deployed by
 // name after the merge, as v41 and v43)
+// v48: gold on its 30-minute chart (the owner, 2026-12-02: 「金は30分足で判断し
+// て」, not measured first), the five pairs as v46. Gold's 30-minute bars are
+// Twelve Data's own (its "30min" series), read from a minute after each
+// half-hour close (twelveCloseDue on the 30-minute grid; fresh 20 minutes,
+// freshFor("30min")), one read a close (48 a day, within the day's reads; the
+// days before held 2 to 60), kept in live_chart_fallback under '30min' (the
+// chart's 30-minute gold is made of its 15-minute bars and does not read that
+// row). '30min' is gold's MACD chart only (GOLD_MACDH_CHART, isMacdhChart): no
+// other rule is offered gold's 30-minute chart (GOLD_ALERT_INTERVALS is as it
+// was). Gold's '30min' row gets a twin of each '1h' row by hand before the
+// release; the '1h' rows stay (no run reads them for 'macdx'); the econ
+// digest's recipients follow (econ-calendar deployed by name after the merge)
 export const MACDH_INTERVAL_OF: Readonly<Record<string, MacdhChart>> = {
   "USD/JPY": "5min",
   "AUD/USD": "5min",
   "EUR/JPY": "15min",
   "AUD/JPY": "5min",
   "EUR/USD": "5min",
-  "XAU/USD": "1h",
+  "XAU/USD": "30min",
 };
+// v48: gold's MACD chart, which no other rule reads (see MACDH_INTERVAL_OF)
+export const GOLD_MACDH_CHART = "30min";
 // The screen's column list only (the status call's macdx.intervals): the
-// charts of MACDH_INTERVAL_OF in INDICATOR_INTERVALS' order (v41 and v42:
-// ["15min", "1h"]; v43: ["5min", "1h"], each pair's cell on its own chart and
-// a "—" on the other). No code takes one of it as the fade's chart: a pair's
-// chart is its entry in MACDH_INTERVAL_OF
+// charts of MACDH_INTERVAL_OF, shortest first (v41 and v42: ["15min", "1h"];
+// v43: ["5min", "1h"]; v46: ["5min", "15min", "1h"]; v48: ["5min", "15min",
+// "30min"]), each pair's cell on its own chart and a "—" on the others. No code
+// takes one of it as the fade's chart: a pair's chart is its entry in
+// MACDH_INTERVAL_OF
 const MACDH_CHARTS: readonly string[] = Object.values(MACDH_INTERVAL_OF);
-export const MACDH_INTERVALS: readonly string[] = INDICATOR_INTERVALS.filter((iv) => MACDH_CHARTS.includes(iv));
+export const MACDH_INTERVALS: readonly string[] = (["5min", "15min", "30min", "1h"] as const).filter((iv) => MACDH_CHARTS.includes(iv));
 export const MACDH_PAIRS: readonly string[] = [
   ...MACDX_PAIRS.filter((p) => ["USD/JPY", "EUR/JPY", "AUD/JPY", "EUR/USD", "AUD/USD"].includes(p)),
   GOLD,
@@ -405,10 +422,11 @@ export const MACDH_PAIRS: readonly string[] = [
 // and a chart the run reads (isIndicatorChart). Not a cross product: USD/JPY
 // on '1h' and EUR/JPY on '15min' were not 'macdx' charts in v41 (v43: no pair
 // on '15min' or '1h', and gold on '1h' only: gold on '5min' is no chart the
-// run reads either, GOLD_ALERT_INTERVALS)
+// run reads either, GOLD_ALERT_INTERVALS). v48: and gold on '30min', the
+// chart the run reads for gold's MACD only (GOLD_MACDH_CHART)
 export const isMacdhChart = (pair: unknown, interval: unknown): boolean =>
   typeof pair === "string" && typeof interval === "string" && MACDH_PAIRS.includes(pair) &&
-  MACDH_INTERVAL_OF[pair] === interval && isIndicatorChart(pair, interval);
+  MACDH_INTERVAL_OF[pair] === interval && (isIndicatorChart(pair, interval) || (isGold(pair) && interval === GOLD_MACDH_CHART));
 // v40 (spec 3.7): the fade's one rule id, every part from a constant:
 // macdx_12_26_9_w600_1h_fade96of120_in_v11. v41 (research/macdfade15min-prod-
 // spec.md 3.2 item 3, 3.7): one id per chart, with the chart's version
@@ -477,8 +495,10 @@ export const ultraUnit = (pair: string): number => (isGold(pair) ? 1 : pair.toUp
 // a few a minute (TWELVE_READS_PER_RUN), up to 48 at midnight UTC (#175:
 // 18, six of them on three timeframes; #180: 21, seven).
 // #291: gold's 1-minute bars, two minutes (docs §8.112)
+// v48: gold's 30-minute bars (its MACD chart), 20 minutes, as the 15-minute
+// ones (a fresh window as long as the bar would never close)
 export const freshFor = (interval: string): number =>
-  interval === "1min" ? 2 * 60_000 : interval === "5min" ? 10 * 60_000 : interval === "15min" ? 20 * 60_000 : 30 * 60_000;
+  interval === "1min" ? 2 * 60_000 : interval === "5min" ? 10 * 60_000 : interval === "15min" || interval === "30min" ? 20 * 60_000 : 30 * 60_000;
 
 export interface IndicatorSignal {
   rule: IndicatorRule;
@@ -1638,6 +1658,13 @@ const macdNumbers = (pair: string, end: number | null): ((v: number | null) => s
 // minutes = 30 hours). A pair whose interval is not its email chart in the
 // measured module's map (FADE_MAILED_TF_OF) is refused, so the two maps cannot
 // drift apart unseen.
+// v48: gold's mail on '30min' (MACDH_INTERVAL_OF): v43's gold mail with item 8's
+// window from freshFor (1 to 20 minutes after the close on the 30-minute chart;
+// 30 on the 1-hour chart, as before) and, on the 30-minute chart, item 11 saying
+// that its bars are Twelve Data's 30-minute series while the app's 30-minute gold
+// chart is made of Twelve Data's 15-minute bars, two to a bar (they should be the
+// same bars; that has not been checked). Item 9 is as before: not measured on
+// gold.
 const renderFadeMail = (s: IndicatorSignal, lang: Lang): Mail => {
   if (!isMacdhChart(s.pair, s.interval)) {
     throw new Error(`the MACD fade's email: ${s.pair} is not judged on "${s.interval}" (its chart is ${MACDH_INTERVAL_OF[s.pair] ?? "none"})`);
@@ -1663,6 +1690,9 @@ const renderFadeMail = (s: IndicatorSignal, lang: Lang): Mail => {
   // a pair's pane in time: ZONE_BARS bars of the chart (5 minutes each: 10 hours)
   const barMinutes = (LIVE_STEP_MS[s.interval] ?? 0) / 60_000;
   const paneHours = (ZONE_BARS * barMinutes) / 60;
+  // gold's: how long after the close it is judged and sent (v48: its fresh window)
+  const goldLastMinute = freshFor(s.interval) / 60_000;
+  const goldBuilt = gold && s.interval === GOLD_MACDH_CHART;
   if (lang === "en") {
     const side = buy ? "BUY" : "SELL";
     const end = top ? "top" : "bottom";
@@ -1677,7 +1707,7 @@ const renderFadeMail = (s: IndicatorSignal, lang: Lang): Mail => {
       "There is no take-profit price and no stop price. That is how this rule is built; it is not advice to hold without a stop.",
       "This is the only email: nothing more is sent about this signal. A later signal on the same chart and side is sent too, whatever came before it.",
       (gold
-        ? "This email is judged and sent between 1 and 30 minutes after the bar closes (how long it takes to arrive has not been measured)."
+        ? `This email is judged and sent between 1 and ${goldLastMinute} minutes after the bar closes (how long it takes to arrive has not been measured).`
         : "This email is judged and sent at the reads right after the bar closes and 1 and 3 minutes after (how long it takes to arrive has not been measured).") +
         " The price when it arrives may differ from the close above (the difference has not been measured). Bars that close in the weekend pause (Friday 21:00 to Sunday 22:00 UTC) are not judged.",
       gold
@@ -1686,7 +1716,9 @@ const renderFadeMail = (s: IndicatorSignal, lang: Lang): Mail => {
       gold
         ? `This rule is Sextant's own, not a published indicator. ${FADE_PCT}%, judging at the bar's close, judging the email on ${tf} bars, the fade side and stating no take-profit or stop price are the app owner's choices. The MACD pane (the newest ${ZONE_BARS} bars) is the same as the app's ${tf} chart's.`
         : `This rule is Sextant's own, not a published indicator. ${FADE_PCT}%, judging at the bar's close, judging the email on ${tf} bars, the fade side and stating no take-profit or stop price are the app owner's choices. The MACD pane is the newest ${ZONE_BARS} bars of the ${tf} chart (${ZONE_BARS} × ${barMinutes} minutes = ${paneHours} hours), the same as the app's ${tf} chart's pane.`,
-      `${gold
+      `${goldBuilt
+        ? `The bars are Twelve Data's ${tf} bars (GMO Coin does not carry XAU/USD). The app's ${tf} gold chart is made of Twelve Data's 15-minute bars, two to a bar: they should be the same bars, but that has not been checked.`
+        : gold
         ? "The bars are Twelve Data's (GMO Coin does not carry XAU/USD), as the app's chart draws them."
         : `The bars are the mid of GMO Coin's public bid and ask, as the app's chart draws them; the price above is the same ${tf} bar's bid or ask close.`} Check the latest state in the app before you place an order:\n${APP_URL}`,
       "To stop these emails, open Settings → Email alerts in the app and untick the chart under MACD fade (MACD ride until the screen is updated).\nThis is reference information, not investment advice. Every trading decision is your own.",
@@ -1705,7 +1737,7 @@ const renderFadeMail = (s: IndicatorSignal, lang: Lang): Mail => {
     "利確の値段も損切りの値段もありません。これはこの決まりの作りで、損切りをしないことを勧めるものではありません。",
     "メールはこの1通だけです。このあと、この合図について知らせは送りません。同じチャート・同じ向きに前の合図があっても、次の合図は送ります。",
     (gold
-      ? "このメールは、足の確定の1分後から30分後までの間に判定して送ります（実際に何分で届くかは測っていません）。"
+      ? `このメールは、足の確定の1分後から${goldLastMinute}分後までの間に判定して送ります（実際に何分で届くかは測っていません）。`
       : "このメールは、足の確定の直後・1分後・3分後の読み込みで判定して送ります（実際に何分で届くかは測っていません）。") +
       "届いた時の値段は、上の終値と違うことがあります（その差は測っていません）。週末の止まっている時間（日本時間 土曜6:00〜月曜7:00）に確定した足は判定しません。",
     gold
@@ -1714,7 +1746,9 @@ const renderFadeMail = (s: IndicatorSignal, lang: Lang): Mail => {
     gold
       ? `この決まりは Sextant 独自のもので、公開されているインジケーターではありません。${FADE_PCT}%・足の確定で判定すること・メールを${tf}で判定すること・逆張りの向き・利確と損切りの値段を書かないことは、アプリのオーナーが決めたものです。MACD の枠（新しい${ZONE_BARS}本）は、アプリの${tf}のチャートの枠と同じです。`
       : `この決まりは Sextant 独自のもので、公開されているインジケーターではありません。${FADE_PCT}%・足の確定で判定すること・メールを${tf}で判定すること・逆張りの向き・利確と損切りの値段を書かないことは、アプリのオーナーが決めたものです。MACD の枠は${tf}の新しい${ZONE_BARS}本（${ZONE_BARS}本 × ${barMinutes}分 = ${paneHours}時間）で、アプリの${tf}のチャートの枠と同じです。`,
-    `${gold
+    `${goldBuilt
+      ? `足は Twelve Data の${tf}です（${pairJa(s.pair)}は GMOコインにないため）。アプリの金の${tf}のチャートは、Twelve Data の15分足2本ずつから作っています。同じ足になるはずですが、確かめていません。`
+      : gold
       ? `足は Twelve Data のもの（${pairJa(s.pair)}は GMOコインにないため）で、アプリのチャートと同じです。`
       : `足は GMOコインの公開レート（買値と売値の中間）で、アプリのチャートと同じです。上の値段は、同じ${tf}の売値・買値の終値です。`}注文の前にアプリで最新の状態を確認してください。\n${APP_URL}`,
     "この通知を止めるには、アプリの「設定」→「メール通知」の「MACD の逆張り」（画面が新しくなる前は「MACD の流れ」）でチェックを外してください。\n本メールは参考情報であり、投資助言ではありません。取引の最終判断はご自身の責任で行ってください。",

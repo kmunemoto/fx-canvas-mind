@@ -8,19 +8,23 @@
 //   deno run -A sim12.ts OUTDIR [LIVE_PAIRS_MS LIVE_GOLD_MS]
 import { fadeCloseEntryAt } from "../../../supabase/functions/_shared/macd-fade.ts";
 import { isPossiblyClosed } from "../../../supabase/functions/_shared/market-hours.ts";
-import { freshFor, gmoIntervalsDue, latestCloseMs, ridePaidAt, twelveCloseDue } from "../../../supabase/functions/signal-alerts/indicators.ts";
+import { freshFor, gmoIntervalsDue, latestCloseMs, macdhRuleId, ridePaidAt, twelveCloseDue } from "../../../supabase/functions/signal-alerts/indicators.ts";
 import type { QuoteCandle } from "../../../supabase/functions/track-outcomes/quotes.ts";
 
 const dir = Deno.args[0];
 const MIN = 60_000;
-const STEP = 15 * MIN;
-const TF = "15min";
+// v15 (README.md v15.3): MC_TF "30min" plays gold on its 30-minute chart (signal-alerts v48, gold30-v14: gen_gold12.py with MINUTES 30); the default, "15min", is as before
+const TF = Deno.env.get("MC_TF") ?? "15min";
+const STEP = ({ "15min": 15, "30min": 30 } as Record<string, number>)[TF] * MIN;
+if (!STEP) throw new Error(`MC_TF ${TF}: not a chart of this bench`);
 // the go-live instants of the bench (README v12.4): bars opened before them were judged by v40 on the 1-hour chart, not by v41 (before_go_live). The pairs' first bar is the
 // one that closes at 10:15 (v41 first answering at 10:15 to 10:18 UTC: spec 6.2's aim); gold's is one bar earlier, 09:45 (what happens when v41 first answers from H:04 to
 // H:14: gold's newest close is looked at from a minute after it until the next close, the pairs' only at minutes 0, 1 and 3)
 const LIVE_PAIRS = Number(Deno.args[1] ?? Date.UTC(2026, 10, 25, 10));
 const LIVE_GOLD = Number(Deno.args[2] ?? Date.UTC(2026, 10, 25, 9, 45));
-const RULE = "macdx_12_26_9_w600_15min_fade96of120_in_v12";
+// (the chart's id through production's own macdhRuleId: v12 on '15min', v14 on '30min')
+const RULE = macdhRuleId(TF);
+if (TF === "15min" && RULE !== "macdx_12_26_9_w600_15min_fade96of120_in_v12") throw new Error(RULE);
 // the pairs v41 judges on the 15-minute chart (research/macdfade15min-prod-spec.md 7.3, the per-pair form): USD/JPY and AUD/USD only. EUR/JPY, AUD/JPY and EUR/USD stay on
 // v40's 1-hour form (pairs1h-v11), so in the pairs' run the followers and the rows written narrow to these two: gen12.py's other three pairs get no '15min' subscription and no
 // '15min' row (so a clean bench day shows pairs-v12's RUN macdx_15min_rows_other_pairs 0) and no expected line. The gold run is as it was (gold-v12 is kept as a record).
@@ -43,7 +47,7 @@ let mailed = 0;
 // until the next close). Only reads within freshFor("15min") of the close mail (all of them here: 20 minutes). The sweep does nothing while isPossiblyClosed.
 const readsOf = (closeMs: number, gold: boolean): number[] => {
   const out: number[] = [];
-  for (let m = 0; m < 15; m++) {
+  for (let m = 0; m < STEP / MIN; m++) {
     const t = closeMs + m * MIN + 1000;
     const due = gold ? twelveCloseDue(TF, t) === closeMs : gmoIntervalsDue(t).includes(TF) && latestCloseMs(TF, t) === closeMs;
     if (due && t - closeMs <= freshFor(TF)) out.push(t);
@@ -57,7 +61,7 @@ for (const [, { pair, d, gold, bars: raw }] of Object.entries(src)) {
     skipped.push(pair);
     continue;
   }
-  for (const w of FOLLOWERS[pair]) sql.push(`insert into public.signal_alert_subscriptions (who, pair, interval, rule) values (${q(w)}, ${q(pair)}, '15min', 'macdx');`);
+  for (const w of FOLLOWERS[pair]) sql.push(`insert into public.signal_alert_subscriptions (who, pair, interval, rule) values (${q(w)}, ${q(pair)}, '${TF}', 'macdx');`);
   const r = (v: number) => Number(v.toFixed(d));
   const tick = 10 ** -d;
   // a bar as production reads it: the close as the chart draws it (a pair: GMO's mid rounded; gold: Twelve Data's close rounded) and its quote (a pair: GMO's bid and ask
@@ -91,7 +95,8 @@ for (const [, { pair, d, gold, bars: raw }] of Object.entries(src)) {
     const price = gold ? b.close : ridePaidAt(entry.side, b.quote as QuoteCandle);
     const closeMs = b.t + STEP;
     const reads = readsOf(closeMs, Boolean(gold));
-    if (reads.length !== (gold ? 14 : 3)) throw new Error(`reads of ${iso(closeMs)}: ${reads.length}`);
+    // gold: every minute from 1 until the next close or freshFor's end (15 minutes: 14 reads; 30 minutes: 19, freshFor("30min") being 20 minutes)
+    if (reads.length !== (gold ? Math.min(STEP, freshFor(TF)) / MIN - 1 : 3)) throw new Error(`reads of ${iso(closeMs)}: ${reads.length}`);
     const at = reads.find((ms) => !isPossiblyClosed(ms)) ?? null;
     const why: string[] = [];
     if (at === null) why.push("weekend_window");
@@ -101,7 +106,7 @@ for (const [, { pair, d, gold, bars: raw }] of Object.entries(src)) {
       mailed++;
       for (const w of FOLLOWERS[pair]) {
         sql.push(
-          `insert into public.signal_alerts (kind, pair, interval, bar_time, closed_at, side, entry, stop, target, rule, status, created_at, sent_at, who) values ('signal', ${q(pair)}, '15min', ` +
+          `insert into public.signal_alerts (kind, pair, interval, bar_time, closed_at, side, entry, stop, target, rule, status, created_at, sent_at, who) values ('signal', ${q(pair)}, '${TF}', ` +
             `'${iso(b.t)}', '${iso(closeMs)}', '${entry.side}', ${num(price)}, null, null, '${RULE}', 'sent', '${iso((at as number) + 1500)}', '${iso((at as number) + 2500)}', ${q(w)});`,
         );
       }

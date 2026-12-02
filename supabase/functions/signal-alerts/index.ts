@@ -561,7 +561,13 @@ import type { Candle } from "../analyze/indicators.ts";
 // 2026-11-27, 2026-12-24, 2027-11-26, 2028-11-24, 13:00 New York) TSLA and META, on the 1-hour chart, are due at 13:00
 // too (stocks.ts stockCloseDue), so their last bar, 12:30 to 13:00, is judged at the 13:00 read and not some 30 minutes
 // later at the 13:30 one. Nothing else changes; no early close has been seen live yet.
-const FUNCTION_VERSION = "signal-alerts-v47-2026-11-30";
+// v48 (the owner, 2026-12-02: 「金は30分足で判断して」, not measured first): gold's MACD fade on its 30-minute chart
+// (indicators.ts MACDH_INTERVAL_OF, GOLD_MACDH_CHART), its bars Twelve Data's own 30-minute series, read from a minute
+// after each half-hour close (twelveCloseDue on the 30-minute grid; fresh 20 minutes, freshFor("30min")), one read a
+// close, kept in live_chart_fallback under '30min', mailed under macdx_12_26_9_w600_30min_fade96of120_in_v14; its
+// follows are its '30min' rows (a twin of each '1h' row is added by hand before the release). The five pairs and the
+// shares as in v47.
+const FUNCTION_VERSION = "signal-alerts-v48-2026-12-02";
 
 const MIN = 60_000;
 // What one sweep may spend on the feed before it stops starting new charts

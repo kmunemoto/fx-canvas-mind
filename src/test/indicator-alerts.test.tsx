@@ -808,10 +808,13 @@ describe("#275 the 5-minute MACD peak-and-valley rule (mailed in v23 and v24, ke
     expect(isIndicatorChartFor("ultra", "USD/CAD", "1h")).toBe(true);
     expect(isIndicatorChartFor("ultra", "USD/JPY", "5min")).toBe(true);
     expect(isIndicatorChartFor("qtrend", "XAU/USD", "15min")).toBe(true);
-    // (gold's MACD email is on its 1-hour chart, v27 to v40 and v41 alike; never on this 5-minute rule's chart)
+    // (gold's MACD email is on its 1-hour chart, v27 to v40 and v41 alike, v48 on its 30-minute chart; never on this
+    // 5-minute rule's chart)
     expect(isMacdxChart("XAU/USD", "15min")).toBe(false);
+    expect(isMacdxChart("XAU/USD", "30min")).toBe(false);
     expect(isIndicatorChartFor("macdx", "XAU/USD", "15min")).toBe(false);
-    expect(isIndicatorChartFor("macdx", "XAU/USD", "1h")).toBe(true);
+    expect(isIndicatorChartFor("macdx", "XAU/USD", "1h")).toBe(false);
+    expect(isIndicatorChartFor("macdx", "XAU/USD", "30min")).toBe(true);
     expect(isMacdxChart(undefined, "5min")).toBe(false);
     expect(isMacdxChart("USD/JPY", 5)).toBe(false);
     expect(MACDX_PAIRS.every((p) => isGmoChartPair(p))).toBe(true);
@@ -977,13 +980,14 @@ describe("#339 the 1-hour MACD cross rule (each pair's own level, 0.8 times its 
     return out;
   };
 
-  it("is what the subscriptions under 'macdx' follow: the owner's five pairs and gold (v27), each on its own chart (v41: MACDH_INTERVAL_OF, research/macdfade15min-prod-spec.md 3.2 items 1 and 2; v43: the five pairs on '5min', gold on '1h'), under the chart's id (from v28 the zone rule's)", () => {
+  it("is what the subscriptions under 'macdx' follow: the owner's five pairs and gold (v27), each on its own chart (v41: MACDH_INTERVAL_OF, research/macdfade15min-prod-spec.md 3.2 items 1 and 2; v43: the five pairs on '5min', gold on '1h'), under the chart's id (from v28 the zone rule's; v48: gold on '30min')", () => {
     // research/macdfade15min-prod-spec.md 3.2 item 1: the one map of each pair's chart; MACDH_INTERVALS is the
     // screen's column list only, derived from the map in INDICATOR_INTERVALS' order. v43 (the owner, 2026-11-26 and
     // 2026-11-27): the five pairs on 5 minutes, gold kept on 1 hour. v46 (the owner, 2026-11-30: 「ユーロ円は15分足」):
-    // EUR/JPY on 15 minutes, the columns 5-minute, 15-minute and 1-hour
-    expect(MACDH_INTERVAL_OF).toEqual({ "USD/JPY": "5min", "AUD/USD": "5min", "EUR/JPY": "15min", "AUD/JPY": "5min", "EUR/USD": "5min", "XAU/USD": "1h" });
-    expect([...MACDH_INTERVALS]).toEqual(["5min", "15min", "1h"]);
+    // EUR/JPY on 15 minutes, the columns 5-minute, 15-minute and 1-hour. v48 (the owner, 2026-12-02: 「金は30分足で判断
+    // して」): gold on 30 minutes, the columns 5-minute, 15-minute and 30-minute, shortest first
+    expect(MACDH_INTERVAL_OF).toEqual({ "USD/JPY": "5min", "AUD/USD": "5min", "EUR/JPY": "15min", "AUD/JPY": "5min", "EUR/USD": "5min", "XAU/USD": "30min" });
+    expect([...MACDH_INTERVALS]).toEqual(["5min", "15min", "30min"]);
     // 「今の5ペア」, in the app's order (kept on #339: 「今の5ペア」), and (#345, v27) gold, last
     expect([...MACDH_PAIRS]).toEqual(["USD/JPY", "EUR/JPY", "AUD/JPY", "EUR/USD", "AUD/USD", "XAU/USD"]);
     expect(Object.keys(MACDH_INTERVAL_OF).sort()).toEqual([...MACDH_PAIRS].sort());
@@ -992,27 +996,28 @@ describe("#339 the 1-hour MACD cross rule (each pair's own level, 0.8 times its 
       const own = MACDH_INTERVAL_OF[p];
       expect(isMacdhChart(p, own), p).toBe(true);
       expect(isIndicatorChartFor("macdx", p, own), p).toBe(true);
-      for (const iv of ["1min", "5min", "15min", "1h", "4h", "1day"].filter((x) => x !== own)) {
+      for (const iv of ["1min", "5min", "15min", "30min", "1h", "4h", "1day"].filter((x) => x !== own)) {
         expect(isMacdhChart(p, iv), `${p} ${iv}`).toBe(false);
         expect(isIndicatorChartFor("macdx", p, iv), `${p} ${iv}`).toBe(false);
       }
     }
     // v43: each of the five pairs on '5min' only (not on v41 and v42's '15min' or '1h'); gold on '1h' only (not on
     // '5min', a chart the run does not read for gold, nor on '15min'). v46: EUR/JPY on '15min' only (not on v43 to
-    // v45's '5min', nor on v41 and v42's '1h'), the other four as v43
+    // v45's '5min', nor on v41 and v42's '1h'), the other four as v43. v48: gold on '30min' only (not on v27 to v47's
+    // '1h'), the one chart of gold's the run reads for the MACD only (GOLD_MACDH_CHART); no pair on '30min'
     for (const p of ["USD/JPY", "AUD/USD", "AUD/JPY", "EUR/USD"]) {
       expect(isMacdhChart(p, "5min"), p).toBe(true);
-      for (const iv of ["15min", "1h"]) expect(isMacdhChart(p, iv), `${p} ${iv}`).toBe(false);
+      for (const iv of ["15min", "30min", "1h"]) expect(isMacdhChart(p, iv), `${p} ${iv}`).toBe(false);
     }
     expect(isMacdhChart("EUR/JPY", "15min")).toBe(true);
-    for (const iv of ["5min", "1h"]) expect(isMacdhChart("EUR/JPY", iv), `EUR/JPY ${iv}`).toBe(false);
-    expect(isMacdhChart("XAU/USD", "1h")).toBe(true);
-    for (const iv of ["5min", "15min"]) expect(isMacdhChart("XAU/USD", iv), iv).toBe(false);
+    for (const iv of ["5min", "30min", "1h"]) expect(isMacdhChart("EUR/JPY", iv), `EUR/JPY ${iv}`).toBe(false);
+    expect(isMacdhChart("XAU/USD", "30min")).toBe(true);
+    for (const iv of ["5min", "15min", "1h"]) expect(isMacdhChart("XAU/USD", iv), iv).toBe(false);
     // the other GMO pairs are not offered, nor the pairs read from Twelve Data (gold is, from v27)
     const others = MACDX_PAIRS.filter((p) => !MACDH_PAIRS.includes(p));
     expect(others).toHaveLength(9);
     for (const p of [...others, "USD/CAD", "HKD/JPY", "SGD/JPY", "NOK/JPY", "PLN/JPY", "CZK/JPY"]) {
-      for (const iv of ["5min", "15min", "1h"]) {
+      for (const iv of ["5min", "15min", "30min", "1h"]) {
         expect(isMacdhChart(p, iv)).toBe(false);
         expect(isIndicatorChartFor("macdx", p, iv)).toBe(false);
       }
@@ -1026,30 +1031,36 @@ describe("#339 the 1-hour MACD cross rule (each pair's own level, 0.8 times its 
     // ..._1h_z95of120_v8; #397: v39's ride's three, one a mail, ..._1h_ride90to96of120_in_v9, _at_v9 and _out_v9;
     // v40: the fade's one, ..._1h_fade96of120_in_v11, research/macdfade1h-prod-spec.md 3.7; v41: one per chart,
     // macdhRuleId: v12 on the 15-minute chart, v40's v11 on the 1-hour chart, research/macdfade15min-prod-spec.md 3.7;
-    // v43: v13 on the 5-minute chart, the five pairs'; v11 stays gold's; v12 still built for the rows up to v42),
-    // and the app reads the rule back from its start
-    expect(MACDH_FADE_VERSION_OF).toEqual({ "5min": 13, "15min": 12, "1h": 11 });
+    // v43: v13 on the 5-minute chart, the five pairs'; v11 stays gold's; v12 still built for the rows up to v42;
+    // v48: v14 on the 30-minute chart, gold's; v11 still built for the rows up to v47), and the app reads the rule
+    // back from its start
+    expect(MACDH_FADE_VERSION_OF).toEqual({ "5min": 13, "15min": 12, "30min": 14, "1h": 11 });
     const f = macdhRuleId("5min");
     const q = macdhRuleId("15min");
+    const t = macdhRuleId("30min");
     const h = macdhRuleId("1h");
     expect(f).toBe("macdx_12_26_9_w600_5min_fade96of120_in_v13");
     expect(q).toBe("macdx_12_26_9_w600_15min_fade96of120_in_v12");
+    expect(t).toBe("macdx_12_26_9_w600_30min_fade96of120_in_v14");
     expect(h).toBe("macdx_12_26_9_w600_1h_fade96of120_in_v11");
     for (const iv of ["4h", "1day", "1min", ""]) expect(() => macdhRuleId(iv), iv).toThrow(/no version/);
     expect(() => indicatorRuleId("macdx")).toThrow(/one id per chart/);
     // signalRuleId: the chart's id for 'macdx' (3.2 item 4), and a throw for a chart with no version
     expect(signalRuleId({ rule: "macdx", interval: "5min" })).toBe(f);
     expect(signalRuleId({ rule: "macdx", interval: "15min" })).toBe(q);
+    expect(signalRuleId({ rule: "macdx", interval: "30min" })).toBe(t);
     expect(signalRuleId({ rule: "macdx", interval: "1h" })).toBe(h);
     expect(() => signalRuleId({ rule: "macdx", interval: "4h" })).toThrow(/no version/);
     expect(signalRuleId({ rule: "ultra", interval: "15min" })).toBe(ULTRA_RULE_ID);
     expect(f.startsWith("macdx")).toBe(true);
     expect(q.startsWith("macdx")).toBe(true);
+    expect(t.startsWith("macdx")).toBe(true);
     expect(h.startsWith("macdx")).toBe(true);
     expect(
       new Set([
         f,
         q,
+        t,
         h,
         "macdx_12_26_9_w600_1h_ride90to96of120_in_v9",
         "macdx_12_26_9_w600_1h_ride90to96of120_at_v9",
@@ -1063,7 +1074,7 @@ describe("#339 the 1-hour MACD cross rule (each pair's own level, 0.8 times its 
         ULTRA_RULE_ID,
         QTREND_RULE_ID,
       ]).size,
-    ).toBe(14);
+    ).toBe(15);
   });
 
   it("holds MACD against 0.8 times the window's usual move: the mean |close - the close before| over its 599 steps", () => {
@@ -1263,7 +1274,7 @@ describe("#339 the 1-hour MACD cross rule (each pair's own level, 0.8 times its 
     // #386: v33, back on the 1-hour chart; #387: v34, beside the EMA 20 / 200 way's; #397: v39, the MACD email a ride;
     // v40: the fade; v41: the fade on each pair's own chart; v42: the shares' email on any share, the pairs' as v41;
     // v43: the five pairs' fade on 5-minute bars, gold's kept on 1-hour bars (the date is set again at the release)
-    expect(fn).toContain('const FUNCTION_VERSION = "signal-alerts-v47-2026-11-30";');
+    expect(fn).toContain('const FUNCTION_VERSION = "signal-alerts-v48-2026-12-02";');
   });
 
   it("indicatorSignals stays what the live chart labels: Q-Trend's and ULTRA's, not the MACD rule's", () => {
@@ -1331,7 +1342,7 @@ const toldFade = (closes: number[]): FadeTold | null => {
 // #353 blocks' hourly bars, of which only the closes are read): the
 // entry the shared code finds on the 600 closes ending there (fadeCloseEntryAt), the bar, and the price in (`price`: a
 // pair's ask close for a BUY and bid close for a SELL; none given, the bar's close, as gold's)
-const FADE_STEP: Record<string, number> = { "5min": 5 * 60_000, "15min": 15 * 60_000, "1h": 60 * 60_000 };
+const FADE_STEP: Record<string, number> = { "5min": 5 * 60_000, "15min": 15 * 60_000, "30min": 30 * 60_000, "1h": 60 * 60_000 };
 const fadeChartOf = (pair: string) => MACDH_INTERVAL_OF[pair];
 const fadeStepOf = (pair: string) => FADE_STEP[fadeChartOf(pair)];
 const fadeMailAt = (pair: string, bars: ReadonlyArray<{ close: number }>, closeMs: number, price?: number) => {
@@ -1373,6 +1384,11 @@ describe("#345 gold on the 1-hour MACD email (from v27): Twelve Data's bars, in 
     };
   });
   const closeMsOf = (i: number) => H0 + (i + 1) * H;
+  // v48 (the owner, 2026-12-02: 「金は30分足で判断して」): gold's fade on its 30-minute chart. The fade's checks read the
+  // same closes as 30-minute bars (the fade is a share of the pane, the same at any size of the bars); the cross and
+  // zone rules' checks, and indicatorSignals', keep them as 1-hour bars
+  const G = FADE_STEP["30min"];
+  const fadeCloseMsOf = (i: number) => H0 + (i + 1) * G;
   const windowOf = (i: number) => gold.slice(i - LEVEL_WINDOW + 1, i + 1);
   // the rule told again here, apart from _shared/macd-level.ts (as the #339 block's)
   const moveOf = (i: number) => {
@@ -1425,11 +1441,12 @@ describe("#345 gold on the 1-hour MACD email (from v27): Twelve Data's bars, in 
     }
   });
 
-  it("is offered on gold's 1-hour chart and on no other of gold's, under the same rule id as the pairs'", () => {
-    expect(isMacdhChart("XAU/USD", "1h")).toBe(true);
-    expect(isIndicatorChartFor("macdx", "XAU/USD", "1h")).toBe(true);
-    // gold's other charts (the 15-minute and 4-hour and daily ones are Q-Trend's and ULTRA's) are not the MACD rule's
-    for (const iv of ["1min", "5min", "15min", "4h", "1day"]) {
+  it("is offered on gold's 1-hour chart (v48: its 30-minute chart) and on no other of gold's, under the same rule id as the pairs' (v48: the 30-minute chart's own)", () => {
+    expect(isMacdhChart("XAU/USD", "30min")).toBe(true);
+    expect(isIndicatorChartFor("macdx", "XAU/USD", "30min")).toBe(true);
+    // gold's other charts (the 15-minute, 1-hour, 4-hour and daily ones are Q-Trend's and ULTRA's; v48: the 1-hour one
+    // no longer the MACD rule's) are not the MACD rule's
+    for (const iv of ["1min", "5min", "15min", "1h", "4h", "1day"]) {
       expect(isMacdhChart("XAU/USD", iv), iv).toBe(false);
       expect(isIndicatorChartFor("macdx", "XAU/USD", iv), iv).toBe(false);
     }
@@ -1438,10 +1455,13 @@ describe("#345 gold on the 1-hour MACD email (from v27): Twelve Data's bars, in 
     expect(isIndicatorChartFor("sweepx", "XAU/USD", "1h")).toBe(false);
     // the rule is the same rule: its id is the 1-hour pairs' (the claim key holds the pair); #353: from v28 the zone
     // rule's; #397: v39's the ride's (email 1's); v40: the fade's; v41: still v40's 1-hour id (research/macdfade15min-
-    // prod-spec.md 3.7: gold keeps its chart, rule and id; the pairs on 15 minutes have their own, v12)
-    expect(MACDH_INTERVAL_OF["XAU/USD"]).toBe("1h");
+    // prod-spec.md 3.7: gold keeps its chart, rule and id; the pairs on 15 minutes have their own, v12). v48: gold's
+    // 30-minute chart's own id, v14 (no 'macdx' id held 14 before); v11, the 1-hour id, stays buildable for the ids
+    // written up to v47
+    expect(MACDH_INTERVAL_OF["XAU/USD"]).toBe("30min");
+    expect(macdhRuleId("30min")).toBe("macdx_12_26_9_w600_30min_fade96of120_in_v14");
+    expect(signalRuleId({ rule: "macdx", interval: "30min" })).toBe(macdhRuleId("30min"));
     expect(macdhRuleId("1h")).toBe("macdx_12_26_9_w600_1h_fade96of120_in_v11");
-    expect(signalRuleId({ rule: "macdx", interval: "1h" })).toBe(macdhRuleId("1h"));
     // the numbers are in the bars' own units: gold's, dollars (the stop and targets are dollars too)
     expect(ultraUnit("XAU/USD")).toBe(1);
   });
@@ -1501,7 +1521,7 @@ describe("#345 gold on the 1-hour MACD email (from v27): Twelve Data's bars, in 
     const n = { SELL: 0, BUY: 0 };
     for (let i = LEVEL_WINDOW - 1; i < gold.length; i++) {
       const want = fadeTold(i);
-      const g = fadeMailAt("XAU/USD", windowOf(i), closeMsOf(i));
+      const g = fadeMailAt("XAU/USD", windowOf(i), fadeCloseMsOf(i));
       if (want === null) {
         expect(g, `bar ${i}`).toBeNull();
         continue;
@@ -1511,9 +1531,9 @@ describe("#345 gold on the 1-hour MACD email (from v27): Twelve Data's bars, in 
       expect(g!.rule).toBe("macdx");
       expect(g!.side).toBe(want.side);
       expect(g!.pair).toBe("XAU/USD");
-      expect(g!.interval).toBe("1h");
-      expect(g!.barTime).toBe(new Date(H0 + i * H).toISOString());
-      expect(g!.closedAt).toBe(new Date(closeMsOf(i)).toISOString());
+      expect(g!.interval).toBe("30min");
+      expect(g!.barTime).toBe(new Date(H0 + i * G).toISOString());
+      expect(g!.closedAt).toBe(new Date(fadeCloseMsOf(i)).toISOString());
       expect(g!.close).toBe(gold[i].close);
       // no stop, no targets (until v38 ULTRA's $13 and $4, $10 and $16)
       expect(g!.sl).toBeNull();
@@ -1523,7 +1543,7 @@ describe("#345 gold on the 1-hour MACD email (from v27): Twelve Data's bars, in 
       });
       expect(g!.macdh).toBeUndefined();
       expect(g!.macd).toBeUndefined();
-      expect(signalRow(g!)).toEqual({ bar_time: g!.barTime, closed_at: g!.closedAt, side: want.side, entry: gold[i].close, stop: null, target: null, rule: macdhRuleId("1h") });
+      expect(signalRow(g!)).toEqual({ bar_time: g!.barTime, closed_at: g!.closedAt, side: want.side, entry: gold[i].close, stop: null, target: null, rule: macdhRuleId("30min") });
       // the fade's side is the 95% rule's where both enter at the bar (the top a SELL)
       const z = zoneTold(i);
       if (z) expect(g!.side, `bar ${i}`).toBe(z.side);
@@ -1538,17 +1558,19 @@ describe("#345 gold on the 1-hour MACD email (from v27): Twelve Data's bars, in 
     expect(fn).not.toContain("export const macdhSignals");
   });
 
-  it("v40 and v41: the fade's entry is judged on the 600 closes ending at the bar (a longer history the same, a shorter one none), on gold's 1-hour chart only, while the bar is fresh (half an hour)", () => {
+  it("v40 and v41: the fade's entry is judged on the 600 closes ending at the bar (a longer history the same, a shorter one none), on gold's 1-hour chart only (v48: its 30-minute chart only), while the bar is fresh (half an hour; v48: 20 minutes)", () => {
     const i = fadeBars()[3];
     const w = windowOf(i);
-    const want = fadeMailAt("XAU/USD", w, closeMsOf(i));
+    const want = fadeMailAt("XAU/USD", w, fadeCloseMsOf(i));
     expect(want).not.toBeNull();
-    expect(fadeMailAt("XAU/USD", gold.slice(0, i + 1), closeMsOf(i))).toEqual(want);
+    expect(fadeMailAt("XAU/USD", gold.slice(0, i + 1), fadeCloseMsOf(i))).toEqual(want);
     // fewer bars than the window: none
-    expect(fadeMailAt("XAU/USD", w.slice(1), closeMsOf(i))).toBeNull();
+    expect(fadeMailAt("XAU/USD", w.slice(1), fadeCloseMsOf(i))).toBeNull();
     // the sweep judges it only on a chart the rule is offered on, and mails the entry while its bar closed at most
-    // half an hour ago (index.ts fadeAtClose)
-    for (const iv of ["1min", "5min", "15min", "4h", "1day"]) expect(isMacdhChart("XAU/USD", iv), iv).toBe(false);
+    // half an hour ago (index.ts fadeAtClose; v48: 20 minutes on the 30-minute chart, as on the 15-minute one)
+    for (const iv of ["1min", "5min", "15min", "1h", "4h", "1day"]) expect(isMacdhChart("XAU/USD", iv), iv).toBe(false);
+    expect(freshFor("30min")).toBe(20 * 60_000);
+    expect(freshFor("15min")).toBe(20 * 60_000);
     expect(freshFor("1h")).toBe(30 * 60_000);
   });
 
@@ -1562,18 +1584,19 @@ describe("#345 gold on the 1-hour MACD email (from v27): Twelve Data's bars, in 
   // v40: the fade's email on gold's bars
   const sample = (side: "BUY" | "SELL") => {
     const i = fadeBars().find((k) => fadeTold(k)!.side === side)!;
-    return fadeMailAt("XAU/USD", windowOf(i), closeMsOf(i))!;
+    return fadeMailAt("XAU/USD", windowOf(i), fadeCloseMsOf(i))!;
   };
   // the sentences 4.1 allows to hold 「利確」 / "take profit" (research/macdfade1h-prod-spec.md 4.3 items 6 and 10; gold's
   // email is v40's word for word, research/macdfade15min-prod-spec.md 4.3), written
   // out, and taken out of a mail before the mail is searched for the word
   const ALLOWED_JA = [
     "利確の値段も損切りの値段もありません。これはこの決まりの作りで、損切りをしないことを勧めるものではありません。",
-    "この決まりは Sextant 独自のもので、公開されているインジケーターではありません。96%・足の確定で判定すること・メールを1時間足で判定すること・逆張りの向き・利確と損切りの値段を書かないことは、アプリのオーナーが決めたものです。MACD の枠（新しい120本）は、アプリの1時間足のチャートの枠と同じです。",
+    // (v48: gold's 30-minute chart)
+    "この決まりは Sextant 独自のもので、公開されているインジケーターではありません。96%・足の確定で判定すること・メールを30分足で判定すること・逆張りの向き・利確と損切りの値段を書かないことは、アプリのオーナーが決めたものです。MACD の枠（新しい120本）は、アプリの30分足のチャートの枠と同じです。",
   ];
   const ALLOWED_EN = [
     "There is no take-profit price and no stop price. That is how this rule is built; it is not advice to hold without a stop.",
-    "This rule is Sextant's own, not a published indicator. 96%, judging at the bar's close, judging the email on 1-hour bars, the fade side and stating no take-profit or stop price are the app owner's choices. The MACD pane (the newest 120 bars) is the same as the app's 1-hour chart's.",
+    "This rule is Sextant's own, not a published indicator. 96%, judging at the bar's close, judging the email on 30-minute bars, the fade side and stating no take-profit or stop price are the app owner's choices. The MACD pane (the newest 120 bars) is the same as the app's 30-minute chart's.",
   ];
   const without = (t: string, allowed: string[]) => allowed.reduce((x, a) => {
     expect(x, a).toContain(a);
@@ -1584,17 +1607,23 @@ describe("#345 gold on the 1-hour MACD email (from v27): Twelve Data's bars, in 
     const g = sample("SELL");
     const f = g.fade!;
     const mail = renderIndicatorMail(g, "ja");
-    expect(mail.subject).toBe("【Sextant】金 1時間足 売り（SELL）: 青い線が上の端の96%で確定（MACD の逆張り）");
+    // (v48: gold's 30-minute chart)
+    expect(mail.subject).toBe("【Sextant】金 30分足 売り（SELL）: 青い線が上の端の96%で確定（MACD の逆張り）");
     const t = mail.text;
-    expect(t).toContain("金の1時間足で、MACD の逆張りの売り（SELL）の合図が出ました。");
+    expect(t).toContain("金の30分足で、MACD の逆張りの売り（SELL）の合図が出ました。");
     // a SELL is at the pane's TOP
-    expect(t).toContain("この足の終わりで、青い線（MACD）が、新しい120本（1時間足）の MACD の枠の上の端（青い線・オレンジの線・棒の一番高い所）の96%以上（0の線から測って）でした。一つ前の足の終わりでは、96%に届いていませんでした。上の端なので、逆張りの売り（SELL）の合図です。");
+    expect(t).toContain("この足の終わりで、青い線（MACD）が、新しい120本（30分足）の MACD の枠の上の端（青い線・オレンジの線・棒の一番高い所）の96%以上（0の線から測って）でした。一つ前の足の終わりでは、96%に届いていませんでした。上の端なので、逆張りの売り（SELL）の合図です。");
     expect(f.m).toBeGreaterThan(0);
     expect(t).toContain(`\nMACD = ${f.m.toFixed(2)}、枠の上の端 = ${f.top.toFixed(2)}（その96% = ${(FADE_SHARE * f.top).toFixed(2)}）\n`);
     expect(t).toContain(`\nこの足の終値: ${g.close.toFixed(2)}（売値・買値の別はありません）`);
-    expect(t).toContain("このメールは、足の確定の1分後から30分後までの間に判定して送ります（実際に何分で届くかは測っていません）。");
+    // (v48: its fresh window on the 30-minute chart, 20 minutes)
+    expect(t).toContain("このメールは、足の確定の1分後から20分後までの間に判定して送ります（実際に何分で届くかは測っていません）。");
+    expect(t).not.toContain("30分後");
     expect(t).toContain("金では測っていません（足は Twelve Data のもので、売値・買値の別はありません）。5ペアで測った数字は、アプリの設定の注にあります。");
-    expect(t).toContain("足は Twelve Data のもの（金は GMOコインにないため）で、アプリのチャートと同じです。");
+    // v48: its bars are Twelve Data's own 30-minute series; the chart's 30-minute gold is made of its 15-minute bars
+    // (the same bars expected, not checked)
+    expect(t).toContain("足は Twelve Data の30分足です（金は GMOコインにないため）。アプリの金の30分足のチャートは、Twelve Data の15分足2本ずつから作っています。同じ足になるはずですが、確かめていません。注文の前に");
+    expect(t).not.toContain("アプリのチャートと同じです");
     expect(t).toContain("「MACD の逆張り」（画面が新しくなる前は「MACD の流れ」）でチェックを外してください");
     expect(t).not.toContain("このペア");
     // nothing of the 95% email's (v28 to v38), of the cross rule's (v25 to v27) or of v39's ride; no number measured on
@@ -1607,8 +1636,8 @@ describe("#345 gold on the 1-hour MACD email (from v27): Twelve Data's bars, in 
     const buy = sample("BUY");
     const fb = buy.fade!;
     const bt = renderIndicatorMail(buy, "ja");
-    expect(bt.subject).toBe("【Sextant】金 1時間足 買い（BUY）: 青い線が下の端の96%で確定（MACD の逆張り）");
-    expect(bt.text).toContain("この足の終わりで、青い線（MACD）が、新しい120本（1時間足）の MACD の枠の下の端（青い線・オレンジの線・棒の一番低い所）の96%以上（0の線から測って）でした。一つ前の足の終わりでは、96%に届いていませんでした。下の端なので、逆張りの買い（BUY）の合図です。");
+    expect(bt.subject).toBe("【Sextant】金 30分足 買い（BUY）: 青い線が下の端の96%で確定（MACD の逆張り）");
+    expect(bt.text).toContain("この足の終わりで、青い線（MACD）が、新しい120本（30分足）の MACD の枠の下の端（青い線・オレンジの線・棒の一番低い所）の96%以上（0の線から測って）でした。一つ前の足の終わりでは、96%に届いていませんでした。下の端なので、逆張りの買い（BUY）の合図です。");
     expect(fb.m).toBeLessThan(0);
     expect(bt.text).toContain(`\nMACD = −${(-fb.m).toFixed(2)}、枠の下の端 = −${(-fb.bottom).toFixed(2)}（その96% = −${(-FADE_SHARE * fb.bottom).toFixed(2)}）\n`);
   });
@@ -1617,17 +1646,18 @@ describe("#345 gold on the 1-hour MACD email (from v27): Twelve Data's bars, in 
     const g = sample("BUY");
     const f = g.fade!;
     const mail = renderIndicatorMail(g, "en");
-    expect(mail.subject).toBe("[Sextant] XAU/USD 1-hour BUY: the MACD line closed at 96% of the bottom (MACD fade)");
+    expect(mail.subject).toBe("[Sextant] XAU/USD 30-minute BUY: the MACD line closed at 96% of the bottom (MACD fade)");
     const t = mail.text;
-    expect(t).toContain("A MACD fade BUY signal on XAU/USD's 1-hour chart.");
+    expect(t).toContain("A MACD fade BUY signal on XAU/USD's 30-minute chart.");
     expect(t).toContain(
-      "At this bar's close the MACD line (blue) was at 96% or more of the bottom of the MACD pane of the newest 120 bars (1-hour) (the lowest of the blue line, the orange line and the bars), measured from the zero line. At the close of the bar before, it was below 96%. It is the bottom, so this is a fade BUY signal.",
+      "At this bar's close the MACD line (blue) was at 96% or more of the bottom of the MACD pane of the newest 120 bars (30-minute) (the lowest of the blue line, the orange line and the bars), measured from the zero line. At the close of the bar before, it was below 96%. It is the bottom, so this is a fade BUY signal.",
     );
     expect(f.m).toBeLessThan(0);
     expect(t).toContain(`\nMACD = −${(-f.m).toFixed(2)}, the pane's bottom = −${(-f.bottom).toFixed(2)} (96% of it = −${(-FADE_SHARE * f.bottom).toFixed(2)})\n`);
     expect(t).toContain(`\nThis bar's close: ${g.close.toFixed(2)} (no separate bid and ask)`);
-    expect(t).toContain("This email is judged and sent between 1 and 30 minutes after the bar closes (how long it takes to arrive has not been measured).");
-    expect(t).toContain("The bars are Twelve Data's (GMO Coin does not carry XAU/USD)");
+    expect(t).toContain("This email is judged and sent between 1 and 20 minutes after the bar closes (how long it takes to arrive has not been measured).");
+    expect(t).toContain("The bars are Twelve Data's 30-minute bars (GMO Coin does not carry XAU/USD). The app's 30-minute gold chart is made of Twelve Data's 15-minute bars, two to a bar: they should be the same bars, but that has not been checked. Check the latest state");
+    expect(t).not.toContain("as the app's chart draws them");
     expect(t).toContain("Not measured on gold (its bars are Twelve Data's, with no separate bid and ask). The numbers measured on the five pairs are in the app's settings notes.");
     expect(t).toContain("untick the chart under MACD fade (MACD ride until the screen is updated).");
     expect(t).not.toContain("this pair");
@@ -2458,7 +2488,7 @@ describe("#353 the 1-hour MACD email from v28 to v38 (#362: 95% from v30): the b
     expect(renderIndicatorMail(withFacts(yenSell, "SELL", { m: 0.01, top: 0.01, bottom: -1 }), "ja").text).toContain("\nMACD = 0.010、枠の上の端 = 0.010（その96% = 0.010）\n");
     expect(renderIndicatorMail(withFacts(yenSell, "SELL", { m: 0.0099, top: 0.0099, bottom: -1 }), "ja").text).toContain("\nMACD = 0.0099、枠の上の端 = 0.0099（その96% = 0.0095）\n");
     // gold keeps its 2 decimals on its ordinary numbers (the #345 block's gold emails); a top of a few cents gets more
-    const goldSell = withFacts({ ...yenSell, pair: "XAU/USD", interval: "1h" }, "SELL", { m: 0.04, top: 0.04, bottom: -9 });
+    const goldSell = withFacts({ ...yenSell, pair: "XAU/USD", interval: "30min" }, "SELL", { m: 0.04, top: 0.04, bottom: -9 });
     expect(renderIndicatorMail(goldSell, "ja").text).toContain("\nMACD = 0.040、枠の上の端 = 0.040（その96% = 0.038）\n");
     // nothing throws on a top far below any price's digits (at most 20 decimals), and a number that is none is a dash
     const far = withFacts(yenSell, "SELL", { m: 1e-30, top: 1e-30, bottom: -1 });

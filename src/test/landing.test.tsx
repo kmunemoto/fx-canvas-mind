@@ -138,14 +138,20 @@ describe("the sales page's texts on the MACD fade (research/macdfade15min-prod-s
     ja: once(OTHER_43.ja, "（MACD の逆張りも、5ペアは5分足、金は1時間足の確定で判定します）", "（MACD の逆張りも、ドル/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルは5分足、ユーロ/円は15分足、金は1時間足の確定で判定します）"),
     en: once(OTHER_43.en, "(the MACD fade too, at 5-minute closes on the five pairs and 1-hour closes on gold)", "(the MACD fade too, at 5-minute closes on USD/JPY, AUD/JPY, EUR/USD and AUD/USD, 15-minute closes on EUR/JPY and 1-hour closes on gold)"),
   };
+  // v48 (signal-alerts v48; the owner, 2026-12-02: 「金は30分足で判断して」): gold's emails on 30-minute bars (not
+  // measured on gold, as before). v46's text with this change, found once; the other two texts name no gold chart
+  const OTHER_48 = {
+    ja: once(OTHER_46.ja, "金は1時間足の確定で判定します）", "金は30分足の確定で判定します）"),
+    en: once(OTHER_46.en, "and 1-hour closes on gold)", "and 30-minute closes on gold)"),
+  };
 
-  it("are word for word section 5's with v43's changes (and v46's), with the 〔adverse〕 chosen", () => {
+  it("are word for word section 5's with v43's changes (and v46's, and v48's), with the 〔adverse〕 chosen", () => {
     expect(answer(ja, "勝率はどのくらいですか？")).toBe(FAQ_WIN_46.ja);
     expect(answer(en, "What is the win rate?")).toBe(FAQ_WIN_46.en);
     expect(ja.lp.honestBody).toBe(HONEST_46.ja);
     expect(en.lp.honestBody).toBe(HONEST_46.en);
-    expect(answer(ja, "他のツールと何が違いますか？")).toBe(OTHER_46.ja);
-    expect(answer(en, "How is it different from other tools?")).toBe(OTHER_46.en);
+    expect(answer(ja, "他のツールと何が違いますか？")).toBe(OTHER_48.ja);
+    expect(answer(en, "How is it different from other tools?")).toBe(OTHER_48.en);
     for (const t of [FAQ_WIN.ja, HONEST.ja, FAQ_WIN_43.ja, HONEST_43.ja, FAQ_WIN_46.ja, HONEST_46.ja]) expect(t).toContain(ADVERSE.ja);
     for (const t of [FAQ_WIN.en, HONEST.en, FAQ_WIN_43.en, HONEST_43.en, FAQ_WIN_46.en, HONEST_46.en]) expect(t).toContain(`${ADVERSE.en} `);
     // v41's per-pair words are gone from them
