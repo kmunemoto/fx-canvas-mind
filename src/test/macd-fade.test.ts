@@ -139,8 +139,9 @@ describe("the MACD fade's constants and rule ids (spec 3.1, 3.7)", () => {
     // through macdhRuleId, fadeRuleId("stockmacd", STOCKMACD_INTERVALS[0], 5) (v40's: 11 and 4 on "1h"); v43:
     // fadeRuleId("macdx", "5min", 13), the five pairs' (12 stays buildable for the rows up to v42; 11 is gold's); and the
     // shares' one version a chart: 5 on "15min" as before, 6 on "1h" (4063.T's), through stockmacdRuleId; v44: 7 on
-    // "5min" (7267.T's)
-    expect(MACDH_FADE_VERSION_OF).toEqual({ "5min": 13, "15min": 12, "1h": 11 });
+    // "5min" (7267.T's); v48: fadeRuleId("macdx", "30min", 14), gold's (11 stays buildable for its rows up to v47)
+    expect(MACDH_FADE_VERSION_OF).toEqual({ "5min": 13, "15min": 12, "30min": 14, "1h": 11 });
+    expect(macdhRuleId("30min")).toBe("macdx_12_26_9_w600_30min_fade96of120_in_v14");
     const five = fadeRuleId("macdx", "5min", 13);
     expect(five).toBe("macdx_12_26_9_w600_5min_fade96of120_in_v13");
     expect(macdhRuleId("5min")).toBe(five);
@@ -221,7 +222,13 @@ describe("the MACD fade's constants and rule ids (spec 3.1, 3.7)", () => {
     for (const other of [five, pairs, hour, shares, "stockmacd_12_26_9_w600_1h_fade96of120_in_v4", "stockmacd_12_26_9_w600_15min_fade96of120_in_v4", "stockmacd_12_26_9_w600_1h_z95of120_v1", "stockmacd_12_26_9_w600_1h_ride90to96of120_in_v2"]) {
       expect(shareHour).not.toBe(other);
     }
-    expect(macdhRuleId(MACDH_INTERVAL_OF["XAU/USD"])).toBe(hour);
+    // v48: gold's id is the 30-minute one, v14, a number no 'macdx' id held before it (v11, its 1-hour one up to v47,
+    // stays buildable)
+    const goldHalf = macdhRuleId(MACDH_INTERVAL_OF["XAU/USD"]);
+    expect(goldHalf).toBe("macdx_12_26_9_w600_30min_fade96of120_in_v14");
+    for (const other of [five, pairs, hour, shares, shareHour, shareFive, "stockmacd_12_26_9_w600_30min_fade96of120_in_v8"]) expect(goldHalf).not.toBe(other);
+    expect(goldHalf).toMatch(FADE_ID);
+    expect(goldHalf).not.toMatch(RIDE_ID);
     // (v46: EUR/JPY on '15min' under v41's v12 again; the other four on '5min' under v13)
     for (const p of MACDH_PAIRS.filter((x) => x !== "XAU/USD")) expect(macdhRuleId(MACDH_INTERVAL_OF[p]), p).toBe(p === "EUR/JPY" ? pairs : five);
   });
@@ -599,8 +606,9 @@ describe("FADE_MEASURED: one run of record per chart (research/macdfade15min-pro
       expect(FADE_MEASURED[tf].pairs.map((x) => x.pair)).toEqual(PAIRS);
       for (const lang of ["ja", "en"] as const) for (const p of five) expect(() => fadeMeasuredLine(lang, p, tf)).not.toThrow();
     }
-    // gold is mailed on its 1-hour chart, but measured on neither (no numbers in its mail)
-    expect(MACDH_INTERVAL_OF["XAU/USD"]).toBe("1h");
+    // gold is mailed on its 30-minute chart (v48; its 1-hour chart up to v47), but measured on neither (no numbers in
+    // its mail)
+    expect(MACDH_INTERVAL_OF["XAU/USD"]).toBe("30min");
     for (const tf of FADE_TFS) expect(FADE_MEASURED[tf].pairs.map((x) => x.pair)).not.toContain("XAU/USD");
   });
 
@@ -1322,5 +1330,45 @@ describe("the measured paragraph (spec 4.5), one per chart, ja and en, word for 
       expect(t, name).not.toMatch(/金/);
       expect(t, name).not.toMatch(/gold/i);
     }
+  });
+});
+
+// v48 (docs §8.158; the owner, 2026-12-02: 「金は30分足で判断して」): a follow of gold's MACD fade is a 'macdx' row on
+// ('XAU/USD', '30min'). The subscriptions table's interval check allowed no '30min' (read on the production database on
+// 2026-12-02: '1min', '5min', '15min', '1h', '4h' and '1day', as 20261011120000_gold_minutes_all_day.sql left it), so a
+// tick of it could not be stored; the v48 migration adds '30min' to the check and does nothing else
+describe("v48: the subscriptions table can store a follow of gold's 30-minute chart", () => {
+  const sql = readFileSync("supabase/migrations/20261202090000_gold_macd_30min.sql", "utf8");
+  const statements = sql
+    .split("\n")
+    .filter((l) => !l.startsWith("--"))
+    .join("\n")
+    .split(";")
+    .map((x) => x.trim().replace(/\s+/g, " "))
+    .filter(Boolean);
+  const list = (s: string) => [...s.matchAll(/'([0-9a-z]+)'/g)].map((m) => m[1]);
+
+  it("the migration replaces the interval check only, with '30min' added to the list the earlier migration left", () => {
+    expect(statements).toEqual([
+      "alter table public.signal_alert_subscriptions drop constraint if exists signal_alert_subscriptions_interval_check",
+      "alter table public.signal_alert_subscriptions add constraint signal_alert_subscriptions_interval_check check (\"interval\" = any (array['1min', '5min', '15min', '30min', '1h', '4h', '1day']))",
+    ]);
+    const old = readFileSync("supabase/migrations/20261011120000_gold_minutes_all_day.sql", "utf8");
+    const before = list(old.slice(old.indexOf("add constraint signal_alert_subscriptions_interval_check"), old.indexOf(";", old.indexOf("add constraint signal_alert_subscriptions_interval_check"))));
+    expect(before).toEqual(["1min", "5min", "15min", "1h", "4h", "1day"]);
+    const after = list(statements[1]);
+    expect(after.filter((iv) => !before.includes(iv))).toEqual(["30min"]);
+    expect(before.filter((iv) => !after.includes(iv))).toEqual([]);
+    // no row is changed: no insert, update or delete
+    expect(sql.toLowerCase()).not.toMatch(/\b(insert|update|delete)\b/);
+  });
+
+  it("every pair's MACD fade chart (MACDH_INTERVAL_OF) is an interval the check allows, gold's '30min' among them", () => {
+    const allowed = list(statements[1]);
+    for (const p of MACDH_PAIRS) expect(allowed, p).toContain(MACDH_INTERVAL_OF[p]);
+    expect(MACDH_INTERVAL_OF["XAU/USD"]).toBe("30min");
+    expect(isMacdhChart("XAU/USD", "30min")).toBe(true);
+    expect(macdhRuleId("30min")).toBe("macdx_12_26_9_w600_30min_fade96of120_in_v14");
+    expect(MACDH_FADE_VERSION_OF["30min"]).toBe(14);
   });
 });
