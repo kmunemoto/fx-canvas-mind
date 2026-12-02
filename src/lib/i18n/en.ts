@@ -411,13 +411,18 @@ export const en: Dict = {
       "① ② ④ (automatic): drawn from the closed bars on screen. An up move when the highest high comes after the lowest low, a down move otherwise (one bar holding both is read as down; the later of two equal ones). " +
       `In a down move, ① runs from the highest high with the shallowest fall that keeps every swing high (higher than ${pivot} bars either side, confirmed ${pivot} bars later) down to the low under it — the line touching the swing that sticks up most. Bars that are not swings can stand above it. With no confirmed swing high between the top and the low (a straight fall), ① and ② are not drawn. ` +
       `② is drawn the same way from the highest swing after ①'s touch, when it falls more steeply (the last leg); not when that swing is within ${pivot} bars of the low. ` +
-      "Counted from the lowest low's bar on (that bar too), the first bar whose close is above a line is marked \"① broken up\" / \"② broken up\". A later bar making a lower low takes the mark away and the count starts again from that low (a mark on the low's own bar often goes within a few bars). ④ is the lowest low (the end of the move); once the first higher swing low after it is confirmed, the rising line through ④ and that low is drawn, and a close below it is marked \"④'s line broken down\". An up move is the same with highs and lows swapped. " +
+      "Counted from the lowest low's bar on (that bar too), the first bar whose close is above a line is marked \"① broken up\" / \"② broken up\". A later bar making a lower low takes the mark away and the count starts again from that low (a mark on the low's own bar often goes within a few bars). ④ is the lowest low (the end of the move); once the first higher swing low after it is confirmed, the rising line through ④ and that low is drawn, and a close below it is marked \"④'s line broken down\". " +
+      "Until that low is confirmed, a provisional line is drawn dotted: from ④ through a dip after it (a bar whose low is under the bar before it, with a later bar's low rising from it; its confirmation is not awaited), the dip with the shallowest rise from ④, so no dip is under the line. A close below it is marked \"④'s provisional line broken down\"; when a later dip changes it, the line and its mark change too. No provisional line while the price has not dipped since ④. " +
+      "An up move is the same with highs and lows swapped. " +
       `③ is the blue band of "Horizontal zones ③". Not drawn with fewer than ${minBars} bars on screen; redrawn from the bars on screen when the chart is moved or moves on with a new closed bar, so ① changes when its start leaves the screen. ` +
       "Judged on closed bars. Not measured on past data. Shown only: no signal or email uses it.",
-    trendGuideBreak: (n: string, up: boolean, counter = false) => `${n}${counter ? "'s line" : ""} broken ${up ? "up" : "down"}`,
+    trendGuideBreak: (n: string, up: boolean, counter = false, provisional = false) =>
+      `${n}${counter ? (provisional ? "'s provisional line" : "'s line") : ""} broken ${up ? "up" : "down"}`,
     trendGuideExtreme: (low: boolean, price: string) => `④ ${low ? "low" : "high"} ${price}`,
     // the line from ④ not drawn yet (the second line of ④'s label)
     trendGuideWaiting: (low: boolean) => (low ? "(rising line once the next higher low forms)" : "(falling line once the next lower high forms)"),
+    // only ④'s provisional line drawn (dotted) so far
+    trendGuideProvisional: (low: boolean) => (low ? "(dotted until the higher low is confirmed)" : "(dotted until the lower high is confirmed)"),
     srZoneTitle: (lo: string, hi: string, highs: number, lows: number, dates: ReadonlyArray<string>) =>
       `Horizontal zone ${lo}–${hi}: ${highs} highs, ${lows} lows (${dates.join(", ")})`,
     // #151: the owner's video's ULTRA EN, rebuilt from what the video shows

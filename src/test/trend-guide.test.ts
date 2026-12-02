@@ -3,7 +3,8 @@
 //   1. a down move: ① from the highest high through the swing high with the
 //      shallowest fall (every swing high to the low under it), its break by a close
 //   2. ② the steeper line of the last leg, and its break
-//   3. ④ the lowest low; its rising line only once a confirmed higher low follows
+//   3. ④ the lowest low; its rising line only once a confirmed higher low follows,
+//      and until then a provisional line through a dip (2026-12-02)
 //   4. an up move mirrored: ① through the lows, broken by a close below, ④ the top
 //   5. closed bars on screen only: the window's start, the forming bar, too few bars
 import { describe, expect, it } from "vitest";
@@ -143,6 +144,71 @@ describe("#394 the owner's ① ② ④ drawn by themselves", () => {
     expect(g.counter!.brokenAt).not.toBeNull();
     expect(g.counter!.brokenAt!).toBeGreaterThan(70);
     expect(g.counter!.brokenAt!).toBeLessThanOrEqual(80);
+  });
+
+  // 2026-12-02: ④'s provisional line (the owner's 「④の上昇の線、もう引いてくれる？」「仮の線を点線で」)
+  describe("④'s provisional line, drawn before the next higher low is confirmed", () => {
+    // DOWN to the low at bar 60, then bars of the given lows (high +0.0008, close +0.0004)
+    const after = (lows: number[]) => [...zig(DOWN).slice(0, 61), ...lows.map((l) => ({ open: l + 0.0004, high: l + 0.0008, low: l, close: l + 0.0004 }))];
+
+    it("is drawn through a dip once a later bar's low rises from it, and gives way to the confirmed line", () => {
+      // a straight rally from the low: no dip, no line
+      const b0 = zig(DOWN);
+      expect(trendGuide(b0, 0, b0.length - 1)!.provisional).toBeNull();
+      // the pullback to bar 70 (0.9946), then the rally: no bar after the dip yet at bar 70
+      const b = zig([...DOWN, 0.995, 1.004]);
+      expect(trendGuide(b, 0, 70)!.provisional).toBeNull();
+      for (const last of [71, 72, 73]) {
+        const g = trendGuide(b, 0, last)!;
+        expect(g.counter).toBeNull();
+        expect([g.provisional!.a, g.provisional!.b]).toEqual([60, 70]);
+        expect(g.provisional!.pa).toBeCloseTo(0.9846, 10);
+        expect(g.provisional!.pb).toBeCloseTo(0.9946, 10);
+        expect(g.provisional!.brokenAt).toBeNull();
+      }
+      // confirmed 4 bars after the dip: the solid line, no provisional one
+      const g = trendGuide(b, 0, 74)!;
+      expect([g.counter!.a, g.counter!.b]).toEqual([60, 70]);
+      expect(g.provisional).toBeNull();
+    });
+
+    it("goes through the dip with the shallowest rise from ④, so no dip is under it (not the newest dip)", () => {
+      // dips at 62 (0.986), 65 (0.988) and 67 (0.993); none of them a confirmed swing
+      const b = after([0.987, 0.986, 0.99, 0.993, 0.988, 0.995, 0.993, 0.996]);
+      const g = trendGuide(b, 0, b.length - 1)!;
+      expect(g.extreme.i).toBe(60);
+      expect(g.counter).toBeNull();
+      expect([g.provisional!.a, g.provisional!.b]).toEqual([60, 65]);
+      for (const k of [62, 65, 67]) expect(b[k].low).toBeGreaterThanOrEqual(guideAt(g.provisional!, k) - 1e-12);
+      expect(g.provisional!.brokenAt).toBeNull();
+    });
+
+    it("marks the first close under it after the dip", () => {
+      // as above, then bar 69 closes at 0.9884, under the line's 0.99072
+      const b = after([0.987, 0.986, 0.99, 0.993, 0.988, 0.995, 0.993, 0.996, 0.988]);
+      const g = trendGuide(b, 0, b.length - 1)!;
+      expect(g.provisional!.b).toBe(65);
+      expect(b[69].close).toBeLessThan(guideAt(g.provisional!, 69));
+      expect(g.provisional!.brokenAt).toBe(69);
+    });
+
+    it("reads a flat bottom at its first bar, once a later low is higher", () => {
+      const flat = after([0.987, 0.986, 0.986]);
+      expect(trendGuide(flat, 0, flat.length - 1)!.provisional).toBeNull();
+      const b = after([0.987, 0.986, 0.986, 0.989]);
+      expect(trendGuide(b, 0, b.length - 1)!.provisional!.b).toBe(62);
+    });
+
+    it("mirrors an up move: from the top through a lower high", () => {
+      const b = zig([...DOWN, 0.995, 1.004].map((v) => 2 - v));
+      const g = trendGuide(b, 0, 72)!;
+      expect(g.dir).toBe("up");
+      expect(g.counter).toBeNull();
+      expect([g.provisional!.a, g.provisional!.b]).toEqual([60, 70]);
+      expect(g.provisional!.pa).toBeCloseTo(1.0154, 10);
+      expect(g.provisional!.pb).toBeCloseTo(1.0054, 10);
+      expect(trendGuide(b, 0, 74)!.provisional).toBeNull();
+    });
   });
 
   it("reads the closed bars of the window only", () => {
