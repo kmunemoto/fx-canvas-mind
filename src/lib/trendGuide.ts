@@ -30,7 +30,16 @@
 //   * ④ the lowest low (the end of the move, the later of equal ones), and the
 //     rising line from it through the first confirmed higher swing low after it
 //     (「上昇の線は、次の押し安値ができてから引く」), with its break: the first
-//     close below it after that swing.
+//     close below it after that swing;
+//   * until that swing is confirmed, ④'s provisional line (the owner, 2026-12-02:
+//     「④の上昇の線、もう引いてくれる？」, then 「仮の線を点線で」): from ④ through a
+//     dip after it, not waiting for the `pivot` bars that confirm a swing. A dip:
+//     a bar whose low is under the bar before it, with a later bar whose low is
+//     higher (the first later bar with a different low; equal lows are one flat
+//     bottom, read at its first bar). Of the dips after ④, the one with the
+//     shallowest rise from ④ (the later of equal ones), so no dip is under the
+//     line, as ① holds the swing highs under it. Its break: the first close below
+//     it after that dip. None while the price has not dipped since ④.
 // Shown on the chart only: no signal, alert or record is judged on it, and none
 // of it has been measured on past data.
 
@@ -58,6 +67,8 @@ export interface TrendGuide {
   extreme: { i: number; price: number };
   // the line from the extreme the other way, once a confirmed swing after it holds one
   counter: GuideLine | null;
+  // until then, the provisional line through a dip after the extreme (drawn dotted)
+  provisional: GuideLine | null;
 }
 
 export const guideAt = (l: GuideLine, i: number): number => l.pa + ((l.pb - l.pa) * (i - l.a)) / (l.b - l.a);
@@ -123,16 +134,33 @@ const readDown = (hi: number[], lo: number[], cl: number[], from: number, last: 
   const neg = lo.map((v) => -v);
   let c = -1;
   for (let k = kL + 1; k <= last && c < 0; k++) if (isSwing(neg, k, pivot, last) && lo[k] > lo[kL]) c = k;
-  if (c >= 0) {
-    counter = { a: kL, pa: lo[kL], b: c, pb: lo[c], brokenAt: null };
-    for (let t = c + 1; t <= last; t++) {
-      if (cl[t] < guideAt(counter, t)) {
-        counter.brokenAt = t;
+  const risingTo = (v: number): GuideLine => {
+    const l: GuideLine = { a: kL, pa: lo[kL], b: v, pb: lo[v], brokenAt: null };
+    for (let t = v + 1; t <= last; t++) {
+      if (cl[t] < guideAt(l, t)) {
+        l.brokenAt = t;
         break;
       }
     }
+    return l;
+  };
+  if (c >= 0) counter = risingTo(c);
+  // the provisional line: through the dip with the shallowest rise from the low
+  // (the later of equal ones); every low after kL is above lo[kL]
+  let provisional: GuideLine | null = null;
+  if (!counter) {
+    let best: { v: number; s: number } | null = null;
+    for (let v = kL + 1; v < last; v++) {
+      if (!(lo[v] < lo[v - 1])) continue;
+      let j = v + 1;
+      while (j <= last && lo[j] === lo[v]) j++;
+      if (j > last || !(lo[j] > lo[v])) continue;
+      const s = (lo[v] - lo[kL]) / (v - kL);
+      if (!best || s <= best.s) best = { v, s };
+    }
+    if (best) provisional = risingTo(best.v);
   }
-  return { main, steep, extreme: { i: kL, price: lo[kL] }, counter };
+  return { main, steep, extreme: { i: kL, price: lo[kL] }, counter, provisional };
 };
 
 // The guide of bars[from..lastClosed]; null when the window has fewer than minBars bars
@@ -156,5 +184,5 @@ export const trendGuide = (bars: ReadonlyArray<Bar>, from: number, lastClosed: n
   // an up move: mirror the prices (highs become lows), read it as a down move, mirror back
   const m = (l: GuideLine | null): GuideLine | null => (l ? { ...l, pa: -l.pa, pb: -l.pb } : null);
   const r = readDown(lo.map((v) => -v), hi.map((v) => -v), cl.map((v) => -v), start, last, o.pivot);
-  return { dir: "up", main: m(r.main), steep: m(r.steep), extreme: { i: r.extreme.i, price: -r.extreme.price }, counter: m(r.counter) };
+  return { dir: "up", main: m(r.main), steep: m(r.steep), extreme: { i: r.extreme.i, price: -r.extreme.price }, counter: m(r.counter), provisional: m(r.provisional) };
 };

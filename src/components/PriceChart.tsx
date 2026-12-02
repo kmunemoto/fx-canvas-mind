@@ -4707,10 +4707,12 @@ const PriceChart = ({
             <circle key={key} cx={x(i)} cy={y(price)} r={4 * fs} fill="none" stroke={color} strokeWidth={1.6 * fs} />
           );
           // fromHigh: the line starts at a high (its number goes under it) or at a low (over it)
-          const lines: Array<{ l: GuideLine; num: string; color: string; dashed: boolean; fromHigh: boolean; counter: boolean; id: string }> = [];
-          if (g?.main) lines.push({ l: g.main, num: "①", color: lineColor, dashed: false, fromHigh: down, counter: false, id: "main" });
-          if (g?.steep) lines.push({ l: g.steep, num: "②", color: lineColor, dashed: true, fromHigh: down, counter: false, id: "steep" });
-          if (g?.counter) lines.push({ l: g.counter, num: "④", color: otherColor, dashed: false, fromHigh: !down, counter: true, id: "counter" });
+          // dash: ② dashed, ④'s provisional line dotted (2026-12-02), the others solid
+          const lines: Array<{ l: GuideLine; num: string; color: string; dash?: string; fromHigh: boolean; counter: boolean; provisional: boolean; id: string }> = [];
+          if (g?.main) lines.push({ l: g.main, num: "①", color: lineColor, fromHigh: down, counter: false, provisional: false, id: "main" });
+          if (g?.steep) lines.push({ l: g.steep, num: "②", color: lineColor, dash: "6 4", fromHigh: down, counter: false, provisional: false, id: "steep" });
+          if (g?.counter) lines.push({ l: g.counter, num: "④", color: otherColor, fromHigh: !down, counter: true, provisional: false, id: "counter" });
+          if (g?.provisional) lines.push({ l: g.provisional, num: "④", color: otherColor, dash: "2 3", fromHigh: !down, counter: true, provisional: true, id: "provisional" });
           // the rings first, so no label lands on one
           const ringAt = (i: number, price: number, r: number) => taken.push({ x0: x(i) - r, x1: x(i) + r, y0: y(price) - r, y1: y(price) + r });
           for (const ln of lines) {
@@ -4728,7 +4730,7 @@ const PriceChart = ({
               : place([ln.num], x(ln.l.a) + 6 * fs, over, under, "start", -1);
           });
           // a line from a high breaks upward: its text under the ring; from a low, over it
-          const brText = lines.map((ln) => t.chart.trendGuideBreak(ln.num, ln.fromHigh, ln.counter));
+          const brText = lines.map((ln) => t.chart.trendGuideBreak(ln.num, ln.fromHigh, ln.counter, ln.provisional));
           const brAt = lines.map((ln, k) => {
             if (ln.l.brokenAt === null) return null;
             const by = y(guideAt(ln.l, ln.l.brokenAt));
@@ -4737,11 +4739,12 @@ const PriceChart = ({
               ? place([brText[k]], x(ln.l.brokenAt) - 8 * fs, under, over, "end", 1)
               : place([brText[k]], x(ln.l.brokenAt) - 8 * fs, over, under, "end", -1);
           });
-          // ④'s price, and under it while the line from ④ waits a note: one block,
-          // over the low of a down move (under the top of an up move), on the
-          // ring's side; without room for both, the price alone
+          // ④'s price, and under it while the line from ④ waits a note (or, with only
+          // the provisional line drawn, that it is dotted until the swing is
+          // confirmed): one block, over the low of a down move (under the top of an
+          // up move), on the ring's side; without room for both, the price alone
           const exText = g ? t.chart.trendGuideExtreme(down, g.extreme.price.toFixed(decimals)) : "";
-          const waitText = g && g.counter === null ? t.chart.trendGuideWaiting(down) : null;
+          const waitText = g && g.counter === null ? (g.provisional ? t.chart.trendGuideProvisional(down) : t.chart.trendGuideWaiting(down)) : null;
           const exRight = g ? x(g.extreme.i) > PAD_LEFT + barsW / 2 : false;
           const exBlock = (() => {
             if (!g) return null;
@@ -4787,7 +4790,7 @@ const PriceChart = ({
                       <title>{t.chart.overlayNames.trendGuide}</title>
                       <line
                         x1={x(ln.l.a)} y1={y(ln.l.pa)} x2={x(edge)} y2={y(guideAt(ln.l, edge))}
-                        stroke={ln.color} strokeWidth={1.6 * fs} strokeDasharray={ln.dashed ? "6 4" : undefined} opacity="0.9"
+                        stroke={ln.color} strokeWidth={1.6 * fs} strokeDasharray={ln.dash} opacity="0.9"
                       />
                       {ring(ln.l.a, ln.l.pa, ln.color, "a")}
                       {ring(ln.l.b, ln.l.pb, ln.color, "b")}

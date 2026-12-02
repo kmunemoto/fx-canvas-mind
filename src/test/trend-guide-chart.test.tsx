@@ -31,6 +31,20 @@ const candlesOf = (points: number[], legBars = 5) => {
   }));
 };
 const DOWN = [1.0, 1.02, 1.01, 1.016, 1.006, 1.012, 1.002, 1.009, 0.997, 1.005, 0.994, 1.0005, 0.985, 1.008];
+// ④'s provisional line: the pullback to a dip at bar 70 and two bars after it
+// (the dip is confirmed only 4 bars after it)
+const PROVISIONAL = candlesOf([...DOWN, 0.995, 1.004]).slice(0, 73);
+// DOWN to the low at bar 60, then dips at 62, 65 and 67, and bar 69 closing under
+// the line from ④ through the dip at 65
+const PROVISIONAL_BROKEN = (() => {
+  const c = candlesOf(DOWN).slice(0, 61);
+  const t0 = Date.UTC(2026, 8, 1);
+  const lows = [0.987, 0.986, 0.99, 0.993, 0.988, 0.995, 0.993, 0.996, 0.988];
+  return [...c, ...lows.map((l, k) => ({
+    datetime: new Date(t0 + (61 + k) * 3_600_000).toISOString().slice(0, 19).replace("T", " "),
+    open: l + 0.0004, high: l + 0.0008, low: l, close: l + 0.0004,
+  }))];
+})();
 // the words drawn in a group (its <title> for the tooltip left out)
 const drawn = (id: string) => [...screen.getByTestId(id).querySelectorAll("text")].map((t) => t.textContent).join("");
 
@@ -77,6 +91,24 @@ describe("#394 the owner's ① ② ④ on the chart", () => {
   it("marks a close under ④'s line as 「④の線を下抜け」", () => {
     render(<PriceChart candles={candlesOf([...DOWN, 0.995, 1.004, 0.99, 1.0])} pair="EUR/USD" />);
     expect(drawn("chart-trendguide-counter-break")).toBe("④の線を下抜け");
+  });
+
+  // 2026-12-02: the owner's 「④の上昇の線、もう引いてくれる？」「仮の線を点線で」
+  it("draws ④'s provisional line dotted through the dip before the higher low is confirmed", () => {
+    // the dip at bar 70, two bars after it closed (confirmed only 4 bars after it)
+    render(<PriceChart candles={PROVISIONAL} pair="EUR/USD" />);
+    expect(screen.queryByTestId("chart-trendguide-counter")).toBeNull();
+    expect(screen.getByTestId("chart-trendguide-provisional-num").textContent).toBe("④");
+    expect(screen.getByTestId("chart-trendguide-provisional").querySelector("line")!.getAttribute("stroke-dasharray")).toBe("2 3");
+    expect(screen.queryByTestId("chart-trendguide-provisional-break")).toBeNull();
+    expect(drawn("chart-trendguide-extreme")).toBe("④ 安値 0.98460（点線は仮。押し安値が確定したら実線）");
+    expect(screen.getByTestId("chart-trendguide-waiting").textContent).toBe("（点線は仮。押し安値が確定したら実線）");
+    expect(screen.getByTestId("chart-trendguide-legend").textContent).toContain("仮の線を点線で引きます");
+  });
+
+  it("marks a close under the provisional line as 「④の仮の線を下抜け」", () => {
+    render(<PriceChart candles={PROVISIONAL_BROKEN} pair="EUR/USD" />);
+    expect(drawn("chart-trendguide-provisional-break")).toBe("④の仮の線を下抜け");
   });
 
   // the labels' room in the jsdom render (no fonts), as the chart estimates it: a
@@ -172,7 +204,7 @@ describe("#394 the owner's ① ② ④ on the chart", () => {
       const [h, n] = ex.map((t) => ({ x: t.getAttribute("x"), a: t.getAttribute("text-anchor"), y: Number(t.getAttribute("y")) }));
       if (h.x !== n.x || h.a !== n.a || n.y <= h.y) bad.push("④'s two lines apart");
     }
-    for (const id of ["main", "steep", "counter"])
+    for (const id of ["main", "steep", "counter", "provisional"])
       if (svg.querySelector(`[data-testid="chart-trendguide-${id}"]`) && !svg.querySelector(`[data-testid="chart-trendguide-${id}-num"]`)) bad.push(`${id} without its number`);
     return { bad, count: boxes.length };
   };
@@ -180,6 +212,8 @@ describe("#394 the owner's ① ② ④ on the chart", () => {
     ["DOWN", candlesOf(DOWN)],
     ["DOWN and ④'s line broken", candlesOf([...DOWN, 0.995, 1.004, 0.99, 1.0])],
     ["the mirrored up move", candlesOf(DOWN.map((v) => 2 - v))],
+    ["④'s provisional line", PROVISIONAL],
+    ["④'s provisional line broken", PROVISIONAL_BROKEN],
     // random walks where the labels once ran out of the plot or onto one another
     ...[19, 38, 59, 14, 306].map((seed): [string, ReturnType<typeof candlesOf>] => [`walk ${seed}`, walk(60 + (seed % 5) * 20, seed * 7919)]),
   ];
@@ -274,11 +308,25 @@ describe("#394 the owner's ① ② ④ on the chart", () => {
     expect(drawn("chart-trendguide-extreme")).toBe("④ 高値 1.01540（下降の線は次の戻り高値ができてから）");
   });
 
+  it("mirrors ④'s provisional line in an up move", () => {
+    render(<PriceChart candles={candlesOf([...DOWN, 0.995, 1.004].map((v) => 2 - v)).slice(0, 73)} pair="EUR/USD" />);
+    expect(screen.getByTestId("chart-trendguide-provisional-num").textContent).toBe("④");
+    expect(drawn("chart-trendguide-extreme")).toBe("④ 高値 1.01540（点線は仮。戻り高値が確定したら実線）");
+  });
+
   it("speaks English", () => {
     render(<PriceChart candles={candlesOf(DOWN)} pair="EUR/USD" />, "en");
     expect(screen.getByTestId("chart-overlay-name-trendGuide").textContent).toBe("Trend lines ① ② and ④ (automatic)");
     expect(drawn("chart-trendguide-main-break")).toBe("① broken up");
     expect(drawn("chart-trendguide-extreme")).toBe("④ low 0.98460(rising line once the next higher low forms)");
     expect(screen.getByTestId("chart-trendguide-waiting").textContent).toBe("(rising line once the next higher low forms)");
+  });
+
+  it("speaks English for ④'s provisional line", () => {
+    const { unmount } = render(<PriceChart candles={PROVISIONAL} pair="EUR/USD" />, "en");
+    expect(screen.getByTestId("chart-trendguide-waiting").textContent).toBe("(dotted until the higher low is confirmed)");
+    unmount();
+    render(<PriceChart candles={PROVISIONAL_BROKEN} pair="EUR/USD" />, "en");
+    expect(drawn("chart-trendguide-provisional-break")).toBe("④'s provisional line broken down");
   });
 });
