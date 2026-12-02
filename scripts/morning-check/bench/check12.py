@@ -9,11 +9,12 @@ loaded but neither followed nor mailed): per day the SUMMARY rows must be of exa
 (no 15-minute macdx row of another pair on a clean bench day); gold-v12's RUN has no such field.
 
 usage: python3 -I check12.py DATADIR --kind pairs|gold [--db NAME] [--load] [--from YYYYMMDD] [--to YYYYMMDD] [--saturdays] [--sql FILE] [--live-pairs MS] [--live-gold MS]
-       [--end-pairs MS] [--end-gold MS] [--show KEY] [--quiet] [--jobs N]
+       [--end-pairs MS] [--end-gold MS] [--show KEY] [--quiet] [--jobs N] [--tf 15min|30min]
 (the database: MC_PSQL, default "psql -h 127.0.0.1 -p 54361 -U postgres", and --db, default mc12p for the pairs and mc12g for gold. The go-live markers are replaced by
 --live-pairs / --live-gold, by default the bench's 2026-11-25 10:00 / 09:45 UTC, the same as sim12.ts, and the markers of v40's end by --end-pairs / --end-gold, by default
 2026-11-25 10:00 UTC for both: so the bench's pairs switch cleanly and gold has one bar judged by both forms, spec 6.2. --jobs: how many days are run at once, default 3;
-the answers are compared in the days' order.) Exit 1 on any difference.
+the answers are compared in the days' order. v15, README.md v15.3: --tf 30min for gold30-v14 with --sql, the bars' length 30 minutes in the switch's slots; the default,
+15min, is as before.) Exit 1 on any difference.
 """
 import concurrent.futures
 import datetime as dt
@@ -39,6 +40,8 @@ END_G = int(opt("--end-gold", str(int(dt.datetime(2026, 11, 25, 10, tzinfo=UTC).
 FOLLOWERS = {"USD/JPY": 2, "EUR/JPY": 2}  # (v14: sim12.ts gives EUR/JPY two followers, for eurjpy15-v12)
 # v14 (README.md v14.4): --insts names the pairs of the statement under test (eurjpy15-v12: EUR/JPY alone); the default is pairs-v12's two
 INSTS = set(opt("--insts", "USD/JPY,AUD/USD").split(",")) if KIND == "pairs" else {"XAU/USD"}
+TF = opt("--tf", "15min")
+STEP = {"15min": 900000, "30min": 1800000}[TF]
 
 
 def psql(sql, *extra):
@@ -119,9 +122,9 @@ for key, s, e in days:
         elif rt == "SUMMARY":
             fires[inst] = j["expected_fires"]
             # the switch's fields, worked out here from the constants: the 15-minute slots of the day judged by neither form [END, LIVE) and by both [LIVE, END - 15 min]
-            slots = range(s, e, 900000)
+            slots = range(s, e, STEP)
             want_sw = {"go_live_utc": fmt(LIVE), "end_1h_utc": fmt(END), "switch_gap_bars": sum(1 for h in slots if END <= h < LIVE),
-                       "switch_overlap_bars": sum(1 for h in slots if LIVE <= h and h + 900000 <= END), "macdx_1h_rows_after_end_1h": 0}
+                       "switch_overlap_bars": sum(1 for h in slots if LIVE <= h and h + STEP <= END), "macdx_1h_rows_after_end_1h": 0}
             for kk, vv in want_sw.items():
                 if j.get(kk) != vv:
                     differ(key, inst, kk, j.get(kk), "want", vv)

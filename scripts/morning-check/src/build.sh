@@ -135,5 +135,19 @@ $A $O/pairs4-v13.min.sql                             head-v13.part syms-pairs4-v
 $A $O/eurjpy15-v12.sql       header-eurjpy15-v12.part head-v7.part syms-eurjpy15-v12.part front-pairs-v12.part engine-head-v4.part engine-closes.part engine-rec-v4.part back1-v12.part guard-pairs-v7.part dayend-pairs-v7.part back2-v12.part --sub SQLNAME=eurjpy15.sql --sub "$OTHER15"
 $A $O/eurjpy15-v12.min.sql                           head-v7.part syms-eurjpy15-v12.part front-pairs-v12.part engine-head-v4.part engine-closes.part engine-rec-v4.part back1-v12.part guard-pairs-v7.part dayend-pairs-v7.part back2-v12.part --sub SQLNAME=eurjpy15.sql --sub "$OTHER15" --strip
 
+# ---- v15 (signal-alerts v48, the owner 2026-12-02: 「金は30分足で判断して」: gold's fade on its 30-minute chart under v14, Twelve Data's own 30-minute series stored
+#      under '30min', see ../README.md v15): gold30-v14 is gold-v12's statement (gold-v12's parts and its switch fields, header-gold30-v14) with the 15-minute chart's
+#      constants made the 30-minute chart's by mkgold30.py (each change counted; no code line keeps the 15-minute step, '15min' or v12). The go-live markers of
+#      syms-gold-v12.part are given here (G30_LIVE, G30_END: set from v48's first answers, README.md v15.1; until then they stay markers and the statement does not
+#      run). gold-v12's own files stay byte for byte. ----
+G30_LIVE='{{GO_LIVE_MS_GOLD}}'
+G30_END='{{END_1H_MS_GOLD}}'
+G30_PARTS="head-v7.part syms-gold-v12.part front-gold-v12.part engine-head-v4.part engine-closes.part engine-rec-v4.part back1-v12.part guard-gold-v7.part dayend-gold-v4.part back2-v12.part"
+$A $O/gold30-v14.tmp.sql     header-gold30-v14.part $G30_PARTS --sub SQLNAME=gold30.sql --sub RUN_OTHER_PAIRS= --sub "GO_LIVE_MS_GOLD=$G30_LIVE" --sub "END_1H_MS_GOLD=$G30_END"
+python3 -I mkgold30.py $O/gold30-v14.tmp.sql $O/gold30-v14.sql
+$A $O/gold30-v14.min.tmp.sql                        $G30_PARTS --sub SQLNAME=gold30.sql --sub RUN_OTHER_PAIRS= --sub "GO_LIVE_MS_GOLD=$G30_LIVE" --sub "END_1H_MS_GOLD=$G30_END" --strip
+python3 -I mkgold30.py $O/gold30-v14.min.tmp.sql $O/gold30-v14.min.sql
+rm -f $O/gold30-v14.tmp.sql $O/gold30-v14.min.tmp.sql
+
 # ---- v3 must be unchanged ----
 md5sum -c v3.md5

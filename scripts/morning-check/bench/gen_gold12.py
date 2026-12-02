@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Synthetic gold data for the local test bench of morning-check v12 (README.md v12.4): the stored 15-minute row (Twelve Data's bars).
 
-usage: python3 -I gen_gold12.py SEED OUTDIR
+usage: python3 -I gen_gold12.py SEED OUTDIR [MINUTES]
 writes OUTDIR/gold.sql   (the row of public.live_chart_fallback, pair XAU/USD, interval '15min', read a minute after the period's end)
+v15 (README.md v15.3): MINUTES 30 makes gold's 30-minute row (interval '30min', 30 one-minute steps a bar) for gold30-v14; the default, 15, is the output as before.
        OUTDIR/bars.json  ({"XAU_USD": {pair, d, gold: true, bars: [[openMs, open, high, low, close]]}})
 gen_gold.py (the v9 / v11 bench's 1-hour generator) on 15-minute bars, without the recorded minutes (v12 does not read public.gold_tick_bars): the same walk with
 trending spells, the same hours (Sunday 22:00 to Friday 21:00 UTC: the Friday 20:45 bar is the last, and it closes at 21:00, in the weekend window).
@@ -14,9 +15,10 @@ import sys
 
 seed = int(sys.argv[1])
 out = sys.argv[2]
-rnd = random.Random(seed * 7919 + 15)
+M = int(sys.argv[3]) if len(sys.argv) > 3 else 15
+rnd = random.Random(seed * 7919 + M)
 UTC = dt.timezone.utc
-STEP = dt.timedelta(minutes=15)
+STEP = dt.timedelta(minutes=M)
 H0 = dt.datetime(2026, 11, 1, 22, tzinfo=UTC)
 H1 = dt.datetime(2026, 12, 31, 21, tzinfo=UTC)
 
@@ -47,8 +49,8 @@ while t < H1:
         o = px
         p = float(o)
         hi = lo = p
-        for _ in range(15):
-            p += rnd.gauss(drift / 15, vol / 15 ** 0.5)
+        for _ in range(M):
+            p += rnd.gauss(drift / M, vol / M ** 0.5)
             hi = max(hi, p)
             lo = min(lo, p)
         c = round(p)
@@ -61,7 +63,7 @@ while t < H1:
 
 row = [{"datetime": dt.datetime.fromtimestamp(b[0] / 1000, UTC).strftime("%Y-%m-%d %H:%M:%S"), "open": b[1], "high": b[2], "low": b[3], "close": b[4]} for b in bars]
 with open(f"{out}/gold.sql", "w", encoding="utf-8") as f:
-    f.write("insert into public.live_chart_fallback (pair, interval, bars, source, fetched_at) values ('XAU/USD', '15min', '" + json.dumps(row, separators=(",", ":")) + "'::jsonb, 'twelvedata', '" + (H1 + dt.timedelta(minutes=1)).strftime("%Y-%m-%dT%H:%M:%SZ") + "');\n")
+    f.write("insert into public.live_chart_fallback (pair, interval, bars, source, fetched_at) values ('XAU/USD', '" + str(M) + "min', '" + json.dumps(row, separators=(",", ":")) + "'::jsonb, 'twelvedata', '" + (H1 + dt.timedelta(minutes=1)).strftime("%Y-%m-%dT%H:%M:%SZ") + "');\n")
 with open(f"{out}/bars.json", "w", encoding="utf-8") as f:
     json.dump({"XAU_USD": {"pair": "XAU/USD", "d": 2, "gold": True, "bars": bars}}, f)
 print("gold bars", len(bars))

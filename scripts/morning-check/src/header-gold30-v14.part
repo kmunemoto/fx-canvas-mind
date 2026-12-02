@@ -1,0 +1,18 @@
+-- gold30-v14.sql  -  the morning check of the MACD fade e-mails on the 30-minute chart for GOLD (XAU/USD), rule v14 (signal-alerts v48).
+-- ONE read-only statement (WITH ... SELECT) for mcp__Supabase__execute_sql. Replace the two markers START_MS and END_MS (each written once, in double curly braces, in the first CTE) by the epoch
+-- milliseconds of the range: bars are judged by their OPEN time, START_MS <= open < END_MS; the Routine's day is (X-2d) 21:00 UTC .. (X-1d) 21:00 UTC,
+-- END_MS = START_MS + 86400000. Nothing else is to be edited.
+-- It is gold-v12.sql (gold on the 15-minute chart, never sent, README.md v12) made for the 30-minute chart by src/mkgold30.py, each change counted there: the bar's length
+-- 15 -> 30 minutes, the stored row, the mail rows, the subscriptions and the other macdx rows on '30min', the rule id macdx_12_26_9_w600_30min_fade96of120_in_v14, the RUN
+-- row's name 'gold30.sql v14', and the guard's words (the window production judges a bar in: 1 to 20 minutes after the close, freshFor("30min")). THE COMMENTS BELOW THIS
+-- HEADER ARE gold-v12.sql's, unchanged: where they say 15-minute bars, v41 or v12, read 30-minute bars, v48 and v14 (README.md v15).
+-- It recounts the rule (signal-alerts v48, the owner's instruction of 2026-12-02 to judge gold on 30-minute bars, not measured first: at a closed 30-MINUTE bar, the MACD line, the blue line, is
+-- at 96% of the top / bottom edge of the MACD pane of the newest 120 bars and was not one bar earlier in the same 600-bar window; the FADE side: top -> SELL, bottom ->
+-- BUY; the price in is the bar's close; no stop and no target) from the closed bars of the ONE stored row public.live_chart_fallback (XAU/USD, 30min; Twelve Data's own
+-- 30-minute series, written by signal-alerts' reads only: the app's chart makes its 30-minute gold of 15-minute bars and does not write it), and compares the expected
+-- entries with public.signal_alerts (pair XAU/USD, kind signal, interval 30min, rule v14).
+-- The go-live constants GO_LIVE_MS_GOLD (the open of the first 30-minute bar v48 judged) and END_1H_MS_GOLD (the end, open + 1 h, of the last 1-hour bar v47 judged) are
+-- set in src/build.sh (v15) from v48's first answers; while they are markers, the statement does not run. Bars that opened before GO_LIVE_MS_GOLD were judged by v47 on
+-- the 1-hour chart (gold-v11.sql).
+-- The row is the LATEST read: production judged each bar on the row as it was 1 to 20 minutes after the close. No user_id / event_id / e-mail is read; nothing is written.
+-- Result: the same columns as gold-v12.sql: row_type (RUN | SUMMARY | LINE), instrument, bar_open_utc, side, verdict, data (json). See README.md (sections v15, v12, v11 and v7).
