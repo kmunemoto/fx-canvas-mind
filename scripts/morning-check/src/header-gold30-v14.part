@@ -12,7 +12,7 @@
 -- 30-minute series, written by signal-alerts' reads only: the app's chart makes its 30-minute gold of 15-minute bars and does not write it), and compares the expected
 -- entries with public.signal_alerts (pair XAU/USD, kind signal, interval 30min, rule v14).
 -- The go-live constants GO_LIVE_MS_GOLD (the open of the first 30-minute bar v48 judged) and END_1H_MS_GOLD (the end, open + 1 h, of the last 1-hour bar v47 judged) are
--- set in src/build.sh (v15) from v48's first answers; while they are markers, the statement does not run. Bars that opened before GO_LIVE_MS_GOLD were judged by v47 on
+-- set in src/build.sh (v15) from v48's first answers: live_ms 1796203800000 (2026-12-02 09:30 UTC), end_1h_ms 1796205600000 (2026-12-02 10:00 UTC). Bars that opened before GO_LIVE_MS_GOLD were judged by v47 on
 -- the 1-hour chart (gold-v11.sql).
 -- The row is the LATEST read: production judged each bar on the row as it was 1 to 20 minutes after the close. No user_id / event_id / e-mail is read; nothing is written.
 -- Result: the same columns as gold-v12.sql: row_type (RUN | SUMMARY | LINE), instrument, bar_open_utc, side, verdict, data (json). See README.md (sections v15, v12, v11 and v7).

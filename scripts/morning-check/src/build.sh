@@ -140,8 +140,10 @@ $A $O/eurjpy15-v12.min.sql                           head-v7.part syms-eurjpy15-
 #      constants made the 30-minute chart's by mkgold30.py (each change counted; no code line keeps the 15-minute step, '15min' or v12). The go-live markers of
 #      syms-gold-v12.part are given here (G30_LIVE, G30_END: set from v48's first answers, README.md v15.1; until then they stay markers and the statement does not
 #      run). gold-v12's own files stay byte for byte. ----
-G30_LIVE='{{GO_LIVE_MS_GOLD}}'
-G30_END='{{END_1H_MS_GOLD}}'
+# (set 2026-12-02 from v48's first answers, README.md v15.4: v48 first answered at 10:19:00 UTC and judged gold's 30-minute bar opened 09:30; v47 last answered at
+#  10:18:00 and its last judged 1-hour bar of gold opened 09:00, so ended 10:00. One 30-minute bar, 09:30 to 10:00, was judged by both forms.)
+G30_LIVE=1796203800000
+G30_END=1796205600000
 G30_PARTS="head-v7.part syms-gold-v12.part front-gold-v12.part engine-head-v4.part engine-closes.part engine-rec-v4.part back1-v12.part guard-gold-v7.part dayend-gold-v4.part back2-v12.part"
 $A $O/gold30-v14.tmp.sql     header-gold30-v14.part $G30_PARTS --sub SQLNAME=gold30.sql --sub RUN_OTHER_PAIRS= --sub "GO_LIVE_MS_GOLD=$G30_LIVE" --sub "END_1H_MS_GOLD=$G30_END"
 python3 -I mkgold30.py $O/gold30-v14.tmp.sql $O/gold30-v14.sql

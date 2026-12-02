@@ -72,7 +72,28 @@ word, the 30-minute constants in place).
 
 ### v15.4 The constants, files and md5
 
-To be filled at the release (v48's first answers): `G30_LIVE`, `G30_END`, and the md5 and characters of `gold30-v14.sql` / `.min.sql` and `routine/prompt-v15.txt`.
+**The switch** (the main session's read of the run's records in `net._http_response` on 2026-12-02: the version string, and for gold only the fields interval,
+newest, fade.fresh, fade.error, skipped / error, twelve and bars; no price). signal-alerts v47 last answered at 10:18:00 UTC and v48 first at 10:19:00 UTC (the deploy
+run 46859820480, a manual dispatch of `deploy-functions.yml` on main 762d88e, 10:18:41 to 10:19:07 UTC: the push after the merge at 10:12:36 started no run, the reason not
+known). v47's reads of gold's 1-hour chart at 10:01 to 10:18 judged the bar opened 09:00 (fade fresh); from 10:19 the 1-hour chart is read with no fade (for a `'spike'`
+follow), the bar opened 10:00 never judged by the fade: **`G30_END` = `end_1h_ms` = 1796205600000 (2026-12-02 10:00 UTC)**. v48's first read of gold's 30-minute chart,
+at 10:19:00 (19 minutes after the 10:00 close, inside `freshFor("30min")`), judged the bar opened 09:30 (newest 09:30, fresh, no error, Twelve Data's 30-minute series,
+1,055 bars), then each half hour's bar from 10:00 on (by 12:31: the bars opened 10:00, 10:30, 11:00, 11:30 and 12:00, each from a minute after its close, fresh, no
+error, 1,056 bars): **`G30_LIVE` = `live_ms` = 1796203800000 (2026-12-02 09:30 UTC)**. The 30-minute bar 09:30 to 10:00 was judged by both forms (switch_overlap_bars 1,
+switch_gap_bars 0 on key 20261202). Both are written in ONE place, `src/build.sh` (v15), and in the header's comment.
+
+**Run once on the production database** (2026-12-02 12:55 UTC, the main session, key 20261202 not over yet): RUN `gold30.sql v14`, md5 and characters equal to the filled
+file's (b630f31935494fae871febd5a57e614c, 24,723), `go_live_utc` 2026-12-02 09:30, `end_1h_utc` 2026-12-02 10:00; SUMMARY STALE_ROW (the day not over: the row's newest
+closed bar opened 12:00), `switch_overlap_bars` 1, `switch_gap_bars` 0, `macdx_1h_rows_after_end_1h` 0, `other_macdx_1h_rows` 0, 1,056 bars of history (1,025 before
+the day), one subscription; one LINE, a BUY at the bar opened 02:00, `not_mailable` `before_go_live` (before the switch; v47 judged gold on 1 hour then).
+
+**The bench with these constants** (gen_gold12.py ... 30, `MC_TF=30min` sim12.ts with `LIVE_GOLD` 1796203800000, check12.py with `--live-gold 1796203800000 --end-gold
+1796205600000` on the built file; the bench's bars run to 2026-12-31, so key 20261202 is inside them): seeds 5, 3, 1 and 7: **DIFFS 0** (30, 23, 30 and 27 lines), one
+SUMMARY row with a switch overlap a seed. `bench/structure15.py --released`: problems 0.
+
+**Files** (characters as Python counts them; md5 of the bytes): `gold30-v14.sql` 46,074, eb1cc893129c8d7bcadca4165002814d; `gold30-v14.min.sql` 24,719,
+caf314d91f927467a3e22f35c3f0bfc6; `routine/prompt-v15.txt` 31,422 characters, 9ef3d4afea769efda2f09bed637b4ed1. Every other `.sql` of this folder: byte for byte as
+before (md5 of each compared before and after the build).
 
 ### v15.5 How the Routine sends it
 

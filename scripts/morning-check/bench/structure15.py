@@ -50,9 +50,8 @@ if "macdx_15min_rows_other_pairs" in m:
 for pat, n in ((r"(?<![0-9])900000(?![0-9])", 0), (r"'15min'", 0), (r"_in_v12\b", 0), (r"macdx_12_26_9_w600_30min_fade96of120_in_v14", 3), (r"'30min'", 5), (r"'gold30\.sql v14'", 1)):
     if len(re.findall(pat, m)) != n:
         probs.append(f"{pat} x{len(re.findall(pat, m))} (want {n})")
-if RELEASED and len(re.findall(r"\('XAU_USD'::text as symbol, 'XAU/USD'::text as pair, 1 as ord, \d{13}::bigint as live_ms, 2 as d, \d{13}::bigint as end_1h_ms\)", m)) != 1:
-    problems = "syms does not hold 13-digit live_ms and end_1h_ms"
-    probs.append(problems)
+if RELEASED and len(re.findall(r"syms as \(select 'XAU_USD'::text as symbol, 'XAU/USD'::text as pair, 1 as ord, \d{13}::bigint as live_ms, 2 as d, \d{13}::bigint as end_1h_ms\)", m)) != 1:
+    probs.append("syms does not hold 13-digit live_ms and end_1h_ms")
 print(f"gold30-v14: {len(m):,} chars (.min.sql), {len(a):,} (.sql): " + ("ok" if not probs else "; ".join(probs)))
 print(f"problems {len(probs)}")
 sys.exit(1 if probs else 0)

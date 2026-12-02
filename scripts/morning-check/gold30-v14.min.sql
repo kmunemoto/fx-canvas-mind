@@ -8,7 +8,7 @@ to_char((to_timestamp((start_ms + 10800000) / 1000.0) at time zone 'UTC')::date 
 (end_ms - start_ms = 86400000 and start_ms % 86400000 = 75600000) as range_ok
 from p
 ),
-syms as (select 'XAU_USD'::text as symbol, 'XAU/USD'::text as pair, 1 as ord, {{GO_LIVE_MS_GOLD}}::bigint as live_ms, 2 as d, {{END_1H_MS_GOLD}}::bigint as end_1h_ms),
+syms as (select 'XAU_USD'::text as symbol, 'XAU/USD'::text as pair, 1 as ord, 1796203800000::bigint as live_ms, 2 as d, 1796205600000::bigint as end_1h_ms),
 grow0 as (
 select f.bars, f.fetched_at, floor(extract(epoch from f.fetched_at) * 1000)::bigint as fetched_ms
 from public.live_chart_fallback f where f.pair = 'XAU/USD' and f.interval = '30min'

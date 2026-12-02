@@ -12,7 +12,7 @@
 -- 30-minute series, written by signal-alerts' reads only: the app's chart makes its 30-minute gold of 15-minute bars and does not write it), and compares the expected
 -- entries with public.signal_alerts (pair XAU/USD, kind signal, interval 30min, rule v14).
 -- The go-live constants GO_LIVE_MS_GOLD (the open of the first 30-minute bar v48 judged) and END_1H_MS_GOLD (the end, open + 1 h, of the last 1-hour bar v47 judged) are
--- set in src/build.sh (v15) from v48's first answers; while they are markers, the statement does not run. Bars that opened before GO_LIVE_MS_GOLD were judged by v47 on
+-- set in src/build.sh (v15) from v48's first answers: live_ms 1796203800000 (2026-12-02 09:30 UTC), end_1h_ms 1796205600000 (2026-12-02 10:00 UTC). Bars that opened before GO_LIVE_MS_GOLD were judged by v47 on
 -- the 1-hour chart (gold-v11.sql).
 -- The row is the LATEST read: production judged each bar on the row as it was 1 to 20 minutes after the close. No user_id / event_id / e-mail is read; nothing is written.
 -- Result: the same columns as gold-v12.sql: row_type (RUN | SUMMARY | LINE), instrument, bar_open_utc, side, verdict, data (json). See README.md (sections v15, v12, v11 and v7).
@@ -42,7 +42,7 @@ pp as (
 -- gold's 1-hour close from minute 1 to minute 29 after it, spec 6.2). As for the pairs (syms-pairs-v12.part), it tells late 1-hour rows and the switch's gap and overlap;
 -- gold's overlap (a 15-minute bar inside v40's last hour judged by both forms: live_ms before end_1h_ms) is what spec 6.2 expects when v41 first answers from H:06 to H:14.
 -- Until both markers are replaced by those numbers (here, then bash build.sh), the statement does not run: a marker is not SQL.
-syms as (select 'XAU_USD'::text as symbol, 'XAU/USD'::text as pair, 1 as ord, {{GO_LIVE_MS_GOLD}}::bigint as live_ms, 2 as d, {{END_1H_MS_GOLD}}::bigint as end_1h_ms),
+syms as (select 'XAU_USD'::text as symbol, 'XAU/USD'::text as pair, 1 as ord, 1796203800000::bigint as live_ms, 2 as d, 1796205600000::bigint as end_1h_ms),
 -- gold has ONE stored row (the latest read of Twelve Data); the sweep replaces it at every read, so older versions of the row do not exist
 grow0 as (
   select f.bars, f.fetched_at, floor(extract(epoch from f.fetched_at) * 1000)::bigint as fetched_ms
