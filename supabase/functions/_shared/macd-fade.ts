@@ -19,8 +19,9 @@
 //           comes: research/macd90.ts atShare)
 //   entry   on side S when Z(n) is at FADE_SHARE on S and Zp(n) is not. Both cannot hold (the top needs m > 0, the
 //           bottom m < 0). The side is the fade: top SELL, bottom BUY (a share's SELL is a short sale).
-// No entry while the line stays at 96%; it enters again only after a close below 96% and a close back at it. None is
-// skipped. At 0.95 this is v8's zone rule (macd-level.ts decideZoneOnWindow) exactly.
+// No entry while the line stays at the share (v40 to v48: 96%; v49: 100%, the line being the pane's edge itself); it
+// enters again only after a close below the share and a close back at it. None is skipped. At 0.95 this is v8's zone
+// rule (macd-level.ts decideZoneOnWindow) exactly.
 //
 // Pure: no clock, no I/O. One function for the pairs, gold and the shares. Imports macd.ts and macd-level.ts only
 // (not macd-ride.ts). The ids' versions and the charts' intervals are the function's (indicators.ts, stocks.ts; 3.7:
@@ -34,15 +35,25 @@
 // ..._1h_fade96of120_in_v4). v43 (signal-alerts): the 'stockmacd' ids through stockmacdRuleId, one version a chart:
 // fadeRuleId("stockmacd", "15min", 5), v5 as above (every share but 4063.T), and fadeRuleId("stockmacd", "1h", 6),
 // "stockmacd_12_26_9_w600_1h_fade96of120_in_v6" (4063.T).
+//
+// v49 (signal-alerts; the owner, 2026-12-06: 「メールの判断をやっぱり 96% から 100% に到達したらに変更して」, not measured
+// first): FADE_PCT is 100. At s = 1 the line is at the top when m >= top, and since the top is the highest of the
+// line, the signal line, the histogram and 0 over the 120 positions, m among them, that is m === top: the line is
+// itself the pane's top (the bottom alike: m === bottom). The entry is the first close where the line is the pane's
+// edge after a close where it was not. Nothing else of the rule moved. The tag is "fade100of120" and every chart's
+// version went up (indicators.ts MACDH_FADE_VERSION_OF: 15 on every 'macdx' chart; stocks.ts
+// STOCKMACD_FADE_VERSION_OF: 9 on every share chart), so a 100% row's id is never a 96% row's. The 96% ids written up
+// to v48 stay in signal_alerts as they are; the app reads the level back from the id (src/lib/signalAlerts.ts FADE_ID).
+// Nothing of the 100% rule has been measured: the numbers of record (macd-fade-measured.ts) are the 96% rule's.
 
 import { macd, MACD_DEFAULTS } from "./macd.ts";
 import { LEVEL_WINDOW, ZONE_BARS, zoneAt } from "./macd-level.ts";
 
 // how far from the zero line toward the pane's edge the line closes, in percent (a whole number: the rule id says it)
-// and as the share held against (96 / 100, the double 0.96 is)
-export const FADE_PCT = 96;
+// and as the share held against (100 / 100: the double 1). v40 to v48: 96 (0.96)
+export const FADE_PCT = 100;
 export const FADE_SHARE = FADE_PCT / 100;
-// the rule ids' tag: "fade96of120"
+// the rule ids' tag: "fade100of120" (v40 to v48: "fade96of120")
 export const FADE_TAG = `fade${FADE_PCT}of${ZONE_BARS}`;
 
 export type FadeZoneSide = "top" | "bottom";

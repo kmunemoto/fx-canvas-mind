@@ -54,9 +54,19 @@
 // (FADE_NOT_MEASURED_ON_MAILED_TF, below). fadeMeasuredLine, the mail's form of the paragraph, is kept buildable for
 // the two runs (its tests hold section 4.5's text word for word) but is no mail's from v43.
 //
+// v49 (the owner, 2026-12-06: 「メールの判断をやっぱり 96% から 100% に到達したらに変更して」, not measured first): every
+// email is judged at FADE_PCT (100, macd-fade.ts), and the two runs of record were measured at 0.96 (their share).
+// No mail carries a measured paragraph: every pair's mail, EUR/JPY's 15-minute one included, says that the rule at
+// FADE_PCT has not been measured and that the notes' numbers are the earlier rule's (FADE_NOT_MEASURED, below; it
+// replaces v43's FADE_NOT_MEASURED_ON_MAILED_TF, which pointed at the notes' numbers as if they were the rule's).
+// 〔mailedOn〕 (the notes') says the emails are judged at FADE_PCT, that every number of the paragraph was measured at
+// the run's share (MEASURED_PCT) and that the FADE_PCT rule has not been measured. fadeMeasuredLine stays buildable
+// for the two runs (its tests hold section 4.5's text) but is no mail's from v49.
+//
 // It imports nothing from the signal-alerts function (its indicators.ts imports this module, and the notes are built
 // while it loads: an import back would read indicators.ts's constants before they are set). Pure: no clock, no I/O.
 
+import { FADE_PCT } from "./macd-fade.ts";
 import { pairJa } from "./pair-names.ts";
 
 export type FadeLang = "ja" | "en";
@@ -233,13 +243,25 @@ export const FADE_MAILED_TF_OF: Readonly<Record<string, "5min" | "15min">> = {
   "AUD/USD": "5min",
 };
 
-// v43: what a pair's email says in place of a measured paragraph (renderFadeMail, the five pairs on FADE_MAILED_TF):
-// the rule is not measured on 5-minute bars, and the numbers that were measured, on 15-minute and 1-hour bars, are in
-// the app's settings notes (macdxNotes [7] and [8], FADE_MEASURED_NOTES below) and are not 5-minute numbers
-export const FADE_NOT_MEASURED_ON_MAILED_TF: Readonly<Record<FadeLang, string>> = {
-  ja: "この決まりは、5分足ではまだ測っていません（数字はありません）。15分足と1時間足で測った数字は、アプリの設定の注にあります（5分足の数字ではありません）。",
-  en: "This rule has not been measured on 5-minute bars (there are no numbers for them). The numbers measured on 15-minute and 1-hour bars are in the app's settings notes (they are not 5-minute numbers).",
-};
+// v49: the share the two runs of record were measured at, in percent (both runs': 96). A run at another share stops
+// the build (the sentences below speak of one earlier rule).
+export const MEASURED_PCT: number = (() => {
+  const ps = FADE_TFS.map((t) => Math.round(FADE_MEASURED[t].share * 100));
+  if (ps.some((p) => p !== ps[0])) throw new Error(`the measured runs: shares ${ps.join(", ")} differ (one earlier rule is spoken of)`);
+  return ps[0];
+})();
+
+// v49: what every pair's email says in place of a measured paragraph (renderFadeMail; v43's
+// FADE_NOT_MEASURED_ON_MAILED_TF went): the rule at FADE_PCT has not been measured, and the numbers in the app's
+// settings notes (macdxNotes [7] and [8], FADE_MEASURED_NOTES below) are the MEASURED_PCT rule's, on 15-minute and
+// 1-hour bars. FADE_PCT equal to MEASURED_PCT stops the build (the sentence would call the measured rule an earlier one).
+export const FADE_NOT_MEASURED: Readonly<Record<FadeLang, string>> = (() => {
+  if (FADE_PCT === MEASURED_PCT) throw new Error(`FADE_NOT_MEASURED: the emails' rule (${FADE_PCT}%) is the measured one; this sentence would be wrong`);
+  return {
+    ja: `この決まり（${FADE_PCT}%）は、まだ測っていません（数字はありません）。アプリの設定の注にある数字は、前の${MEASURED_PCT}%の決まりを15分足と1時間足で測ったもので、この決まりの数字ではありません。`,
+    en: `This rule (${FADE_PCT}%) has not been measured (there are no numbers for it). The numbers in the app's settings notes were measured on the earlier ${MEASURED_PCT}% rule, on 15-minute and 1-hour bars; they are not this rule's numbers.`,
+  };
+})();
 
 // the part of a summary.json (research/macdfade15.ts summaryOf) the paragraph reads
 export interface FadeSummary {
@@ -375,14 +397,22 @@ const mailedOnOf = (m: FadeMeasured, tf: FadeTf, lang: FadeLang): string => {
   }
   const others = groups.map((g) => g.tf).filter((t) => t !== tf);
   const andEn = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
+  // v49: the emails' share (FADE_PCT) beside the run's (m.share); the same share writes v48's words
+  const pct = Math.round(m.share * 100);
+  const moved = pct !== FADE_PCT;
   if (lang === "ja") {
     const where = groups.map((g) => `${g.pairs.map(pairJa).join("・")}が${barWord(g.tf, "ja")}`).join("、");
     const not = others.map((t) => barWord(t, "ja")).join("・");
-    return `この5ペアのメールは、今は${where}で判定しています。この段落の数字は、どのペアの分も、すべて${here}で測ったもの${not === "" ? "です。" : `で、${not}で測ったものではありません。`}`;
+    if (!moved) {
+      return `この5ペアのメールは、今は${where}で判定しています。この段落の数字は、どのペアの分も、すべて${here}で測ったもの${not === "" ? "です。" : `で、${not}で測ったものではありません。`}`;
+    }
+    return `この5ペアのメールは、今は${where}で、青い線が端の${FADE_PCT}%に届いた足で判定しています。この段落の数字は、どのペアの分も、すべて前の${pct}%の決まりを${here}で測ったもの${not === "" ? "です。" : `で、${not}で測ったものではありません。`}${FADE_PCT}%の決まりは、まだ測っていません。`;
   }
   const where = groups.map((g, i) => (i === 0 ? `The emails of ${andEn(g.pairs)} are now judged on ${barWord(g.tf, "en")} bars` : `those of ${andEn(g.pairs)} on ${barWord(g.tf, "en")} bars`)).join(", and ");
   const not = others.map((t) => barWord(t, "en"));
-  return `${where}. Every number in this paragraph, for every pair, was measured on ${here} bars${not.length === 0 ? "." : `, not on ${not.length === 1 ? not[0] : `${not.slice(0, -1).join(", ")} or ${not[not.length - 1]}`} bars.`}`;
+  const notOn = not.length === 0 ? "" : `, not on ${not.length === 1 ? not[0] : `${not.slice(0, -1).join(", ")} or ${not[not.length - 1]}`} bars`;
+  if (!moved) return `${where}. Every number in this paragraph, for every pair, was measured on ${here} bars${notOn}.`;
+  return `${where}, each at the close where the MACD line reaches ${FADE_PCT}% of the pane's edge. Every number in this paragraph, for every pair, was measured on the earlier ${pct}% rule on ${here} bars${notOn}. The ${FADE_PCT}% rule has not been measured yet.`;
 };
 
 // 〔baseWhat〕 (section 4.5), from the run's chart; the same in the mail and the notes (it holds no 「このメール」)
@@ -455,6 +485,9 @@ const paragraphOf = (lang: FadeLang, pair: string | null, tf: string, m: FadeMea
   const baseMean = signed(need(m.baseMean, "base.all.pipsMean"), 2);
   const chance = chanceOf(m, lang);
   const mailedOn = mailedOnOf(m, tf, lang);
+  // v49: the run's share against the emails' (FADE_PCT): moved, the entry sentence names the earlier rule
+  const pct = Math.round(m.share * 100);
+  const moved = pct !== FADE_PCT;
   const negPairs = negPairsOf(m, lang);
   const from = utcOf(m.from, lang);
   const to = utcOf(m.to, lang);
@@ -481,7 +514,7 @@ const paragraphOf = (lang: FadeLang, pair: string | null, tf: string, m: FadeMea
       `測った数字（5ペア、${from}以後、${to}より前に確定した${bar}、スプレッド込み、docs §${m.sec}）。`,
       mailedOn,
       "過去の GMO の足を読み直して測ったもので、メールの読み込みが失敗した時などは入っていません（その回数は測っていません）。",
-      `${kono}メールの決まりで足の終値で入り、+${TP} pips で利確・損切りなしで持ったとして測りました（オーナーの持ち方です。メールには利確の値段を書いていません）: 合図は${count(f.trades)}回、うち${count(f.tp)}回が+${TP} pips に届きました。`,
+      `${moved ? `前の${pct}%の決まり` : `${kono}メールの決まり`}で足の終値で入り、+${TP} pips で利確・損切りなしで持ったとして測りました（オーナーの持ち方です。メールには利確の値段を書いていません）: 合図は${count(f.trades)}回、うち${count(f.tp)}回が+${TP} pips に届きました。`,
       open
         ? `${count(f.open)}回は${to}の時点でまだ届いておらず、その含み損益は合わせて${open.sum} pips（マイナスが損）、いちばん悪いもので${open.worst} pips、いちばん長いもので${open.longest}持ったままでした（その後は追っていません）。`
         : `${to}の時点でまだ届いていないものはありませんでした。`,
@@ -508,7 +541,7 @@ const paragraphOf = (lang: FadeLang, pair: string | null, tf: string, m: FadeMea
     `Measured (five pairs, ${bar} bars that closed from ${from} up to, not including, ${to}, spread paid, docs §${m.sec}).`,
     mailedOn,
     `The measurement re-reads GMO's past bars; times ${thisE} email's reads failed and the like are not in it (how often: not measured).`,
-    `Entered by ${thisE} email's rule at the bar's close and held with a take profit of +${TP} pips and no stop (the owner's way of holding; ${thisE} email states no take-profit price): ${count(f.trades)} signals, of which ${count(f.tp)} reached +${TP} pips.`,
+    `Entered by ${moved ? `the earlier ${pct}% rule` : `${thisE} email's rule`} at the bar's close and held with a take profit of +${TP} pips and no stop (the owner's way of holding; ${thisE} email states no take-profit price): ${count(f.trades)} signals, of which ${count(f.tp)} reached +${TP} pips.`,
     open
       ? `${count(f.open)} had not reached it by ${to}; their unrealised result was ${open.sum} pips in all (a minus is a loss), the worst ${open.worst} pips, the longest held ${open.longest} (not followed after that).`
       : `None was still short of it by ${to}.`,
@@ -533,7 +566,8 @@ const paragraphOf = (lang: FadeLang, pair: string | null, tf: string, m: FadeMea
 // FADE_NOT_MEASURED_ON_MAILED_TF instead); it is kept buildable for the two runs, and its tests hold section 4.5's text.
 // v46 (the owner, 2026-11-30: 「ユーロ円は15分足」): EUR/JPY's emails are judged on 15-minute bars, so its mail carries
 // the 15-minute run's paragraph again (renderFadeMail, as v41 and v42's 15-minute mails did); the other four pairs'
-// mails still write FADE_NOT_MEASURED_ON_MAILED_TF.
+// mails still write FADE_NOT_MEASURED_ON_MAILED_TF. v49: no mail carries it again (every pair's mail writes
+// FADE_NOT_MEASURED: the runs are the earlier 96% rule's, not the 100% rule's).
 // It throws if `tf` has no run (5min among them), if the run is not `tf`'s, or if `pair` is not among the run's pairs.
 export const fadeMeasuredLine = (lang: FadeLang, pair: string, tf: string, m: FadeMeasured | undefined = runOf(tf)): string => paragraphOf(lang, pair, tf, m);
 

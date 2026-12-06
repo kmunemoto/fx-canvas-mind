@@ -41,7 +41,7 @@ import { ZONE_BARS } from "../_shared/macd-level.ts";
 // chart in the measured module. v43: the five pairs on 5-minute bars, where nothing was measured (the pairs' mail says
 // so, in the measured module's words), gold on 1-hour bars as before
 import { FADE_PCT, FADE_SHARE, fadeRuleId, type FadeEntry, type FadeZoneSide } from "../_shared/macd-fade.ts";
-import { FADE_MAILED_TF, FADE_MAILED_TF_OF, FADE_NOT_MEASURED_ON_MAILED_TF, fadeMeasuredLine } from "../_shared/macd-fade-measured.ts";
+import { FADE_MAILED_TF_OF, FADE_NOT_MEASURED, MEASURED_PCT } from "../_shared/macd-fade-measured.ts";
 import { pineAtr } from "../_shared/pine.ts";
 // #291: the owner's video's way (docs §8.112), the code the chart's marks are drawn with
 import { SWEEPX, sweepCrossOnWindow, sweepPip } from "../_shared/sweep-cross.ts";
@@ -232,9 +232,14 @@ export const MACDH_K = 0.8;
 // '15min'), kept so the ids written up to v42 can still be built. v46: 12 is in
 // force again, EUR/JPY's (the only pair on '15min'). v48: 14 on the 30-minute
 // chart (gold's; no 'macdx' id ever held 14). 11 is no chart's in force from
-// v48 (nothing on '1h'), kept so the ids written up to v47 can still be built
+// v48 (nothing on '1h'), kept so the ids written up to v47 can still be built.
+// v49 (the owner, 2026-12-06: 「メールの判断をやっぱり 96% から 100% に到達したらに
+// 変更して」; _shared/macd-fade.ts FADE_PCT 100): 15 on every chart, with the
+// tag fade100of120 (no 'macdx' id ever held 15). The 96% ids (fade96of120,
+// v11 to v14) are no longer built here: their rows stay in signal_alerts as
+// written, and the app reads the level back from the id
 export type MacdhChart = "5min" | "15min" | "30min" | "1h";
-export const MACDH_FADE_VERSION_OF: Readonly<Record<MacdhChart, number>> = { "5min": 13, "15min": 12, "30min": 14, "1h": 11 };
+export const MACDH_FADE_VERSION_OF: Readonly<Record<MacdhChart, number>> = { "5min": 15, "15min": 15, "30min": 15, "1h": 15 };
 // #291: the video's way (docs §8.112, _shared/sweep-cross.ts): EMA 20 and EMA
 // 80, judged on the 600 closed bars ending at the bar, crosses counted from
 // its 241st, the stop a pip beyond the last five bars, the targets 15 and 20
@@ -1519,7 +1524,8 @@ const goldMeasuredLine = (s: IndicatorSignal, lang: Lang): string => {
 // (#397: the MACD email, a ride in v39, had its own measured paragraph; v40:
 // the fade's is fadeMeasuredLine, _shared/macd-fade-measured.ts; this line is
 // not its; v43: a pair's 5-minute fade mail says it is not measured there in
-// the measured module's own words, FADE_NOT_MEASURED_ON_MAILED_TF)
+// the measured module's own words, FADE_NOT_MEASURED_ON_MAILED_TF; v49: every
+// pair's says the 100% rule is not measured, FADE_NOT_MEASURED)
 const notMeasuredLine = (lang: Lang): string =>
   lang === "en"
     ? "This rule's win rate and its profit or loss a trade have not been measured."
@@ -1640,7 +1646,8 @@ const macdNumbers = (pair: string, end: number | null): ((v: number | null) => s
 // right after the close and 1 and 3 minutes after (gmoIntervalsDue's 5-minute
 // reads; the same words as v41's 15-minute ones); item 9, not measured on
 // 5-minute bars (FADE_NOT_MEASURED_ON_MAILED_TF, the measured module's words:
-// no run's numbers are put in a 5-minute mail); item 10, judging the email on
+// no run's numbers are put in a 5-minute mail; v49: FADE_NOT_MEASURED, below);
+// item 10, judging the email on
 // 5-minute bars the owner's choice (2026-11-26), and the pane the newest 120
 // bars of the 5-minute chart, 120 × 5 minutes = 10 hours (a fact of the pane,
 // not a choice of the owner's), the same as the app's 5-minute chart's (the
@@ -1665,6 +1672,12 @@ const macdNumbers = (pair: string, end: number | null): ((v: number | null) => s
 // chart is made of Twelve Data's 15-minute bars, two to a bar (they should be the
 // same bars; that has not been checked). Item 9 is as before: not measured on
 // gold.
+// v49 (FADE_PCT 100, _shared/macd-fade.ts): every 96 of the text is FADE_PCT's,
+// so the subject, item 2 and item 10 say 100%. Item 9 of every pair's mail is
+// the measured module's FADE_NOT_MEASURED (the 100% rule has not been measured;
+// the notes' numbers are the earlier 96% rule's), EUR/JPY's 15-minute mail
+// included (v46 to v48 carried the 96% run's paragraph there); gold's says the
+// same after its own not-measured sentence.
 const renderFadeMail = (s: IndicatorSignal, lang: Lang): Mail => {
   if (!isMacdhChart(s.pair, s.interval)) {
     throw new Error(`the MACD fade's email: ${s.pair} is not judged on "${s.interval}" (its chart is ${MACDH_INTERVAL_OF[s.pair] ?? "none"})`);
@@ -1673,9 +1686,9 @@ const renderFadeMail = (s: IndicatorSignal, lang: Lang): Mail => {
   if (!gold && FADE_MAILED_TF_OF[s.pair] !== s.interval) {
     throw new Error(`the MACD fade's email: ${s.pair}'s text is written for "${FADE_MAILED_TF_OF[s.pair] ?? "none"}", not "${s.interval}"`);
   }
-  // item 9 of a pair's mail: not measured on 5-minute bars, or the measured run's paragraph on its own chart (v46:
-  // EUR/JPY's 15-minute mail)
-  const measured = (l: Lang) => (s.interval === FADE_MAILED_TF ? FADE_NOT_MEASURED_ON_MAILED_TF[l] : fadeMeasuredLine(l, s.pair, s.interval));
+  // item 9 of a pair's mail (v49): the rule at FADE_PCT has not been measured, and the notes' numbers are the earlier
+  // rule's (every pair alike; v46's EUR/JPY 15-minute mail carried the 96% run's paragraph, which is not this rule's)
+  const measured = (l: Lang) => FADE_NOT_MEASURED[l];
   const f = s.fade ?? null;
   const d = decimalsOf(s.pair);
   const px = (v: number | null | undefined) => (v === null || v === undefined || !Number.isFinite(v) ? "—" : v.toFixed(d));
@@ -1711,7 +1724,7 @@ const renderFadeMail = (s: IndicatorSignal, lang: Lang): Mail => {
         : "This email is judged and sent at the reads right after the bar closes and 1 and 3 minutes after (how long it takes to arrive has not been measured).") +
         " The price when it arrives may differ from the close above (the difference has not been measured). Bars that close in the weekend pause (Friday 21:00 to Sunday 22:00 UTC) are not judged.",
       gold
-        ? "Not measured on gold (its bars are Twelve Data's, with no separate bid and ask). The numbers measured on the five pairs are in the app's settings notes."
+        ? `Not measured on gold (its bars are Twelve Data's, with no separate bid and ask). This rule (${FADE_PCT}%) has not been measured on any pair either; the numbers in the app's settings notes were measured on the earlier ${MEASURED_PCT}% rule on the five pairs, and are not this rule's numbers.`
         : measured("en"),
       gold
         ? `This rule is Sextant's own, not a published indicator. ${FADE_PCT}%, judging at the bar's close, judging the email on ${tf} bars, the fade side and stating no take-profit or stop price are the app owner's choices. The MACD pane (the newest ${ZONE_BARS} bars) is the same as the app's ${tf} chart's.`
@@ -1741,7 +1754,7 @@ const renderFadeMail = (s: IndicatorSignal, lang: Lang): Mail => {
       : "このメールは、足の確定の直後・1分後・3分後の読み込みで判定して送ります（実際に何分で届くかは測っていません）。") +
       "届いた時の値段は、上の終値と違うことがあります（その差は測っていません）。週末の止まっている時間（日本時間 土曜6:00〜月曜7:00）に確定した足は判定しません。",
     gold
-      ? "金では測っていません（足は Twelve Data のもので、売値・買値の別はありません）。5ペアで測った数字は、アプリの設定の注にあります。"
+      ? `金では測っていません（足は Twelve Data のもので、売値・買値の別はありません）。この決まり（${FADE_PCT}%）は、ほかのペアでもまだ測っていません。アプリの設定の注にある数字は、前の${MEASURED_PCT}%の決まりを5ペアで測ったもので、この決まりの数字ではありません。`
       : measured("ja"),
     gold
       ? `この決まりは Sextant 独自のもので、公開されているインジケーターではありません。${FADE_PCT}%・足の確定で判定すること・メールを${tf}で判定すること・逆張りの向き・利確と損切りの値段を書かないことは、アプリのオーナーが決めたものです。MACD の枠（新しい${ZONE_BARS}本）は、アプリの${tf}のチャートの枠と同じです。`
