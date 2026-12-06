@@ -15,6 +15,12 @@
 //   START, END, LOAD_FROM   the study's (defaults 2024-01-01T00:00:00Z, 2026-11-10T21:00:00Z, and LOAD_FROM
 //             2023-10-01T00:00:00Z for 1h, 2023-12-01T00:00:00Z for 15min, as .github/workflows/macdfade15.yml)
 //   SHARE is not read: the function's share is FADE_SHARE, and the study's summary.json must say it ran at it.
+//   v49 (signal-alerts v49, 2026-12-06; the owner: 「メールの判断をやっぱり 96% から 100% に到達したらに変更して」, not
+//   measured first): the emails' share, FADE_SHARE, is 1, and no study was run at it; the studies of record ran at
+//   0.96. The check holds the shared code the email runs, closeEntryAt (fadeCloseEntryAt is closeEntryAt at
+//   FADE_SHARE), at the share the study's summary.json says it ran at (a number above 0, at most 1), and prints that
+//   the emails' share is not the study's (that rule is not measured). Up to v48 the two were the same, 0.96, and a
+//   study at another share stopped the check.
 //
 // The five pairs' bars of the TF are loaded exactly as the study loads them (research/macdfade15.ts loadFiles and
 // chartOf, :85-95, :1057-1069): loadTf(src, pair, TF, LOAD_FROM, END, st, weekendOutOf("inside")) → quotesOf →
@@ -34,7 +40,7 @@ import type { QuoteCandle } from "../supabase/functions/track-outcomes/quotes.ts
 import { isPossiblyClosed } from "../supabase/functions/_shared/market-hours.ts";
 import { LEVEL_WINDOW, zoneAt } from "../supabase/functions/_shared/macd-level.ts";
 import { macd } from "../supabase/functions/_shared/macd.ts";
-import { closeZonesAt, FADE_SHARE, type FadeZone, fadeCloseEntryAt } from "../supabase/functions/_shared/macd-fade.ts";
+import { closeEntryAt, closeZonesAt, FADE_SHARE, type FadeZone } from "../supabase/functions/_shared/macd-fade.ts";
 import { ridePaidAt } from "../supabase/functions/signal-alerts/indicators.ts";
 import { newLoadStats, type Source } from "./ownerhold-data.ts";
 import { loadTf, quotesOf } from "./trend-data.ts";
@@ -88,7 +94,15 @@ const check = async (bad: (m: string) => void) => {
   const summary = JSON.parse(await Deno.readTextFile(`${OUT}/summary.json`));
   const meta = summary.meta ?? {};
   if (meta.tf !== TF) bad(`the study's summary.json says tf ${JSON.stringify(meta.tf)}, not ${JSON.stringify(TF)}`);
-  if (meta.share !== FADE_SHARE) bad(`the study's summary.json says share ${meta.share}; the function's is ${FADE_SHARE}: not the same rule`);
+  // v49: the shared code at the study's share (the emails' share, FADE_SHARE, is not measured when it is another)
+  const share: number = meta.share;
+  if (typeof share !== "number" || !(share > 0 && share <= 1)) {
+    bad(`the study's summary.json says share ${JSON.stringify(meta.share)}: not a share above 0 and at most 1`);
+    return;
+  }
+  if (share !== FADE_SHARE) {
+    console.log(`note: the emails' share is ${FADE_SHARE} (FADE_SHARE); the study ran at ${share}. The shared code (closeEntryAt) is checked at ${share}; the rule at ${FADE_SHARE} has not been measured`);
+  }
   if (meta.start !== iso(START) || meta.end !== iso(END) || meta.loadFrom !== iso(LOAD_FROM)) {
     bad(`the study's period ${meta.loadFrom} / ${meta.start} / ${meta.end} is not this check's ${iso(LOAD_FROM)} / ${iso(START)} / ${iso(END)} (LOAD_FROM / START / END)`);
   }
@@ -146,7 +160,7 @@ const check = async (bad: (m: string) => void) => {
       if (n < W - 1) {
         c.short++;
         // fewer than 600 closes: the function reads nothing
-        if (fadeCloseEntryAt(closes.slice(0, n + 1)) !== null) bad(`${pair}|${iso(t[n])}: an entry on ${n + 1} closes`);
+        if (closeEntryAt(closes.slice(0, n + 1), share) !== null) bad(`${pair}|${iso(t[n])}: an entry on ${n + 1} closes`);
         continue;
       }
       const w = closes.slice(n - (W - 1), n + 1);
@@ -164,7 +178,7 @@ const check = async (bad: (m: string) => void) => {
         continue;
       }
       c.judged++;
-      const e = fadeCloseEntryAt(w);
+      const e = closeEntryAt(w, share);
       if (e === null) continue;
       if (!mailedAt(T0)) {
         c.notMailed++;
@@ -229,7 +243,7 @@ const check = async (bad: (m: string) => void) => {
 };
 
 if (import.meta.main) {
-  console.log(`== the shipped function (fadeCloseEntryAt at ${FADE_SHARE}, ridePaidAt) against the study's ${OUT}; tf ${TF}, mode ${MODE}, loadFrom ${iso(LOAD_FROM)} start ${iso(START)} end ${iso(END)}`);
+  console.log(`== the shipped function (closeEntryAt at the study's share, the emails' FADE_SHARE being ${FADE_SHARE}; ridePaidAt) against the study's ${OUT}; tf ${TF}, mode ${MODE}, loadFrom ${iso(LOAD_FROM)} start ${iso(START)} end ${iso(END)}`);
   const diffs: string[] = [];
   await check((msg) => diffs.push(msg));
   if (diffs.length) {
