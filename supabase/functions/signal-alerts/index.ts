@@ -567,7 +567,12 @@ import type { Candle } from "../analyze/indicators.ts";
 // close, kept in live_chart_fallback under '30min', mailed under macdx_12_26_9_w600_30min_fade96of120_in_v14; its
 // follows are its '30min' rows (a twin of each '1h' row is added by hand before the release). The five pairs and the
 // shares as in v47.
-const FUNCTION_VERSION = "signal-alerts-v48-2026-12-02";
+// v49 (the owner, 2026-12-06: 「メールの判断をやっぱり 96% から 100% に到達したらに変更して」, not measured first): every
+// MACD fade email (the five pairs, gold and the shares) is judged at 100% (_shared/macd-fade.ts FADE_PCT): the first
+// close where the MACD line is itself the edge (the highest or the lowest of the line, the signal line, the histogram
+// and 0) of the newest 120 bars' pane after a close where it was not. The charts, the reads and the subscriptions are
+// v48's. The ids are new (fade100of120: 'macdx' v15, 'stockmacd' v9); every mail says the 100% rule is not measured.
+const FUNCTION_VERSION = "signal-alerts-v49-2026-12-06";
 
 const MIN = 60_000;
 // What one sweep may spend on the feed before it stops starting new charts

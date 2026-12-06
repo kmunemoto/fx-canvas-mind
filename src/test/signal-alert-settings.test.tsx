@@ -10,6 +10,9 @@ vi.mock("@/lib/supabase", () => ({ supabase: {} }));
 import SignalAlertSettings from "../components/SignalAlertSettings";
 import { ja } from "../lib/i18n/ja";
 import { en } from "../lib/i18n/en";
+// v49: the same, for the describe that puts v48's words back (view48)
+const jaNow = ja;
+const enNow = en;
 import { AlertRequestError, indicatorChartOffered, normalizeAlertSettings, type AlertSettings } from "../lib/signalAlerts";
 import {
   INDICATOR_INTERVALS,
@@ -267,18 +270,56 @@ const V48_NOTE0 = {
     "The price when it arrives may differ from the price in the email (the difference has not been measured). " +
     V43_NOTE0_HISTORY.en,
 };
-// v43's 〔mailedOn〕 in the notes' two measured paragraphs (the measured module's, pinned word for word in
-// src/test/macd-fade.test.ts)
+// the 〔mailedOn〕 in the notes' two measured paragraphs (the measured module's, pinned word for word in
+// src/test/macd-fade.test.ts): v43's, v46's charts; v49's, the emails judged at 100% and every number the earlier 96%
+// rule's, the 100% rule not measured
 const V43_MAILED_ON = {
   "15min": {
-    ja: "この5ペアのメールは、今はドル/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルが5分足、ユーロ/円が15分足で判定しています。この段落の数字は、どのペアの分も、すべて15分足で測ったもので、5分足で測ったものではありません。",
-    en: "The emails of USD/JPY, AUD/JPY, EUR/USD and AUD/USD are now judged on 5-minute bars, and those of EUR/JPY on 15-minute bars. Every number in this paragraph, for every pair, was measured on 15-minute bars, not on 5-minute bars.",
+    ja: "この5ペアのメールは、今はドル/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルが5分足、ユーロ/円が15分足で、青い線が端の100%に届いた足で判定しています。この段落の数字は、どのペアの分も、すべて前の96%の決まりを15分足で測ったもので、5分足で測ったものではありません。100%の決まりは、まだ測っていません。",
+    en: "The emails of USD/JPY, AUD/JPY, EUR/USD and AUD/USD are now judged on 5-minute bars, and those of EUR/JPY on 15-minute bars, each at the close where the MACD line reaches 100% of the pane's edge. Every number in this paragraph, for every pair, was measured on the earlier 96% rule on 15-minute bars, not on 5-minute bars. The 100% rule has not been measured yet.",
   },
   "1h": {
-    ja: "この5ペアのメールは、今はドル/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルが5分足、ユーロ/円が15分足で判定しています。この段落の数字は、どのペアの分も、すべて1時間足で測ったもので、5分足・15分足で測ったものではありません。",
-    en: "The emails of USD/JPY, AUD/JPY, EUR/USD and AUD/USD are now judged on 5-minute bars, and those of EUR/JPY on 15-minute bars. Every number in this paragraph, for every pair, was measured on 1-hour bars, not on 5-minute or 15-minute bars.",
+    ja: "この5ペアのメールは、今はドル/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルが5分足、ユーロ/円が15分足で、青い線が端の100%に届いた足で判定しています。この段落の数字は、どのペアの分も、すべて前の96%の決まりを1時間足で測ったもので、5分足・15分足で測ったものではありません。100%の決まりは、まだ測っていません。",
+    en: "The emails of USD/JPY, AUD/JPY, EUR/USD and AUD/USD are now judged on 5-minute bars, and those of EUR/JPY on 15-minute bars, each at the close where the MACD line reaches 100% of the pane's edge. Every number in this paragraph, for every pair, was measured on the earlier 96% rule on 1-hour bars, not on 5-minute or 15-minute bars. The 100% rule has not been measured yet.",
   },
 } as const;
+
+// v49 (signal-alerts v49; the owner, 2026-12-06: 「メールの判断をやっぱり 96% から 100% に到達したらに変更して」, not
+// measured first): every 「96%」 / "96%" of the fade's and the shares' screen texts is 「100%」 / "100%" now (no text held
+// "100%" before v49); macdxNotes [0] ends with the switch's sentence (V49_NOTE0_ADD); the fade tab's intro says the
+// notes' numbers are the earlier 96% rule's and the 100% rule is measured nowhere (V49_INTRO_MEASURED, [v48's, v49's]);
+// [7] and [8] are the measured module's (FADE_MEASURED_NOTES, v49's 〔mailedOn〕). back49 puts v48's words back (the two
+// sentences, then every "100%" to "96%"), [7] and [8] left as they are; view48 does it to a whole dictionary, for the
+// describe that holds the screen's texts to the spec files
+const V49_NOTE0_ADD = {
+  ja: "2026年12月6日〈UTC〉に、メールの判断を96%から100%（青い線が枠の端そのものになった足）に変えました（100%の決まりは測っていません）。",
+  en: " On 6 December 2026 (UTC) the email moved from 96% to 100% (the bar where the blue line is itself the edge of the pane); the 100% rule has not been measured.",
+};
+const V49_INTRO_MEASURED = {
+  ja: ["5ペアを15分足と1時間足で測った数字は下の注にあり、4ペアのメールを判定する5分足では測っていません（ユーロ/円のメールを判定する15分足は、測った時間足です）。", "5ペアを15分足と1時間足で測った数字が下の注にありますが、前の96%の決まりのもので、今の100%の決まりは、どのペア・時間足でも測っていません。"],
+  en: ["Measured on the five pairs on 15-minute and on 1-hour bars (see the notes below), not on the 5-minute bars four pairs' emails are judged on (EUR/JPY's are judged on 15-minute bars, a timeframe measured); not measured on gold.", "The numbers measured on the five pairs on 15-minute and on 1-hour bars (see the notes below) are the earlier 96% rule's; the 100% rule has not been measured on any pair or timeframe. Not measured on gold."],
+} as const;
+const back49 = (t: string, lang: "ja" | "en"): string => {
+  if (t === FADE_MEASURED_NOTES["15min"][lang] || t === FADE_MEASURED_NOTES["1h"][lang]) return t;
+  let x = t;
+  for (const [v48, v49] of [["", V49_NOTE0_ADD[lang]], V49_INTRO_MEASURED[lang]] as const) {
+    const n = x.split(v49).length - 1;
+    expect(n, v49.slice(0, 40)).toBeLessThanOrEqual(1);
+    if (n === 1) x = x.replace(v49, v48);
+  }
+  return x.split("100%").join("96%");
+};
+const view48 = <T,>(d: T, lang: "ja" | "en"): T => {
+  const go = (v: unknown): unknown => {
+    if (typeof v === "string") return back49(v, lang);
+    if (typeof v === "function") return (...a: unknown[]) => go((v as (...b: unknown[]) => unknown)(...a));
+    if (Array.isArray(v)) return v.map(go);
+    if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, w]) => [k, go(w)]));
+    return v;
+  };
+  return go(d) as T;
+};
+const V49_NOTE0 = { ja: V48_NOTE0.ja + V49_NOTE0_ADD.ja, en: V48_NOTE0.en + V49_NOTE0_ADD.en };
 
 // v43's pin of the charts (v41's perPairLeft, for v43's map): a text that names the fade's chart names the five
 // pairs' 5-minute chart and gold's 1-hour chart, never a pair on 15-minute or 1-hour bars as its chart now. Once the
@@ -784,22 +825,23 @@ describe("#275 the MACD ride (once the peak-and-valley rule) in the email-alert 
     fireEvent.click(await screen.findByTestId("signal-alerts-rule-macdx"));
     expect(screen.getByTestId("signal-alerts-rule-macdx").textContent).toBe("MACD の逆張り");
     const intro = screen.getByTestId("signal-alerts-indicator-intro").textContent!;
-    // the MACD fade (research/macdfade15min-prod-spec.md section 5): one email when the blue line closes at 96% with the
-    // bar before not at 96%, the fade side, the price in, no take-profit and no stop price, whose choices these are
+    // the MACD fade (research/macdfade15min-prod-spec.md section 5): one email when the blue line closes at 100% (v49; 96% up to v48) with the
+    // bar before not at it, the fade side, the price in, no take-profit and no stop price, whose choices these are
     // (the timeframes the owner's too), on each pair's own chart (v43: the five pairs on 5-minute bars, gold on 1-hour
     // bars; the pane 120 bars of the timeframe, 10 hours on 5-minute bars)
     expect(intro).toBe(ja.alerts.indicatorIntro.macdx);
     expect(intro).toContain("MACD(12・26・9)の青い線を使った、逆張りのサインです。");
     expect(intro).toContain(
-      "足が確定した時に、青い線が、新しい120本の MACD の枠の上の端（青い線・オレンジの線・棒のうち一番高い所）の96%以上（0の線から測って）にいて、一つ前の足の終わりでは96%に届いていなかった時は売り（SELL）、下の端（一番低い所）の96%以上にいて、一つ前の足の終わりでは96%に届いていなかった時は買い（BUY）です（上の端で売り、下の端で買いの、逆張りの向きです）。",
+      "足が確定した時に、青い線が、新しい120本の MACD の枠の上の端（青い線・オレンジの線・棒のうち一番高い所）の100%以上（0の線から測って）にいて、一つ前の足の終わりでは100%に届いていなかった時は売り（SELL）、下の端（一番低い所）の100%以上にいて、一つ前の足の終わりでは100%に届いていなかった時は買い（BUY）です（上の端で売り、下の端で買いの、逆張りの向きです）。",
     );
     expect(intro).toContain("メールは1つの足で1通だけで、入りの値段（5ペアは、売りはその足の終値の売値、買いは買値。金はその足の終値）を書きます。");
-    expect(intro).toContain("青い線が96%以上にいる間は、次のメールは送りません。一度96%より下で確定し、また96%以上で確定した時に、次のメールを送ります。");
+    expect(intro).toContain("青い線が100%以上にいる間は、次のメールは送りません。一度100%より下で確定し、また100%以上で確定した時に、次のメールを送ります。");
     expect(intro).toContain("同じチャート・同じ向きに前の合図があっても、次の合図は送ります。");
     expect(intro).toContain(NO_TP_JA);
     expect(intro).toContain("ドル/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルの5分足と、ユーロ/円の15分足と、金（XAU/USD）の30分足だけです（時間足は、オーナーが選びました）。");
     expect(intro).toContain(OWNER_INTRO_JA);
-    expect(intro).toContain("5ペアを15分足と1時間足で測った数字は下の注にあり、4ペアのメールを判定する5分足では測っていません（ユーロ/円のメールを判定する15分足は、測った時間足です）。金では測っていません。");
+    // v49: the notes' numbers are the earlier 96% rule's; the 100% rule is measured on no pair or timeframe
+    expect(intro).toContain(`${V49_INTRO_MEASURED.ja[1]}金では測っていません。`);
     // each pair's own chart named (v43: the five on 5 minutes, gold on 1 hour), never the five pairs and gold on one
     expect(chartWordsLeft(intro, "ja")).toEqual([]);
     // nothing of v9's two emails (in at 90%, the notice, email 2 at 96%), nor of the rules before it
@@ -1041,7 +1083,8 @@ describe("#275 the MACD ride (once the peak-and-valley rule) in the email-alert 
     // on 15), and when its closes are judged (the pairs at the reads 0, 1 and 3 minutes after each close, gold from 1
     // to 30 minutes after the close); how long the mail takes is not measured; and the charts before the move (v41's
     // 〔switch〕, 2026-11-20, among them; v46: EUR/JPY on 5 minutes before 2026-11-30)
-    expect(items[0]).toBe(V48_NOTE0.ja);
+    // v49: and the switch from 96% to 100% at its end
+    expect(items[0]).toBe(V49_NOTE0.ja);
     expect(items[0]).toContain(`（2026年11月18日から${SWITCH_JA}〈UTC〉までは1時間足）`);
     // gold's Twelve Data notes, v40's word for word (re-read until half an hour after the close). v48: gold's 30-minute
     // bars are Twelve Data's own series, kept by the server only (the chart makes its 30-minute gold of 15-minute bars,
@@ -1059,20 +1102,20 @@ describe("#275 the MACD ride (once the peak-and-valley rule) in the email-alert 
     expect(items[2]).toBe("金の足は、確定の直後（数秒後〜1分後）に読んだ足が、あとで読み直した足と同じかは、まだ確かめていません。金の30分足を、本番で確定の何秒後に送るかも、まだ見ていません。");
     // rewritten: the rule of 2.1-2.2 and the fade side; one email a bar, none more while the line stays, no skip; the price
     expect(items[3]).toBe(
-      "確定した足で、青い線（MACD）が、その足までの新しい120本の MACD の枠の上の端の96%以上にいて、一つ前の足の終わりでは96%に届いていなかった時は売り、枠の下の端の96%以上にいて、一つ前の足の終わりでは96%に届いていなかった時は買いです（どちらも0の線から測ります。上の端で売り、下の端で買いの、逆張りの向きです）。" +
+      "確定した足で、青い線（MACD）が、その足までの新しい120本の MACD の枠の上の端の100%以上にいて、一つ前の足の終わりでは100%に届いていなかった時は売り、枠の下の端の100%以上にいて、一つ前の足の終わりでは100%に届いていなかった時は買いです（どちらも0の線から測ります。上の端で売り、下の端で買いの、逆張りの向きです）。" +
         "枠の上の端は、その120本の青い線・オレンジの線（シグナル）・棒（ヒストグラム）のうち一番高い値で、どれも0より上に無い時は0です。下の端は一番低い値で、どれも0より下に無い時は0です（チャートの MACD の枠と同じ決め方です）。" +
-        "端がオレンジの線や棒で決まっている時は、青い線がその96%まで行かないと出ません。96%の所に届いたかは、青い線だけで見ます（オレンジの線と棒は、端を決めるのにだけ使います）。" +
+        "端がオレンジの線や棒で決まっている時は、青い線がその100%まで行かないと出ません。100%の所に届いたかは、青い線だけで見ます（オレンジの線と棒は、端を決めるのにだけ使います）。" +
         "MACD は、判定する足で終わる600本の足から計算し、一つ前の足の終わりも、同じ600本の中で見ます。オレンジの線とのクロスは待ちません。" +
-        "メールは1つの足で1通だけです。青い線が96%以上にいる間は、次のメールは送りません。一度96%より下で確定し、また96%以上で確定した時に、次のメールを送ります。同じチャート・同じ向きに前の合図があっても、次の合図は送ります。" +
+        "メールは1つの足で1通だけです。青い線が100%以上にいる間は、次のメールは送りません。一度100%より下で確定し、また100%以上で確定した時に、次のメールを送ります。同じチャート・同じ向きに前の合図があっても、次の合図は送ります。" +
         "入りの値段は、5ペアは、売りはその足の終値の売値、買いは買値で、金はその足の終値です（金には売値・買値の別はありません）。ほかのペアは選べません。",
     );
-    // stay: the zoom note; the pane-margin and unrounded notes naming 96% only, the pane-margin note's last sentence the
+    // stay: the zoom note; the pane-margin and unrounded notes naming 100% only, the pane-margin note's last sentence the
     // closed bars'
     expect(items[4]).toBe("チャートを拡大・縮小すると MACD の枠の高さは変わりますが、メールはいつも新しい120本で決めます。チャートの MACD は、チャートが読んだ足から計算するので、メールの600本で出した値とわずかに違うことがあります。");
     expect(items[5]).toBe(
-      "チャートは、MACD の枠を描く時に、上と下に枠の高さの8%ずつ余白を足しますが、メールの枠の端には、この余白を入れていません。そのため、画面で青い線が、描かれた枠の端から見て、メールの96%の所より内側に見えることがあります。また、チャートは作っている途中の足（まだ確定していない足）も入れて枠を決めます。メールは、確定した足までの新しい120本で決めます。",
+      "チャートは、MACD の枠を描く時に、上と下に枠の高さの8%ずつ余白を足しますが、メールの枠の端には、この余白を入れていません。そのため、画面で青い線が、描かれた枠の端から見て、メールの100%の所より内側に見えることがあります。また、チャートは作っている途中の足（まだ確定していない足）も入れて枠を決めます。メールは、確定した足までの新しい120本で決めます。",
     );
-    expect(items[6]).toBe("青い線と96%の所は、丸めない値で比べます。チャートは MACD を丸めて見せる（円のペアは小数3桁、金は小数2桁）ので、96%の所のすぐ手前は、画面では届いて見えても出ないことがあります。");
+    expect(items[6]).toBe("青い線と100%の所は、丸めない値で比べます。チャートは MACD を丸めて見せる（円のペアは小数3桁、金は小数2桁）ので、100%の所のすぐ手前は、画面では届いて見えても出ないことがあります。");
     // in place of v9's numbers: the two measured paragraphs' notes' version (4.5), word for word as the function's shared
     // code builds them, [7] the 15-minute run's (44535888012) and [8] the 1-hour run's (44555599946), each with its
     // 〔mailedOn〕; then gold not measured (no number)
@@ -1083,7 +1126,9 @@ describe("#275 the MACD ride (once the peak-and-valley rule) in the email-alert 
     expect(items[8]).toContain(`確定した1時間足、スプレッド込み、docs §8.156）。${V43_MAILED_ON["1h"].ja}`);
     expect(items[8]).toContain("合図は1,490回、うち1,468回が+10 pips に届きました。22回は2026年11月10日 21:00（UTC）の時点でまだ届いておらず、その含み損益は合わせて-9,820.9 pips（マイナスが損）");
     for (const k of [7, 8]) {
-      expect(items[k]).toContain("メールの決まりで足の終値で入り、");
+      // v49: entered by the earlier 96% rule (the measured one), not the email's
+      expect(items[k]).toContain("前の96%の決まりで足の終値で入り、");
+      expect(items[k]).not.toContain("メールの決まりで");
       expect(items[k]).not.toContain("このメールの決まりで");
       expect(items[k]).not.toContain("このメールでは判定しないので");
     }
@@ -1358,17 +1403,17 @@ describe("#275 the MACD ride (once the peak-and-valley rule) in the email-alert 
   const NO_TP_JA = "利確の値段も損切りの値段もありません。これはこの決まりの作りで、損切りをしないことを勧めるものではありません。";
   const NO_TP_EN = "There is no take-profit price and no stop price. That is how this rule is built; it is not advice to hold without a stop.";
   const OWNER_INTRO_JA =
-    "この決まりは Sextant 独自のもので、公開されているインジケーターではありません。96%・足の確定で判定すること・時間足・逆張りの向き・利確と損切りの値段を書かないことは、アプリのオーナーが決めたものです。MACD の枠は、その時間足の新しい120本（5分足では120本 × 5分 = 10時間、15分足では120本 × 15分 = 30時間）で、アプリのその時間足のチャートの枠と同じです。";
+    "この決まりは Sextant 独自のもので、公開されているインジケーターではありません。100%・足の確定で判定すること・時間足・逆張りの向き・利確と損切りの値段を書かないことは、アプリのオーナーが決めたものです。MACD の枠は、その時間足の新しい120本（5分足では120本 × 5分 = 10時間、15分足では120本 × 15分 = 30時間）で、アプリのその時間足のチャートの枠と同じです。";
   const OWNER_INTRO_EN =
-    "This rule is Sextant's own, not a published indicator. 96%, judging at the bar's close, the timeframes, the fade side and stating no take-profit or stop price are the app owner's choices. The MACD pane is the newest 120 bars of the timeframe (on 5-minute bars, 120 × 5 minutes = 10 hours; on 15-minute bars, 120 × 15 minutes = 30 hours), the same as the app's chart's on that timeframe.";
+    "This rule is Sextant's own, not a published indicator. 100%, judging at the bar's close, the timeframes, the fade side and stating no take-profit or stop price are the app owner's choices. The MACD pane is the newest 120 bars of the timeframe (on 5-minute bars, 120 × 5 minutes = 10 hours; on 15-minute bars, 120 × 15 minutes = 30 hours), the same as the app's chart's on that timeframe.";
   const OWNER_NOTES_JA =
-    "この決まりは Sextant 独自のもので、公開されているインジケーターではありません。96%・足の確定で判定すること・時間足（ドル/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルは5分足、ユーロ/円は15分足、金は30分足）・逆張りの向き・利確と損切りの値段を書かないことは、アプリのオーナーが決めたものです。MACD の枠は、その時間足の新しい120本（5分足では120本 × 5分 = 10時間、15分足では120本 × 15分 = 30時間）で、アプリのその時間足のチャートの枠と同じです。";
+    "この決まりは Sextant 独自のもので、公開されているインジケーターではありません。100%・足の確定で判定すること・時間足（ドル/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルは5分足、ユーロ/円は15分足、金は30分足）・逆張りの向き・利確と損切りの値段を書かないことは、アプリのオーナーが決めたものです。MACD の枠は、その時間足の新しい120本（5分足では120本 × 5分 = 10時間、15分足では120本 × 15分 = 30時間）で、アプリのその時間足のチャートの枠と同じです。";
   const OWNER_NOTES_EN =
-    "This rule is Sextant's own, not a published indicator. 96%, judging at the bar's close, the timeframes (5-minute bars for USD/JPY, AUD/JPY, EUR/USD and AUD/USD, 15-minute bars for EUR/JPY, 30-minute bars for gold), the fade side and stating no take-profit or stop price are the app owner's choices. The MACD pane is the newest 120 bars of the timeframe (on 5-minute bars, 120 × 5 minutes = 10 hours; on 15-minute bars, 120 × 15 minutes = 30 hours), the same as the app's chart's on that timeframe.";
+    "This rule is Sextant's own, not a published indicator. 100%, judging at the bar's close, the timeframes (5-minute bars for USD/JPY, AUD/JPY, EUR/USD and AUD/USD, 15-minute bars for EUR/JPY, 30-minute bars for gold), the fade side and stating no take-profit or stop price are the app owner's choices. The MACD pane is the newest 120 bars of the timeframe (on 5-minute bars, 120 × 5 minutes = 10 hours; on 15-minute bars, 120 × 15 minutes = 30 hours), the same as the app's chart's on that timeframe.";
   const STOCK_OWNER_JA =
-    "この決まりは Sextant 独自のもので、公開されているインジケーターではありません。96%・足の確定で判定すること・株を15分足で判定すること・MACD の枠を15分足の新しい120本にすること・逆張りの向き（株にも当てはめること）・利確と損切りの値段を書かないことは、アプリのオーナーが決めたものです。この枠は、アプリの15分足のチャートの枠と同じです。";
+    "この決まりは Sextant 独自のもので、公開されているインジケーターではありません。100%・足の確定で判定すること・株を15分足で判定すること・MACD の枠を15分足の新しい120本にすること・逆張りの向き（株にも当てはめること）・利確と損切りの値段を書かないことは、アプリのオーナーが決めたものです。この枠は、アプリの15分足のチャートの枠と同じです。";
   const STOCK_OWNER_EN =
-    "This rule is Sextant's own, not a published indicator. 96%, judging at the bar's close, judging shares on 15-minute bars, the MACD pane of the newest 120 15-minute bars, the fade side (shares included) and stating no take-profit or stop price are the app owner's choices. That pane is the same as the app's 15-minute chart's.";
+    "This rule is Sextant's own, not a published indicator. 100%, judging at the bar's close, judging shares on 15-minute bars, the MACD pane of the newest 120 15-minute bars, the fade side (shares included) and stating no take-profit or stop price are the app owner's choices. That pane is the same as the app's 15-minute chart's.";
   // v43's (V43S.notes3: 4063.T's 1-hour bars named, and its pane)
   const STOCK_OWNER_JA_V43 = fwd43(STOCK_OWNER_JA, V43S.notes3.ja);
   const STOCK_OWNER_EN_V43 = fwd43(STOCK_OWNER_EN, V43S.notes3.en);
@@ -1377,16 +1422,16 @@ describe("#275 the MACD ride (once the peak-and-valley rule) in the email-alert 
   // words), stripped before none is looked for; 「利確の目安」 / "take-profit level" never; and the two patterns find nothing
   const SENTENCES_JA = [
     "利確の値段も損切りの値段もありません。",
-    "96%・足の確定で判定すること・時間足・逆張りの向き・利確と損切りの値段を書かないことは、アプリのオーナーが決めたものです。",
-    "96%・足の確定で判定すること・時間足（ドル/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルは5分足、ユーロ/円は15分足、金は30分足）・逆張りの向き・利確と損切りの値段を書かないことは、アプリのオーナーが決めたものです。",
+    "100%・足の確定で判定すること・時間足・逆張りの向き・利確と損切りの値段を書かないことは、アプリのオーナーが決めたものです。",
+    "100%・足の確定で判定すること・時間足（ドル/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルは5分足、ユーロ/円は15分足、金は30分足）・逆張りの向き・利確と損切りの値段を書かないことは、アプリのオーナーが決めたものです。",
     // (v43: 4063.T's 1-hour bars named in it)
-    "96%・足の確定で判定すること・株を15分足で判定すること（信越化学工業は1時間足。2026-11-27。任天堂・東京エレクトロン・キーエンス・テスラ・メタは1時間足、三菱UFJフィナンシャル・グループ・トヨタ自動車・マイクロソフトは30分足、ホンダ・三菱商事・ファーストリテイリングは5分足。2026-11-29）・MACD の枠を15分足の新しい120本にすること・逆張りの向き（株にも当てはめること）・利確と損切りの値段を書かないことは、アプリのオーナーが決めたものです。",
+    "100%・足の確定で判定すること・株を15分足で判定すること（信越化学工業は1時間足。2026-11-27。任天堂・東京エレクトロン・キーエンス・テスラ・メタは1時間足、三菱UFJフィナンシャル・グループ・トヨタ自動車・マイクロソフトは30分足、ホンダ・三菱商事・ファーストリテイリングは5分足。2026-11-29）・MACD の枠を15分足の新しい120本にすること・逆張りの向き（株にも当てはめること）・利確と損切りの値段を書かないことは、アプリのオーナーが決めたものです。",
   ];
   const SENTENCES_EN = [
     "There is no take-profit price and no stop price.",
-    "96%, judging at the bar's close, the timeframes, the fade side and stating no take-profit or stop price are the app owner's choices.",
-    "96%, judging at the bar's close, the timeframes (5-minute bars for USD/JPY, AUD/JPY, EUR/USD and AUD/USD, 15-minute bars for EUR/JPY, 30-minute bars for gold), the fade side and stating no take-profit or stop price are the app owner's choices.",
-    "96%, judging at the bar's close, judging shares on 15-minute bars (Shin-Etsu Chemical on 1-hour bars, 2026-11-27; Nintendo, Tokyo Electron, Keyence, Tesla and Meta on 1-hour bars, Mitsubishi UFJ Financial Group, Toyota Motor and Microsoft on 30-minute bars and Honda Motor, Mitsubishi Corporation and Fast Retailing on 5-minute bars, 2026-11-29), the MACD pane of the newest 120 15-minute bars, the fade side (shares included) and stating no take-profit or stop price are the app owner's choices.",
+    "100%, judging at the bar's close, the timeframes, the fade side and stating no take-profit or stop price are the app owner's choices.",
+    "100%, judging at the bar's close, the timeframes (5-minute bars for USD/JPY, AUD/JPY, EUR/USD and AUD/USD, 15-minute bars for EUR/JPY, 30-minute bars for gold), the fade side and stating no take-profit or stop price are the app owner's choices.",
+    "100%, judging at the bar's close, judging shares on 15-minute bars (Shin-Etsu Chemical on 1-hour bars, 2026-11-27; Nintendo, Tokyo Electron, Keyence, Tesla and Meta on 1-hour bars, Mitsubishi UFJ Financial Group, Toyota Motor and Microsoft on 30-minute bars and Honda Motor, Mitsubishi Corporation and Fast Retailing on 5-minute bars, 2026-11-29), the MACD pane of the newest 120 15-minute bars, the fade side (shares included) and stating no take-profit or stop price are the app owner's choices.",
   ];
   const ALLOWED_JA = [...SENTENCES_JA, FADE_MEASURED_NOTES["15min"].ja, FADE_MEASURED_NOTES["1h"].ja, "利確・損切りなし"];
   const ALLOWED_EN = [...SENTENCES_EN, FADE_MEASURED_NOTES["15min"].en, FADE_MEASURED_NOTES["1h"].en, "no take profit, no stop"];
@@ -1512,22 +1557,23 @@ describe("#275 the MACD ride (once the peak-and-valley rule) in the email-alert 
     expect(intro).toBe(en.alerts.indicatorIntro.macdx);
     expect(intro).toContain("A fade signal from the MACD(12, 26, 9) blue line.");
     expect(intro).toContain(
-      "When a bar closes with the blue line at 96% or more of the top of the MACD pane of the newest 120 bars (the highest of the blue line, the orange line and the bars), measured from the zero line, and it was below 96% at the close of the bar before, a SELL; at 96% or more of the bottom (the lowest) and below 96% at the close of the bar before, a BUY (the fade side: a SELL at the top, a BUY at the bottom).",
+      "When a bar closes with the blue line at 100% or more of the top of the MACD pane of the newest 120 bars (the highest of the blue line, the orange line and the bars), measured from the zero line, and it was below 100% at the close of the bar before, a SELL; at 100% or more of the bottom (the lowest) and below 100% at the close of the bar before, a BUY (the fade side: a SELL at the top, a BUY at the bottom).",
     );
     expect(intro).toContain("One email a bar, with the price in (on the five pairs the bar's bid close for a SELL and its ask close for a BUY; on gold the bar's close).");
-    expect(intro).toContain("No further email while the blue line stays at 96% or more; the next comes after a close below 96% and then a close at 96% or more.");
+    expect(intro).toContain("No further email while the blue line stays at 100% or more; the next comes after a close below 100% and then a close at 100% or more.");
     expect(intro).toContain("A later signal on the same chart and side is sent too, whatever came before it.");
     expect(intro).toContain(NO_TP_EN);
     expect(intro).toContain("5-minute bars of USD/JPY, AUD/JPY, EUR/USD and AUD/USD, 15-minute bars of EUR/JPY and 30-minute bars of gold (XAU/USD) only (the owner chose the timeframes).");
     expect(intro).toContain(OWNER_INTRO_EN);
     expect(chartWordsLeft(intro, "en")).toEqual([]);
-    expect(intro).toContain("Measured on the five pairs on 15-minute and on 1-hour bars (see the notes below), not on the 5-minute bars four pairs' emails are judged on (EUR/JPY's are judged on 15-minute bars, a timeframe measured); not measured on gold.");
+    // v49
+    expect(intro).toContain(V49_INTRO_MEASURED.en[1]);
     for (const no of ["90%", "Email 1", "Email 2", "email 2", "notice", "every minute", "with the flow", "MACD ride", "95%", "ULTRA", "peak", "valley", "0.190", "target"]) expect(intro, no).not.toContain(no);
     expectFadeGuards(intro, "en", "the intro (en)");
     const notes = screen.getByTestId("signal-alerts-notes").textContent!;
     const items = en.alerts.macdxNotes;
     expect(notes).toBe(items.join(""));
-    expect(items[0]).toBe(V48_NOTE0.en);
+    expect(items[0]).toBe(V49_NOTE0.en);
     expect(items[0]).toContain(`(on 1-hour bars from 18 November 2026 to ${SWITCH_EN} UTC)`);
     expect(items[1]).toContain("Gold's bars are Twelve Data's (GMO Coin does not carry gold;");
     expect(items[1]).toContain("If the read itself fails, it is tried again every one to three minutes until 20 minutes after the close. A bar more than 20 minutes after its close is not sent.");
@@ -1538,24 +1584,26 @@ describe("#275 the MACD ride (once the peak-and-valley rule) in the email-alert 
     expect(items[2]).toContain("Whether a bar read soon after its close (a few seconds to a minute) is the same as one read again later has not been checked");
     expect(items[2]).toContain("gold's 30-minute alert");
     expect(items[3]).toBe(
-      "Sent at a closed bar where the blue line (MACD) is at 96% or more of the top of the MACD pane of the newest 120 bars up to that bar and was below 96% at the close of the bar before (a SELL), or at 96% or more of the pane's bottom and below 96% at the close of the bar before (a BUY); both are measured from the zero line (the fade side: a SELL at the top, a BUY at the bottom). " +
+      "Sent at a closed bar where the blue line (MACD) is at 100% or more of the top of the MACD pane of the newest 120 bars up to that bar and was below 100% at the close of the bar before (a SELL), or at 100% or more of the pane's bottom and below 100% at the close of the bar before (a BUY); both are measured from the zero line (the fade side: a SELL at the top, a BUY at the bottom). " +
         "The pane's top is the highest of those 120 bars' blue line, orange line (signal) and bars (histogram), or 0 if none is above 0; the bottom is the lowest, or 0 if none is below 0 (as the chart's MACD pane decides it). " +
-        "Where the orange line or the bars set the edge, the blue line has to get to 96% of that. Whether it has reached 96% is judged on the blue line alone (the orange line and the bars only set the edge). " +
+        "Where the orange line or the bars set the edge, the blue line has to get to 100% of that. Whether it has reached 100% is judged on the blue line alone (the orange line and the bars only set the edge). " +
         "MACD is worked out from the 600 bars ending at the bar judged, and the close of the bar before is read within the same 600 bars. A cross with the orange line is not waited for. " +
-        "One email a bar. No further email while the blue line stays at 96% or more; the next comes after a close below 96% and then a close at 96% or more. A later signal on the same chart and side is sent too, whatever came before it. " +
+        "One email a bar. No further email while the blue line stays at 100% or more; the next comes after a close below 100% and then a close at 100% or more. A later signal on the same chart and side is sent too, whatever came before it. " +
         "The price in is, on the five pairs, the bar's bid close for a SELL and its ask close for a BUY, and on gold the bar's close (gold has no separate bid and ask). No other pair can be chosen.",
     );
     expect(items[4]).toBe("Zooming the chart in or out changes the height of its MACD pane, but the email always goes by the newest 120 bars. The chart works MACD out from the bars it has read, so it can differ a little from the email's, worked out on 600 bars.");
     expect(items[5]).toBe(
-      "The chart adds a margin of 8% of the pane's height above and below as it draws the MACD pane; the email's edges do not include it, so the blue line on the screen can look inside the email's 96% mark, seen from the drawn edge. The chart also takes the bar still forming (not closed yet) into its pane. The email goes by the newest 120 bars up to the closed bar.",
+      "The chart adds a margin of 8% of the pane's height above and below as it draws the MACD pane; the email's edges do not include it, so the blue line on the screen can look inside the email's 100% mark, seen from the drawn edge. The chart also takes the bar still forming (not closed yet) into its pane. The email goes by the newest 120 bars up to the closed bar.",
     );
-    expect(items[6]).toBe("The blue line and the 96% mark are compared unrounded. The chart shows MACD rounded (to 3 decimals on the yen pairs, to 2 on gold), so just short of the mark it can look reached on the chart while nothing is sent.");
+    expect(items[6]).toBe("The blue line and the 100% mark are compared unrounded. The chart shows MACD rounded (to 3 decimals on the yen pairs, to 2 on gold), so just short of the mark it can look reached on the chart while nothing is sent.");
     expect(items[7]).toBe(FADE_MEASURED_NOTES["15min"].en);
     expect(items[8]).toBe(FADE_MEASURED_NOTES["1h"].en);
     expect(items[7]).toContain(`docs §8.156). ${V43_MAILED_ON["15min"].en} `);
     expect(items[8]).toContain(`docs §8.156). ${V43_MAILED_ON["1h"].en} `);
     for (const k of [7, 8]) {
-      expect(items[k]).toContain("Entered by the email's rule at the bar's close");
+      // v49: entered by the earlier 96% rule (the measured one), not the email's
+      expect(items[k]).toContain("Entered by the earlier 96% rule at the bar's close");
+      expect(items[k]).not.toContain("the email's rule");
       expect(items[k]).toContain("The measurement re-reads GMO's past bars;");
       expect(items[k]).not.toContain("this email's rule");
     }
@@ -1584,8 +1632,8 @@ describe("#275 the MACD ride (once the peak-and-valley rule) in the email-alert 
     // (v43: 4063.T on 1-hour bars, the intro's one 1-hour word)
     expect(intro).toContain("米国株と日本株の15分足（信越化学工業〈4063.T〉・任天堂〈7974.T〉・東京エレクトロン〈8035.T〉・キーエンス〈6861.T〉・テスラ〈TSLA〉・メタ〈META〉は1時間足、三菱UFJフィナンシャル・グループ〈8306.T〉・トヨタ自動車〈7203.T〉・マイクロソフト〈MSFT〉は30分足、ホンダ〈7267.T〉・三菱商事〈8058.T〉・ファーストリテイリング〈9983.T〉は5分足）で、FX と同じ「MACD の逆張り」のメールを送ります（1つの足で1通だけ）。足が確定した時に、");
     expect(intro.split("1時間足").length - 1).toBe(1);
-    expect(intro).toContain("一つ前の足の終わりでは96%に届いていなかった時は売り（株の売りは空売りです）");
-    expect(intro).toContain("入りの値段は、その足の終値です。青い線が96%以上にいる間は、次のメールは送りません。同じ株・同じ向きに前の合図があっても、次の合図は送ります。");
+    expect(intro).toContain("一つ前の足の終わりでは100%に届いていなかった時は売り（株の売りは空売りです）");
+    expect(intro).toContain("入りの値段は、その足の終値です。青い線が100%以上にいる間は、次のメールは送りません。同じ株・同じ向きに前の合図があっても、次の合図は送ります。");
     expect(intro).toContain(NO_TP_JA);
     expect(intro).toContain("株では測っていません。");
     for (const no of ["90%", "1通目", "2通目", "知らせ", "毎分", "MACD の流れ", "目標", "メールに損切り・利確の目安は入りません"]) expect(intro, no).not.toContain(no);
@@ -1597,8 +1645,8 @@ describe("#275 the MACD ride (once the peak-and-valley rule) in the email-alert 
     expect(notes).toBe(items.join(""));
     expect(items[1]).toBe(
       "決まりは FX の「MACD の逆張り」と同じで、見るのは15分足（信越化学工業・任天堂・東京エレクトロン・キーエンス・テスラ・メタは1時間足、三菱UFJフィナンシャル・グループ・トヨタ自動車・マイクロソフトは30分足、ホンダ・三菱商事・ファーストリテイリングは5分足）の確定ごとです。" +
-        "その足で終わる確定足600本から計算した MACD(12・26・9)の青い線が、新しい120本の枠の上の端の96%以上にいて、一つ前の足の終わりでは96%に届いていなかった足で売り、下の端の96%以上にいて、一つ前の足の終わりでは96%に届いていなかった足で買いです（逆張りの向きです。株の売りは空売りで、メールにもそう書きます）。" +
-        "メールは1つの足で1通だけで、入りの値段はその足の終値です。青い線が96%以上にいる間は、次のメールは送りません。一度96%より下で確定し、また96%以上で確定した時に、次のメールを送ります。同じ株・同じ向きに前の合図があっても、次の合図は送ります。" +
+        "その足で終わる確定足600本から計算した MACD(12・26・9)の青い線が、新しい120本の枠の上の端の100%以上にいて、一つ前の足の終わりでは100%に届いていなかった足で売り、下の端の100%以上にいて、一つ前の足の終わりでは100%に届いていなかった足で買いです（逆張りの向きです。株の売りは空売りで、メールにもそう書きます）。" +
+        "メールは1つの足で1通だけで、入りの値段はその足の終値です。青い線が100%以上にいる間は、次のメールは送りません。一度100%より下で確定し、また100%以上で確定した時に、次のメールを送ります。同じ株・同じ向きに前の合図があっても、次の合図は送ります。" +
         "届いた時の値段は、メールに書いた終値と違うことがあります（その差は測っていません）。",
     );
     expect(items[3]).toBe(`${NO_TP_JA}${STOCK_OWNER_JA_V43}取引時間の最後の足の終値は、次の取引時間の始まりまで売買できないことがあります（測っていません）。`);
@@ -1625,8 +1673,8 @@ describe("#275 the MACD ride (once the peak-and-valley rule) in the email-alert 
     expect(introEn).toBe(en.alerts.indicatorIntro.stockmacd);
     expect(introEn).toContain("The MACD fade (the same email as on the currency pairs, one a bar) on US and Japanese stocks' 15-minute charts (the 1-hour chart for Shin-Etsu Chemical, 4063.T, Nintendo, 7974.T, Tokyo Electron, 8035.T, Keyence, 6861.T, Tesla, TSLA, and Meta, META, the 30-minute chart for Mitsubishi UFJ Financial Group, 8306.T, Toyota Motor, 7203.T, and Microsoft, MSFT, and the 5-minute chart for Honda Motor, 7267.T, Mitsubishi Corporation, 8058.T, and Fast Retailing, 9983.T). When a bar closes with");
     expect(introEn.split("1-hour").length - 1).toBe(1);
-    expect(introEn).toContain("and it was below 96% at the close of the bar before, a SELL (a SELL on a stock is a short sale)");
-    expect(introEn).toContain("The price in is the bar's close. No further email while the blue line stays at 96% or more. A later signal on the same stock and side is sent too, whatever came before it.");
+    expect(introEn).toContain("and it was below 100% at the close of the bar before, a SELL (a SELL on a stock is a short sale)");
+    expect(introEn).toContain("The price in is the bar's close. No further email while the blue line stays at 100% or more. A later signal on the same stock and side is sent too, whatever came before it.");
     expect(introEn).toContain(NO_TP_EN);
     expect(introEn).toContain("Not measured on stocks.");
     for (const no of ["90%", "Email 1", "Email 2", "notice", "every minute", "MACD ride", "target"]) expect(introEn, no).not.toContain(no);
@@ -1637,8 +1685,8 @@ describe("#275 the MACD ride (once the peak-and-valley rule) in the email-alert 
     expect(itemsEn[0]).toBe(fwd43(V42_NOTE0_EN, V43S.notes0.en));
     expect(itemsEn[1]).toBe(
       "The rule is the same as the currency pairs' MACD fade; a stock is looked at at each 15-minute close (Shin-Etsu Chemical, Nintendo, Tokyo Electron, Keyence, Tesla and Meta at each 1-hour close, Mitsubishi UFJ Financial Group, Toyota Motor and Microsoft at each 30-minute close, Honda Motor, Mitsubishi Corporation and Fast Retailing at each 5-minute close). " +
-        "The MACD(12, 26, 9) blue line, computed on the 600 closed bars ending at the bar, is at 96% or more of the top of the newest 120 bars' pane and was below 96% at the close of the bar before: a SELL; at 96% or more of its bottom and below 96% at the close of the bar before: a BUY (the fade side; a SELL on a stock is a short sale, and the email says so). " +
-        "One email a bar, with the bar's close as the price in. No further email while the blue line stays at 96% or more; the next comes after a close below 96% and then a close at 96% or more. A later signal on the same stock and side is sent too, whatever came before it. " +
+        "The MACD(12, 26, 9) blue line, computed on the 600 closed bars ending at the bar, is at 100% or more of the top of the newest 120 bars' pane and was below 100% at the close of the bar before: a SELL; at 100% or more of its bottom and below 100% at the close of the bar before: a BUY (the fade side; a SELL on a stock is a short sale, and the email says so). " +
+        "One email a bar, with the bar's close as the price in. No further email while the blue line stays at 100% or more; the next comes after a close below 100% and then a close at 100% or more. A later signal on the same stock and side is sent too, whatever came before it. " +
         "The price when it arrives may differ from the close in the email (the difference has not been measured).",
     );
     expect(itemsEn[3]).toBe(`${NO_TP_EN} ${STOCK_OWNER_EN_V43} The close of a session's last bar may not be tradable until the next session opens (not measured).`);
@@ -1787,6 +1835,19 @@ describe("#291 the video's way in the email-alert card", () => {
 // part is pinned as it says; each pair's chart named as section 5 names it (the per-pair pin); and the forbidden-number
 // patterns are the spec's
 describe("v41 the screen's texts on the fade, word for word against research/macdfade15min-prod-spec.md section 5", () => {
+  // v49: the texts with v48's words put back (back49), held to the spec files as before; the current texts are pinned
+  // in the describes above
+  const ja = view48(jaNow, "ja");
+  const en = view48(enNow, "en");
+  it("v49: the put-back texts are the current ones but for 「100%」 / \"100%\", [0]'s switch sentence and the intro's not-measured sentence", () => {
+    for (const [now, was, lang] of [[jaNow, ja, "ja"], [enNow, en, "en"]] as const) {
+      expect(was.alerts.macdxNotes[0] + V49_NOTE0_ADD[lang]).toBe(now.alerts.macdxNotes[0]);
+      expect(was.alerts.indicatorIntro.macdx.split("96%").join("100%").replace(V49_INTRO_MEASURED[lang][0], V49_INTRO_MEASURED[lang][1])).toBe(now.alerts.indicatorIntro.macdx);
+      for (const k of [7, 8]) expect(was.alerts.macdxNotes[k]).toBe(now.alerts.macdxNotes[k]);
+      // no "100%" left but in [7] and [8]
+      for (const t of [...was.alerts.macdxNotes.filter((_, k) => k !== 7 && k !== 8), was.alerts.indicatorIntro.macdx, was.alerts.indicatorIntro.stockmacd, ...was.alerts.stockmacdNotes]) expect(t).not.toContain("100%");
+    }
+  });
   const spec = readFileSync("research/macdfade15min-prod-spec.md", "utf8");
   // the spec's lines joined: ja with nothing between, en with a space (as src/test/landing.test.tsx reads it)
   const specJa = spec.replace(/\n +/g, "");

@@ -20,6 +20,10 @@
 //      version; 〔mailedOn〕 (v43's sentence, in place of section 4.5's v41 one, which is held against the spec file
 //      still), 〔chance〕, 〔baseWhat〕 and the per-pair chance sentence; the 〔open〕 = 0 and 〔tp〕 = 0 variants from
 //      summaries made here; the refusals; 4.1's guards; v43's not-measured sentence of a pair's 5-minute mail
+//   v49 (the owner, 2026-12-06: 「メールの判断をやっぱり 96% から 100% に到達したらに変更して」, not measured first):
+//      FADE_PCT 100 (FADE_SHARE 1, "fade100of120"), every chart's version up (macdx 15, stockmacd 9); an entry at 100% is
+//      the close where the line is itself the pane's edge after a close where it was not; the runs of record stay the
+//      96% rule's (MEASURED_PCT), and the paragraph, 〔mailedOn〕 and the not-measured sentence (FADE_NOT_MEASURED) say so
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -43,7 +47,7 @@ import {
   FADE_MEASURED,
   FADE_MEASURED_NOTES,
   FADE_MEASURED_SOURCE,
-  FADE_NOT_MEASURED_ON_MAILED_TF,
+  FADE_NOT_MEASURED,
   FADE_TFS,
   type FadeMeasured,
   type FadeSummary,
@@ -51,6 +55,7 @@ import {
   fadeMeasuredFromSummary,
   fadeMeasuredLine,
   fadeMeasuredNotes,
+  MEASURED_PCT,
 } from "../../supabase/functions/_shared/macd-fade-measured";
 import { MACDH_FADE_VERSION_OF, MACDH_INTERVAL_OF, MACDH_PAIRS, isMacdhChart, macdhRuleId } from "../../supabase/functions/signal-alerts/indicators";
 import { STOCKMACD_FADE_VERSION_OF, STOCKMACD_INTERVALS, stockmacdChartOf, stockmacdRuleId } from "../../supabase/functions/signal-alerts/stocks";
@@ -119,11 +124,14 @@ const sameBits = (a: FadeZone, b: FadeZone) => Object.is(a.m, b.m) && Object.is(
 // ---- 1. the constants and the ids ---------------------------------------------------------------------------------
 
 describe("the MACD fade's constants and rule ids (spec 3.1, 3.7)", () => {
-  it("96% of the pane of the newest 120 bars on 600 closes, MACD 12/26/9", () => {
-    expect(FADE_PCT).toBe(96);
-    expect(FADE_SHARE).toBe(0.96);
+  it("v49: 100% of the pane of the newest 120 bars on 600 closes, MACD 12/26/9 (v40 to v48: 96%)", () => {
+    expect(FADE_PCT).toBe(100);
+    expect(FADE_SHARE).toBe(1);
     expect(FADE_SHARE).toBe(FADE_PCT / 100);
-    expect(FADE_TAG).toBe("fade96of120");
+    expect(FADE_TAG).toBe("fade100of120");
+    // the runs of record are the earlier rule's (96%), not this one's
+    expect(MEASURED_PCT).toBe(96);
+    expect(MEASURED_PCT).not.toBe(FADE_PCT);
     expect(LEVEL_WINDOW).toBe(600);
     expect(ZONE_BARS).toBe(120);
     expect(MACD_DEFAULTS).toEqual({ fast: 12, slow: 26, signal: 9 });
@@ -134,58 +142,82 @@ describe("the MACD fade's constants and rule ids (spec 3.1, 3.7)", () => {
     expect(fadeSideOf("bottom")).toBe("BUY");
   });
 
-  it("the three ids built from the constants as 3.7 writes them (the version follows the chart), matching FADE_ID (pct 96) and not RIDE_ID", () => {
-    // research/macdfade15min-prod-spec.md 3.7: fadeRuleId("macdx", "15min", 12) and fadeRuleId("macdx", "1h", 11)
-    // through macdhRuleId, fadeRuleId("stockmacd", STOCKMACD_INTERVALS[0], 5) (v40's: 11 and 4 on "1h"); v43:
-    // fadeRuleId("macdx", "5min", 13), the five pairs' (12 stays buildable for the rows up to v42; 11 is gold's); and the
-    // shares' one version a chart: 5 on "15min" as before, 6 on "1h" (4063.T's), through stockmacdRuleId; v44: 7 on
-    // "5min" (7267.T's); v48: fadeRuleId("macdx", "30min", 14), gold's (11 stays buildable for its rows up to v47)
-    expect(MACDH_FADE_VERSION_OF).toEqual({ "5min": 13, "15min": 12, "30min": 14, "1h": 11 });
-    expect(macdhRuleId("30min")).toBe("macdx_12_26_9_w600_30min_fade96of120_in_v14");
-    const five = fadeRuleId("macdx", "5min", 13);
-    expect(five).toBe("macdx_12_26_9_w600_5min_fade96of120_in_v13");
-    expect(macdhRuleId("5min")).toBe(five);
+  it("v49: the ids built from the constants as 3.7 writes them, one version on every chart (macdx 15, stockmacd 9), matching FADE_ID (pct 100) and not RIDE_ID; no 100% id is an id written up to v48", () => {
+    // v49: every chart's version went up with the tag (fade96of120 -> fade100of120)
+    expect(MACDH_FADE_VERSION_OF).toEqual({ "5min": 15, "15min": 15, "30min": 15, "1h": 15 });
+    expect(STOCKMACD_FADE_VERSION_OF).toEqual({ "5min": 9, "15min": 9, "30min": 9, "1h": 9 });
     expect(STOCKMACD_INTERVALS[0]).toBe("15min");
-    expect(STOCKMACD_FADE_VERSION_OF).toEqual({ "5min": 7, "15min": 5, "30min": 8, "1h": 6 });
-    // v45: the shares' 30-minute chart
-    expect(fadeRuleId("stockmacd", "30min", STOCKMACD_FADE_VERSION_OF["30min"])).toBe("stockmacd_12_26_9_w600_30min_fade96of120_in_v8");
-    const pairs = fadeRuleId("macdx", "15min", 12);
-    const hour = fadeRuleId("macdx", "1h", 11);
-    const shares = fadeRuleId("stockmacd", STOCKMACD_INTERVALS[0], STOCKMACD_FADE_VERSION_OF["15min"]);
-    const shareHour = fadeRuleId("stockmacd", "1h", STOCKMACD_FADE_VERSION_OF["1h"]);
-    expect(shareHour).toBe("stockmacd_12_26_9_w600_1h_fade96of120_in_v6");
-    const shareFive = fadeRuleId("stockmacd", "5min", STOCKMACD_FADE_VERSION_OF["5min"]);
-    expect(shareFive).toBe("stockmacd_12_26_9_w600_5min_fade96of120_in_v7");
-    expect(pairs).toBe("macdx_12_26_9_w600_15min_fade96of120_in_v12");
-    expect(hour).toBe("macdx_12_26_9_w600_1h_fade96of120_in_v11");
-    expect(shares).toBe("stockmacd_12_26_9_w600_15min_fade96of120_in_v5");
-    // the function's own ids are these
-    expect(macdhRuleId("15min")).toBe(pairs);
-    expect(macdhRuleId("1h")).toBe(hour);
+    const NEW: Record<"macdx" | "stockmacd", Record<string, string>> = {
+      macdx: {
+        "5min": "macdx_12_26_9_w600_5min_fade100of120_in_v15",
+        "15min": "macdx_12_26_9_w600_15min_fade100of120_in_v15",
+        "30min": "macdx_12_26_9_w600_30min_fade100of120_in_v15",
+        "1h": "macdx_12_26_9_w600_1h_fade100of120_in_v15",
+      },
+      stockmacd: {
+        "5min": "stockmacd_12_26_9_w600_5min_fade100of120_in_v9",
+        "15min": "stockmacd_12_26_9_w600_15min_fade100of120_in_v9",
+        "30min": "stockmacd_12_26_9_w600_30min_fade100of120_in_v9",
+        "1h": "stockmacd_12_26_9_w600_1h_fade100of120_in_v9",
+      },
+    };
+    for (const iv of ["5min", "15min", "30min", "1h"]) {
+      expect(fadeRuleId("macdx", iv, MACDH_FADE_VERSION_OF[iv])).toBe(NEW.macdx[iv]);
+      expect(macdhRuleId(iv)).toBe(NEW.macdx[iv]);
+      expect(fadeRuleId("stockmacd", iv, STOCKMACD_FADE_VERSION_OF[iv])).toBe(NEW.stockmacd[iv]);
+      expect(stockmacdRuleId(iv)).toBe(NEW.stockmacd[iv]);
+    }
     expect(() => macdhRuleId("4h")).toThrow(/no version/);
-    expect(stockmacdRuleId("15min")).toBe(shares);
-    expect(stockmacdRuleId("1h")).toBe(shareHour);
-    expect(stockmacdRuleId(stockmacdChartOf("4063.T"))).toBe(shareHour);
-    expect(stockmacdRuleId(stockmacdChartOf("9432.T"))).toBe(shares);
-    // v45: 7203.T on its 30-minute chart
-    expect(stockmacdRuleId(stockmacdChartOf("7203.T"))).toBe("stockmacd_12_26_9_w600_30min_fade96of120_in_v8");
-    expect(stockmacdRuleId("5min")).toBe(shareFive);
-    expect(stockmacdRuleId(stockmacdChartOf("7267.T"))).toBe(shareFive);
     expect(() => stockmacdRuleId("1min")).toThrow(/no version/);
     expect(() => stockmacdRuleId("4h")).toThrow(/no version/);
-    for (const id of [five, pairs, hour, shares, shareHour, shareFive]) {
+    // each pair's and share's chart as before; only the ids moved
+    for (const p of MACDH_PAIRS) expect(macdhRuleId(MACDH_INTERVAL_OF[p]), p).toBe(NEW.macdx[MACDH_INTERVAL_OF[p]]);
+    expect(MACDH_INTERVAL_OF["XAU/USD"]).toBe("30min");
+    expect(MACDH_INTERVAL_OF["EUR/JPY"]).toBe("15min");
+    for (const p of MACDH_PAIRS.filter((x) => x !== "XAU/USD" && x !== "EUR/JPY")) expect(MACDH_INTERVAL_OF[p], p).toBe("5min");
+    expect(stockmacdRuleId(stockmacdChartOf("4063.T"))).toBe(NEW.stockmacd["1h"]);
+    expect(stockmacdRuleId(stockmacdChartOf("9432.T"))).toBe(NEW.stockmacd["15min"]);
+    expect(stockmacdRuleId(stockmacdChartOf("7203.T"))).toBe(NEW.stockmacd["30min"]);
+    expect(stockmacdRuleId(stockmacdChartOf("7267.T"))).toBe(NEW.stockmacd["5min"]);
+    // the 96% ids written up to v48 (written out: fadeRuleId builds the 100% tag only now); the app reads their level
+    // back from the id (FADE_ID: 96)
+    const OLD96 = [
+      "macdx_12_26_9_w600_5min_fade96of120_in_v13",
+      "macdx_12_26_9_w600_15min_fade96of120_in_v12",
+      "macdx_12_26_9_w600_30min_fade96of120_in_v14",
+      "macdx_12_26_9_w600_1h_fade96of120_in_v11",
+      "stockmacd_12_26_9_w600_5min_fade96of120_in_v7",
+      "stockmacd_12_26_9_w600_15min_fade96of120_in_v5",
+      "stockmacd_12_26_9_w600_30min_fade96of120_in_v8",
+      "stockmacd_12_26_9_w600_1h_fade96of120_in_v6",
+      "stockmacd_12_26_9_w600_1h_fade96of120_in_v4",
+      // never built, named by 3.7
+      "macdx_12_26_9_w600_1h_fade96tp10of120_in_v11",
+      "macdx_12_26_9_w600_15min_fade96of120_in_v11",
+      "stockmacd_12_26_9_w600_15min_fade96of120_in_v4",
+    ];
+    for (const old of OLD96) {
+      expect(Number(FADE_ID.exec(old)?.[1]), old).toBe(96);
+      expect(RIDE_ID.test(old), old).toBe(false);
+    }
+    const all = [...Object.values(NEW.macdx), ...Object.values(NEW.stockmacd)];
+    // one id a chart and prefix: no two the same
+    expect(new Set(all).size).toBe(8);
+    for (const id of all) {
       const m = FADE_ID.exec(id);
       expect(m, id).not.toBeNull();
       expect(Number(m?.[1])).toBe(FADE_PCT);
       expect(RIDE_ID.test(id), id).toBe(false);
+      expect(OLD96, id).not.toContain(id);
+      // the version is one no id of the prefix held up to v48 (macdx: 11 to 14; stockmacd: 4 to 8)
+      const v = Number(/_in_v(\d+)$/.exec(id)?.[1]);
+      expect(v, id).toBe(id.startsWith("macdx_") ? 15 : 9);
     }
     // the app's tab (ruleOfId: the prefix the id starts with)
-    expect(five.startsWith("macdx_")).toBe(true);
-    expect(pairs.startsWith("macdx_")).toBe(true);
-    expect(hour.startsWith("macdx_")).toBe(true);
-    expect(shares.startsWith("stockmacd_")).toBe(true);
-    expect(shareHour.startsWith("stockmacd_")).toBe(true);
-    expect(shareFive.startsWith("stockmacd_")).toBe(true);
+    for (const iv of ["5min", "15min", "30min", "1h"]) {
+      expect(NEW.macdx[iv].startsWith("macdx_")).toBe(true);
+      expect(NEW.stockmacd[iv].startsWith("stockmacd_")).toBe(true);
+    }
     // v9's and v10's ids are RIDE_ID's, not FADE_ID's; v8's 1-hour zone id is neither
     for (const old of ["macdx_12_26_9_w600_1h_ride90to96of120_in_v9", "macdx_12_26_9_w600_1h_touch90to95of120_in_v10", "stockmacd_12_26_9_w600_1h_ride90to96of120_in_v2"]) {
       expect(RIDE_ID.test(old)).toBe(true);
@@ -195,42 +227,8 @@ describe("the MACD fade's constants and rule ids (spec 3.1, 3.7)", () => {
       expect(FADE_ID.test(old)).toBe(false);
       expect(RIDE_ID.test(old)).toBe(false);
     }
-    // 3.7: the charts that change (USD/JPY and AUD/USD's 15 minutes, the shares') get ids that differ from every
-    // earlier id, the never-built ones and the two 1-hour fade ids v40 writes included; the 1-hour charts keep v40's
-    // own id (the same rule on the same chart: a close judged by both versions collides under the claim key)
-    for (const other of [
-      "macdx_12_26_9_w600_1h_fade96tp10of120_in_v11",
-      "macdx_12_26_9_w600_15min_fade96of120_in_v11",
-      "stockmacd_12_26_9_w600_15min_fade96of120_in_v4",
-      "macdx_12_26_9_w600_1h_fade96of120_in_v11",
-      "stockmacd_12_26_9_w600_1h_fade96of120_in_v4",
-    ]) {
-      expect(pairs).not.toBe(other);
-      expect(shares).not.toBe(other);
-    }
-    expect(hour).toBe("macdx_12_26_9_w600_1h_fade96of120_in_v11");
-    // the never-built 15-minute v11 differs from v40's 1-hour v11 by the interval: no id names two rules
-    expect("macdx_12_26_9_w600_15min_fade96of120_in_v11").not.toBe(hour);
-    // v43: the five pairs' 5-minute id differs from every id written before it (v12 on 15 minutes, v11 on 1 hour, the
-    // shares' v5 and v4, the never-built ones above, the 5-minute rule's of v23 and v24); gold keeps v40's v11 (its
-    // chart and rule do not change)
-    for (const other of [pairs, hour, shares, "macdx_12_26_9_w600_1h_fade96tp10of120_in_v11", "macdx_12_26_9_w600_15min_fade96of120_in_v11", "stockmacd_12_26_9_w600_15min_fade96of120_in_v4", "stockmacd_12_26_9_w600_1h_fade96of120_in_v4", "macdx_12_26_9_w600_n288_k4_2_v1"]) {
-      expect(five).not.toBe(other);
-    }
-    // v43: 4063.T's 1-hour id differs from every share id written before it (v40's v4 on '1h' for every share, v41's v5
-    // on '15min', the never-built 15-minute v4, the 95% rule's and the ride's) and from every pair's
-    for (const other of [five, pairs, hour, shares, "stockmacd_12_26_9_w600_1h_fade96of120_in_v4", "stockmacd_12_26_9_w600_15min_fade96of120_in_v4", "stockmacd_12_26_9_w600_1h_z95of120_v1", "stockmacd_12_26_9_w600_1h_ride90to96of120_in_v2"]) {
-      expect(shareHour).not.toBe(other);
-    }
-    // v48: gold's id is the 30-minute one, v14, a number no 'macdx' id held before it (v11, its 1-hour one up to v47,
-    // stays buildable)
-    const goldHalf = macdhRuleId(MACDH_INTERVAL_OF["XAU/USD"]);
-    expect(goldHalf).toBe("macdx_12_26_9_w600_30min_fade96of120_in_v14");
-    for (const other of [five, pairs, hour, shares, shareHour, shareFive, "stockmacd_12_26_9_w600_30min_fade96of120_in_v8"]) expect(goldHalf).not.toBe(other);
-    expect(goldHalf).toMatch(FADE_ID);
-    expect(goldHalf).not.toMatch(RIDE_ID);
-    // (v46: EUR/JPY on '15min' under v41's v12 again; the other four on '5min' under v13)
-    for (const p of MACDH_PAIRS.filter((x) => x !== "XAU/USD")) expect(macdhRuleId(MACDH_INTERVAL_OF[p]), p).toBe(p === "EUR/JPY" ? pairs : five);
+    // and the 5-minute rule's id of v23 and v24
+    for (const id of all) expect(id).not.toBe("macdx_12_26_9_w600_n288_k4_2_v1");
   });
 
   it("the copies above are the app's RIDE_ID as written, and section 5's FADE_ID (the app's, once it has one)", () => {
@@ -242,10 +240,11 @@ describe("the MACD fade's constants and rule ids (spec 3.1, 3.7)", () => {
     if (fade) expect(fade[1]).toBe(`/${FADE_ID.source}/`);
   });
 
-  it("research/macdfade15min-prod-spec.md 4.5: _shared/macd-fade-measured.ts imports nothing from signal-alerts/ (indicators.ts imports it, and it builds its notes at load: an import back would read indicators.ts's constants before they are set)", () => {
+  it("research/macdfade15min-prod-spec.md 4.5: _shared/macd-fade-measured.ts imports nothing from signal-alerts/ (indicators.ts imports it, and it builds its notes at load: an import back would read indicators.ts's constants before they are set); v49: it reads FADE_PCT from macd-fade.ts, which imports macd.ts and macd-level.ts only", () => {
+    const importsOf = (f: string) => [...readFileSync(f, "utf8").matchAll(/^\s*import\s[^;]*?from\s+"([^"]+)"/gms)].map((m) => m[1]);
     const src = readFileSync("supabase/functions/_shared/macd-fade-measured.ts", "utf8");
-    const imports = [...src.matchAll(/^\s*import\s[^;]*?from\s+"([^"]+)"/gms)].map((m) => m[1]);
-    expect(imports).toEqual(["./pair-names.ts"]);
+    expect(importsOf("supabase/functions/_shared/macd-fade-measured.ts")).toEqual(["./macd-fade.ts", "./pair-names.ts"]);
+    expect(importsOf("supabase/functions/_shared/macd-fade.ts")).toEqual(["./macd.ts", "./macd-level.ts"]);
     expect(src).not.toMatch(/signal-alerts\//);
     expect(src).not.toMatch(/import\s*\(/);
   });
@@ -258,7 +257,7 @@ describe("closeEntryAt on seeded walks against the rule written again (spec 2.1-
     "Z and Zp at every bar; Zp bit for bit on the 599 closes before the bar; the entry at six shares; decideZoneOnWindow at 0.95; never both sides",
     () => {
       const SHARES = [FADE_SHARE, ZONE_SHARE, 0.9, 0.5, 0.1, 1];
-      const c = { bars: 0, entries96: 0, top96: 0, bottom96: 0, entries95: 0, v8: 0, both: 0 };
+      const c = { bars: 0, entriesFade: 0, topFade: 0, bottomFade: 0, entries95: 0, v8: 0, both: 0 };
       for (const wk of WALKS) {
         const closes = wk.closes;
         const bars = closes.map((close) => ({ close }));
@@ -292,9 +291,13 @@ describe("closeEntryAt on seeded walks against the rule written again (spec 2.1-
           const fade = fadeCloseEntryAt(w);
           expect(fade).toEqual(closeEntryAt(w, FADE_SHARE));
           if (fade) {
-            c.entries96++;
-            if (fade.zside === "top") c.top96++;
-            else c.bottom96++;
+            c.entriesFade++;
+            if (fade.zside === "top") c.topFade++;
+            else c.bottomFade++;
+            // v49: at 100% the line is itself the pane's edge at the close, and was not at the close before
+            expect(fade.z.m, `${wk.name} bar ${n}`).toBe(fade.zside === "top" ? fade.z.top : fade.z.bottom);
+            expect(fade.zp.m, `${wk.name} bar ${n}`).not.toBe(fade.zside === "top" ? fade.zp.top : fade.zp.bottom);
+            expect(fade.share0).toBe(1);
           }
           // at v8's 0.95: decideZoneOnWindow's side (macd-level.ts, top SELL, bottom BUY), at every bar
           const v8 = decideZoneOnWindow(bars, n);
@@ -304,11 +307,12 @@ describe("closeEntryAt on seeded walks against the rule written again (spec 2.1-
           if (v8) c.v8++;
         }
       }
-      // every walk bar read; never both sides; the walks reach both sides at 96% often enough to mean something
+      // every walk bar read; never both sides; the walks reach both sides at the email's share (v49: 100%) often enough
+      // to mean something
       expect(c.bars).toBe(WALKS.length * (1500 - (W - 1)));
       expect(c.both).toBe(0);
-      expect(c.top96).toBeGreaterThan(5);
-      expect(c.bottom96).toBeGreaterThan(5);
+      expect(c.topFade).toBeGreaterThan(5);
+      expect(c.bottomFade).toBeGreaterThan(5);
       expect(c.entries95).toBe(c.v8);
       expect(c.entries95).toBeGreaterThan(10);
     },
@@ -348,11 +352,51 @@ describe("closeEntryAt on seeded walks against the rule written again (spec 2.1-
   );
 });
 
+describe("v49: the entry at 100% (the line itself the pane's edge)", () => {
+  it(
+    "an entry only at a close where m is the top (bottom) and was not at the close before; while the line stays the edge, no entry; a close where it is just under the edge gives none",
+    () => {
+      const c = { entries: 0, stays: 0, under: 0 };
+      for (const wk of WALKS) {
+        const closes = wk.closes;
+        for (let n = W - 1; n < closes.length; n++) {
+          const w = closes.slice(n - (W - 1), n + 1);
+          const zs = closeZonesAt(w);
+          if (zs === null) continue;
+          const { z, zp } = zs;
+          const e = fadeCloseEntryAt(w);
+          for (const side of SIDES) {
+            const edge = (x: FadeZone) => (side === "top" ? x.top : x.bottom);
+            const isEdge = (x: FadeZone) => edge(x) !== 0 && x.m === edge(x);
+            if (isEdge(z) && !isEdge(zp)) {
+              c.entries++;
+              expect(e?.zside, `${wk.name} bar ${n} ${side}`).toBe(side);
+            } else if (isEdge(z) && isEdge(zp)) {
+              // the line stays the edge: no entry on this side
+              c.stays++;
+              expect(e?.zside === side, `${wk.name} bar ${n} ${side} stays`).toBe(false);
+            } else if (!isEdge(z)) {
+              // not the edge (96% or more of it included): no entry on this side
+              if (side === "top" ? z.top > 0 && z.m >= 0.96 * z.top : z.bottom < 0 && z.m <= 0.96 * z.bottom) c.under++;
+              expect(e?.zside === side, `${wk.name} bar ${n} ${side} under`).toBe(false);
+            }
+          }
+        }
+      }
+      // each case seen often enough on the walks to mean something
+      expect(c.entries).toBeGreaterThan(10);
+      expect(c.stays).toBeGreaterThan(10);
+      expect(c.under).toBeGreaterThan(10);
+    },
+    SLOW,
+  );
+});
+
 // ---- 4. null and the window ---------------------------------------------------------------------------------------
 
 describe("closeEntryAt's window", () => {
   const closes = WALKS[0].closes;
-  // a bar with an entry at 96%
+  // a bar with an entry at the email's share (v49: 100%)
   const n96 = (() => {
     for (let n = W - 1; n < closes.length; n++) if (fadeCloseEntryAt(closes.slice(n - (W - 1), n + 1))) return n;
     throw new Error("no entry on walk 0");
@@ -460,12 +504,13 @@ describe("FADE_MEASURED: one run of record per chart (research/macdfade15min-pro
         }
       });
 
-      it(`meta: tf ${tf}, share 0.96 (the function's FADE_SHARE), tp 10, the period`, () => {
+      it(`meta: tf ${tf}, share 0.96 (the earlier rule's, MEASURED_PCT; v49: not the function's FADE_SHARE, 1), tp 10, the period`, () => {
         const ledger = ledgerOf(tf);
         const m = FADE_MEASURED[tf];
         expect(ledger.meta.tf).toBe(tf);
         expect(ledger.meta.share).toBe(0.96);
-        expect(ledger.meta.share).toBe(FADE_SHARE);
+        expect(ledger.meta.share).toBe(MEASURED_PCT / 100);
+        expect(ledger.meta.share).not.toBe(FADE_SHARE);
         expect(ledger.meta.tp).toBe(10);
         expect(m.tf).toBe(ledger.meta.tf);
         expect(m.share).toBe(ledger.meta.share);
@@ -622,18 +667,20 @@ describe("FADE_MEASURED: one run of record per chart (research/macdfade15min-pro
         // v41's and v43's sentences are gone
         expect(t, `${tf} ${lang}`).not.toContain(MAILED_ON_V41[tf][lang]);
         expect(t, `${tf} ${lang}`).not.toContain(MAILED_ON_V43[tf][lang]);
+        expect(t, `${tf} ${lang}`).not.toContain(MAILED_ON_V46[tf][lang]);
         expect(t, `${tf} ${lang}`).not.toMatch(/この5ペアのうち、メールを|Of these five pairs, the email is judged on/);
       }
     }
   });
 
-  it("v43: a pair's 5-minute email's sentence in place of the measured paragraph: not measured on 5-minute bars, no number, the numbers measured on 15-minute and 1-hour bars in the app's notes and not 5-minute numbers", () => {
-    expect(FADE_NOT_MEASURED_ON_MAILED_TF.ja).toBe("この決まりは、5分足ではまだ測っていません（数字はありません）。15分足と1時間足で測った数字は、アプリの設定の注にあります（5分足の数字ではありません）。");
-    expect(FADE_NOT_MEASURED_ON_MAILED_TF.en).toBe("This rule has not been measured on 5-minute bars (there are no numbers for them). The numbers measured on 15-minute and 1-hour bars are in the app's settings notes (they are not 5-minute numbers).");
+  it("v49: every pair's email's sentence in place of the measured paragraph (v43 to v48: the 5-minute mails' only): the 100% rule not measured, no number, the numbers in the app's notes the earlier 96% rule's on 15-minute and 1-hour bars", () => {
+    expect(FADE_NOT_MEASURED.ja).toBe("この決まり（100%）は、まだ測っていません（数字はありません）。アプリの設定の注にある数字は、前の96%の決まりを15分足と1時間足で測ったもので、この決まりの数字ではありません。");
+    expect(FADE_NOT_MEASURED.en).toBe("This rule (100%) has not been measured (there are no numbers for it). The numbers in the app's settings notes were measured on the earlier 96% rule, on 15-minute and 1-hour bars; they are not this rule's numbers.");
     for (const lang of ["ja", "en"] as const) {
-      const t = FADE_NOT_MEASURED_ON_MAILED_TF[lang];
-      // no measured number, no rate, no count
-      expect(t, lang).not.toMatch(/\d\.\d|pips|%|回|勝率|win rate/i);
+      const t = FADE_NOT_MEASURED[lang];
+      // no measured number, no rate, no count; the only percents are the two rules' levels
+      expect(t, lang).not.toMatch(/\d\.\d|pips|回|勝率|win rate/i);
+      expect(t.match(/\d+%/g), lang).toEqual(["100%", "96%"]);
       // none of either run's paragraph is in it
       for (const tf of FADE_TFS) expect(FADE_MEASURED_NOTES[tf][lang].includes(t), `${lang} ${tf}`).toBe(false);
     }
@@ -678,8 +725,9 @@ const MAILED_ON_V43: Record<FadeTf, Record<Lang, string>> = {
 // v46's 〔mailedOn〕 (the owner, 2026-11-30: 「ユーロ円は15分足」; no spec file holds it): which pairs' emails are judged
 // on which chart (USD/JPY, AUD/JPY, EUR/USD and AUD/USD on 5-minute bars, EUR/JPY on 15-minute bars, the measured
 // module's FADE_MAILED_TF_OF), and that every number of the paragraph was measured on the run's own bars, not on the
-// other email charts. It takes v43's place in every paragraph, the mail's form and the notes'
-const MAILED_ON: Record<FadeTf, Record<Lang, string>> = {
+// other email charts. It took v43's place in every paragraph, the mail's form and the notes'. Kept as the record of v46
+// to v48's paragraphs (none holds it from v49)
+const MAILED_ON_V46: Record<FadeTf, Record<Lang, string>> = {
   "15min": {
     ja: "この5ペアのメールは、今はドル/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルが5分足、ユーロ/円が15分足で判定しています。この段落の数字は、どのペアの分も、すべて15分足で測ったもので、5分足で測ったものではありません。",
     en: "The emails of USD/JPY, AUD/JPY, EUR/USD and AUD/USD are now judged on 5-minute bars, and those of EUR/JPY on 15-minute bars. Every number in this paragraph, for every pair, was measured on 15-minute bars, not on 5-minute bars.",
@@ -687,6 +735,20 @@ const MAILED_ON: Record<FadeTf, Record<Lang, string>> = {
   "1h": {
     ja: "この5ペアのメールは、今はドル/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルが5分足、ユーロ/円が15分足で判定しています。この段落の数字は、どのペアの分も、すべて1時間足で測ったもので、5分足・15分足で測ったものではありません。",
     en: "The emails of USD/JPY, AUD/JPY, EUR/USD and AUD/USD are now judged on 5-minute bars, and those of EUR/JPY on 15-minute bars. Every number in this paragraph, for every pair, was measured on 1-hour bars, not on 5-minute or 15-minute bars.",
+  },
+};
+// v49's 〔mailedOn〕 (the owner, 2026-12-06: 「メールの判断をやっぱり 96% から 100% に到達したらに変更して」; no spec file
+// holds it): v46's charts, the emails judged where the line reaches 100% of the pane's edge, every number of the
+// paragraph the earlier 96% rule's on the run's own bars, and the 100% rule not measured. It takes v46's place in every
+// paragraph, the mail's form and the notes'
+const MAILED_ON: Record<FadeTf, Record<Lang, string>> = {
+  "15min": {
+    ja: "この5ペアのメールは、今はドル/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルが5分足、ユーロ/円が15分足で、青い線が端の100%に届いた足で判定しています。この段落の数字は、どのペアの分も、すべて前の96%の決まりを15分足で測ったもので、5分足で測ったものではありません。100%の決まりは、まだ測っていません。",
+    en: "The emails of USD/JPY, AUD/JPY, EUR/USD and AUD/USD are now judged on 5-minute bars, and those of EUR/JPY on 15-minute bars, each at the close where the MACD line reaches 100% of the pane's edge. Every number in this paragraph, for every pair, was measured on the earlier 96% rule on 15-minute bars, not on 5-minute bars. The 100% rule has not been measured yet.",
+  },
+  "1h": {
+    ja: "この5ペアのメールは、今はドル/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルが5分足、ユーロ/円が15分足で、青い線が端の100%に届いた足で判定しています。この段落の数字は、どのペアの分も、すべて前の96%の決まりを1時間足で測ったもので、5分足・15分足で測ったものではありません。100%の決まりは、まだ測っていません。",
+    en: "The emails of USD/JPY, AUD/JPY, EUR/USD and AUD/USD are now judged on 5-minute bars, and those of EUR/JPY on 15-minute bars, each at the close where the MACD line reaches 100% of the pane's edge. Every number in this paragraph, for every pair, was measured on the earlier 96% rule on 1-hour bars, not on 5-minute or 15-minute bars. The 100% rule has not been measured yet.",
   },
 };
 const CHANCE_BELOW_SPEC = {
@@ -742,8 +804,10 @@ const JA_PAIR: Record<string, string> = { "USD/JPY": "ドル/円", "EUR/JPY": "�
 
 // the spec's text of a chart with section 4.5's changes: the notes' version (its listed changes only) and the
 // 〔open〕 = 0 / 〔tp〕 = 0 variants (v40's, research/macdfade1h-prod-spec.md 4.5), each replacement found once
+// v49: the entry sentence names the earlier rule (the run's, 96%) in the mail's form and the notes' alike
 const specOf = (lang: Lang, tf: FadeTf, o: { notes: boolean; open0: boolean; tp0: boolean; pairs?: Array<[string, string, string]> }) => {
   let t = SPEC[tf][lang];
+  t = lang === "ja" ? once(t, "このメールの決まりで", "前の96%の決まりで") : once(t, "Entered by this email's rule", "Entered by the earlier 96% rule");
   if (lang === "ja") {
     if (o.open0) {
       t = once(t, "〔open〕回は〔to〕の時点でまだ届いておらず、その含み損益は合わせて〔openPipsSum〕 pips（マイナスが損）、いちばん悪いもので〔openPipsWorst〕 pips、いちばん長いもので〔openLongest〕持ったままでした（その後は追っていません）。", "〔to〕の時点でまだ届いていないものはありませんでした。");
@@ -751,7 +815,6 @@ const specOf = (lang: Lang, tf: FadeTf, o: { notes: boolean; open0: boolean; tp0
     }
     if (o.tp0) t = once(t, "+10 pips に届くまでの時間は中央値〔tpMedian〕、10回に1回は〔tpP90〕より長く、いちばん長いもので〔tpMax〕でした。", "+10 pips に届いたものはありませんでした。");
     if (o.notes) {
-      t = once(t, "このメールの決まりで", "メールの決まりで");
       t = once(t, "〔pair〕だけでは平均〔pairMean〕 pips（合図なしでは〔pairBaseMean〕 pips）です。", `ペアごとの1回あたりの平均は、${(o.pairs ?? []).map(([p, m, b], i) => `${JA_PAIR[p]}${m} pips（${i === 0 ? "合図なしでは" : ""}${b} pips）`).join("・")}でした。`);
     }
   } else {
@@ -762,7 +825,6 @@ const specOf = (lang: Lang, tf: FadeTf, o: { notes: boolean; open0: boolean; tp0
     if (o.tp0) t = once(t, "Time to +10 pips: median 〔tpMedian〕, longer than 〔tpP90〕 one time in ten, longest 〔tpMax〕.", "None reached +10 pips.");
     if (o.notes) {
       t = once(t, "times this email's reads failed", "times the email's reads failed");
-      t = once(t, "Entered by this email's rule", "Entered by the email's rule");
       t = once(t, "this email states no take-profit price", "the email states no take-profit price");
       t = once(t, "On 〔pair〕 alone the mean was 〔pairMean〕 pips (with no signal, 〔pairBaseMean〕 pips).", `The mean a trade by pair: ${(o.pairs ?? []).map(([p, m, b], i) => `${p} ${m} pips (${i === 0 ? "with no signal, " : ""}${b} pips)`).join(", ")}.`);
     }
@@ -1110,14 +1172,18 @@ describe("the measured paragraph (spec 4.5), one per chart, ja and en, word for 
 
   it("the paragraph's mail form (v41 and v42's mails; none from v43 to v45; v46: EUR/JPY's 15-minute mail's) as the owner read it: USD/JPY's of the 15-minute run and EUR/JPY's of the 1-hour run, each its own pair's sentence and the per-pair chance sentence after it, v46's 〔mailedOn〕 after the first sentence", () => {
     const uj = fadeMeasuredLine("ja", "USD/JPY", "15min");
-    expect(uj.startsWith("測った数字（5ペア、2024年1月1日 0:00（UTC）以後、2026年11月10日 21:00（UTC）より前に確定した15分足、スプレッド込み、docs §8.156）。この5ペアのメールは、今はドル/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルが5分足、ユーロ/円が15分足で判定しています。この段落の数字は、どのペアの分も、すべて15分足で測ったもので、5分足で測ったものではありません。")).toBe(true);
+    expect(uj.startsWith("測った数字（5ペア、2024年1月1日 0:00（UTC）以後、2026年11月10日 21:00（UTC）より前に確定した15分足、スプレッド込み、docs §8.156）。この5ペアのメールは、今はドル/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルが5分足、ユーロ/円が15分足で、青い線が端の100%に届いた足で判定しています。この段落の数字は、どのペアの分も、すべて前の96%の決まりを15分足で測ったもので、5分足で測ったものではありません。100%の決まりは、まだ測っていません。過去の GMO の足を")).toBe(true);
+    expect(uj).toContain("（その回数は測っていません）。前の96%の決まりで足の終値で入り、+10 pips で利確・損切りなしで持ったとして測りました");
+    expect(uj).not.toContain("このメールの決まり");
     expect(uj).toContain("ではありません）。ドル/円だけでは平均+2.67 pips（合図なしでは+5.69 pips）です。ペアごとの合図なしとの差は、偶然で出る差より大きいとは示せていません（値動きに傾きのない作り物の値段10本の幅の外には、偶然だけでも11回に約2回は出ます）。平均がマイナスだったペア: 豪ドル/円（-0.82 pips）。ほかに3回、");
     expect(uj).toContain("合図なしとの差（この決まり − 合図なし）は1回あたり-0.91 pips で、合図なしで入った時より低くありました。");
     const ue = fadeMeasuredLine("en", "USD/JPY", "15min");
-    expect(ue.startsWith("Measured (five pairs, 15-minute bars that closed from 1 January 2024, 00:00 UTC up to, not including, 10 November 2026, 21:00 UTC, spread paid, docs §8.156). The emails of USD/JPY, AUD/JPY, EUR/USD and AUD/USD are now judged on 5-minute bars, and those of EUR/JPY on 15-minute bars. Every number in this paragraph, for every pair, was measured on 15-minute bars, not on 5-minute bars. ")).toBe(true);
+    expect(ue.startsWith("Measured (five pairs, 15-minute bars that closed from 1 January 2024, 00:00 UTC up to, not including, 10 November 2026, 21:00 UTC, spread paid, docs §8.156). The emails of USD/JPY, AUD/JPY, EUR/USD and AUD/USD are now judged on 5-minute bars, and those of EUR/JPY on 15-minute bars, each at the close where the MACD line reaches 100% of the pane's edge. Every number in this paragraph, for every pair, was measured on the earlier 96% rule on 15-minute bars, not on 5-minute bars. The 100% rule has not been measured yet. The measurement re-reads")).toBe(true);
+    expect(ue).toContain("Entered by the earlier 96% rule at the bar's close and held with a take profit of +10 pips and no stop");
+    expect(ue).not.toContain("this email's rule");
     expect(ue).toContain("On USD/JPY alone the mean was +2.67 pips (with no signal, +5.69 pips). Each pair's difference from no signal has not been shown to be larger than chance gives");
     const ej = fadeMeasuredLine("ja", "EUR/JPY", "1h");
-    expect(ej.startsWith("測った数字（5ペア、2024年1月1日 0:00（UTC）以後、2026年11月10日 21:00（UTC）より前に確定した1時間足、スプレッド込み、docs §8.156）。この5ペアのメールは、今はドル/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルが5分足、ユーロ/円が15分足で判定しています。この段落の数字は、どのペアの分も、すべて1時間足で測ったもので、5分足・15分足で測ったものではありません。")).toBe(true);
+    expect(ej.startsWith("測った数字（5ペア、2024年1月1日 0:00（UTC）以後、2026年11月10日 21:00（UTC）より前に確定した1時間足、スプレッド込み、docs §8.156）。この5ペアのメールは、今はドル/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルが5分足、ユーロ/円が15分足で、青い線が端の100%に届いた足で判定しています。この段落の数字は、どのペアの分も、すべて前の96%の決まりを1時間足で測ったもので、5分足・15分足で測ったものではありません。100%の決まりは、まだ測っていません。")).toBe(true);
     expect(ej).toContain("ユーロ/円だけでは平均+4.30 pips（合図なしでは+3.28 pips）です。ペアごとの合図なしとの差は");
     expect(ej).toContain("入ると+3.21 pips でした");
     // the AUD/JPY and EUR/USD sentences of the 1-hour run (no signal -0.75 and +2.61; v40's run said -0.77 and +2.60)
@@ -1368,7 +1434,8 @@ describe("v48: the subscriptions table can store a follow of gold's 30-minute ch
     for (const p of MACDH_PAIRS) expect(allowed, p).toContain(MACDH_INTERVAL_OF[p]);
     expect(MACDH_INTERVAL_OF["XAU/USD"]).toBe("30min");
     expect(isMacdhChart("XAU/USD", "30min")).toBe(true);
-    expect(macdhRuleId("30min")).toBe("macdx_12_26_9_w600_30min_fade96of120_in_v14");
-    expect(MACDH_FADE_VERSION_OF["30min"]).toBe(14);
+    // v49: the 100% id (v48's: macdx_12_26_9_w600_30min_fade96of120_in_v14)
+    expect(macdhRuleId("30min")).toBe("macdx_12_26_9_w600_30min_fade100of120_in_v15");
+    expect(MACDH_FADE_VERSION_OF["30min"]).toBe(15);
   });
 });

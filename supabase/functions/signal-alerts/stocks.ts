@@ -172,7 +172,11 @@ export const isStockmacdJudged = (pair: unknown, chart: unknown): boolean => isS
 // indicatorRuleId has no 'stockmacd' answer and signalRuleId takes the signal's chart's (stockmacdRuleId)
 // v44: 7 on the 5-minute chart (7267.T's), stockmacd_12_26_9_w600_5min_fade96of120_in_v7. v45: 8 on the 30-minute
 // chart (8306.T's), stockmacd_12_26_9_w600_30min_fade96of120_in_v8
-export const STOCKMACD_FADE_VERSION_OF: Readonly<Record<StockmacdChart, number>> = { "5min": 7, "15min": 5, "30min": 8, "1h": 6 };
+// v49 (the owner, 2026-12-06: 「メールの判断をやっぱり 96% から 100% に到達したらに変更して」; _shared/macd-fade.ts
+// FADE_PCT 100): 9 on every chart, with the tag fade100of120 (no 'stockmacd' id ever held 9), e.g.
+// stockmacd_12_26_9_w600_15min_fade100of120_in_v9. The 96% ids (v5 to v8) are no longer built here; their rows stay
+// in signal_alerts as written
+export const STOCKMACD_FADE_VERSION_OF: Readonly<Record<StockmacdChart, number>> = { "5min": 9, "15min": 9, "30min": 9, "1h": 9 };
 export const stockmacdRuleId = (chart: string): string => {
   if (!Object.prototype.hasOwnProperty.call(STOCKMACD_FADE_VERSION_OF, chart)) {
     throw new Error(`stockmacdRuleId: the stock MACD fade has no version on the chart "${chart}"`);
