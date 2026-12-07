@@ -145,13 +145,17 @@ describe("the sales page's texts on the MACD fade (research/macdfade15min-prod-s
     en: once(OTHER_46.en, "and 1-hour closes on gold)", "and 30-minute closes on gold)"),
   };
 
-  it("are word for word section 5's with v43's changes (and v46's, and v48's), with the 〔adverse〕 chosen", () => {
+  // v50 (signal-alerts v50; the owner, 2026-12-07: 「金の判断して1時間足にして」): gold's emails on 1-hour bars again, so
+  // the text is v46's again (OTHER_46), and v48's (OTHER_48) is gone
+  it("are word for word section 5's with v43's changes (and v46's; v48's, then v50's back to v46's), with the 〔adverse〕 chosen", () => {
     expect(answer(ja, "勝率はどのくらいですか？")).toBe(FAQ_WIN_46.ja);
     expect(answer(en, "What is the win rate?")).toBe(FAQ_WIN_46.en);
     expect(ja.lp.honestBody).toBe(HONEST_46.ja);
     expect(en.lp.honestBody).toBe(HONEST_46.en);
-    expect(answer(ja, "他のツールと何が違いますか？")).toBe(OTHER_48.ja);
-    expect(answer(en, "How is it different from other tools?")).toBe(OTHER_48.en);
+    expect(answer(ja, "他のツールと何が違いますか？")).toBe(OTHER_46.ja);
+    expect(answer(en, "How is it different from other tools?")).toBe(OTHER_46.en);
+    expect(answer(ja, "他のツールと何が違いますか？")).not.toBe(OTHER_48.ja);
+    expect(answer(en, "How is it different from other tools?")).not.toBe(OTHER_48.en);
     for (const t of [FAQ_WIN.ja, HONEST.ja, FAQ_WIN_43.ja, HONEST_43.ja, FAQ_WIN_46.ja, HONEST_46.ja]) expect(t).toContain(ADVERSE.ja);
     for (const t of [FAQ_WIN.en, HONEST.en, FAQ_WIN_43.en, HONEST_43.en, FAQ_WIN_46.en, HONEST_46.en]) expect(t).toContain(`${ADVERSE.en} `);
     // v41's per-pair words are gone from them
