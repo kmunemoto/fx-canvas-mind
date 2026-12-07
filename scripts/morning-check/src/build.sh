@@ -151,5 +151,17 @@ $A $O/gold30-v14.min.tmp.sql                        $G30_PARTS --sub SQLNAME=gol
 python3 -I mkgold30.py $O/gold30-v14.min.tmp.sql $O/gold30-v14.min.sql
 rm -f $O/gold30-v14.tmp.sql $O/gold30-v14.min.tmp.sql
 
+# ---- v16 (signal-alerts v49, the owner 2026-12-06: 「メールの判断をやっぱり 96% から 100% に到達したらに変更して」: every MACD fade email at 100% of the pane's edge,
+#      the ids 'macdx' v15 and 'stockmacd' v9 (tag fade100of120), the charts as v48's; see ../README.md v16): each statement is the v15 statement of the same chart
+#      (as written above) with the share 0.96 made 1 and the ids and the RUN name made v49's by mk100.py (each change counted on the code lines; no code line keeps 0.96,
+#      fade96 or the old RUN name). pairs4-v15 from pairs4-v13, eurjpy15-v15 from eurjpy15-v12, gold30-v15 from gold30-v14, stocks-v16 from stocks-v13. No go-live
+#      constant of its own: v49 was deployed before the GMO day key 20261207 began (2026-12-06 21:00 UTC), and that day is the first these statements are sent for
+#      (README.md v16.1). Every file above stays byte for byte. ----
+for kv in "pairs4 pairs4-v13 pairs4-v15" "eurjpy15 eurjpy15-v12 eurjpy15-v15" "gold30 gold30-v14 gold30-v15" "stocks stocks-v13 stocks-v16"; do
+  set -- $kv
+  python3 -I mk100.py $1 $O/$2.sql $O/$3.sql
+  python3 -I mk100.py $1 $O/$2.min.sql $O/$3.min.sql
+done
+
 # ---- v3 must be unchanged ----
 md5sum -c v3.md5
