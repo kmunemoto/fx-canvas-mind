@@ -82,8 +82,13 @@ f13e7fb223656d45e8486bbc563f1b8a; `stocks-v16.min.sql` 9,202, 25e5ce16e7cbaeb264
 
 `routine/prompt-v16.txt`: the v15 prompt with v16: the four statements in step 2's list, the day's set chosen by START_MS (from key 20261207, 1796590800000: `pairs4-v15`,
 `eurjpy15-v15`, `gold30-v15`, `stocks-v16`), the RUN `sql` values and the shares' RUN ids, v16's reading (100%, the other-id fields counting the 96% ids, the old
-switch constants), and the report's 「確定100%」. To be installed in the Routine after this README reaches main, before Tuesday 2026-12-08 00:16 UTC (the first run that
-reads key 20261207); the readback of the installed prompt checked by md5.
+switch constants), and the report's 「確定100%」.
+
+**Installed** on 2026-12-07 06:07 UTC (trigger updated by the main session, after this README reached main; the first run that reads key 20261207 is Tuesday
+2026-12-08 00:16 UTC). Not the whole text this time: the Routine holds a short prompt (the rules it keeps, written out) that has the run write
+`git show origin/main:scripts/morning-check/routine/prompt-v16.txt` to a temporary file, check its md5 (0520fa1789e7e79f2e854e34d9e7f6bc), read it whole and follow it,
+and, when the md5 differs or the file cannot be read, report that and check nothing. This keeps a 36,031-character text from being copied by hand into the trigger.
+The readback of the installed short prompt matched what was sent, and its step 1 run in the main session gave that md5.
 
 ## v15. Gold on its 30-minute chart (written 2026-12-02, with signal-alerts v48)
 
