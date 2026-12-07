@@ -572,7 +572,12 @@ import type { Candle } from "../analyze/indicators.ts";
 // close where the MACD line is itself the edge (the highest or the lowest of the line, the signal line, the histogram
 // and 0) of the newest 120 bars' pane after a close where it was not. The charts, the reads and the subscriptions are
 // v48's. The ids are new (fade100of120: 'macdx' v15, 'stockmacd' v9); every mail says the 100% rule is not measured.
-const FUNCTION_VERSION = "signal-alerts-v49-2026-12-06";
+// v50 (the owner, 2026-12-07: 「金の判断して1時間足にして」, not measured first): gold's MACD fade on its 1-hour chart
+// again (indicators.ts MACDH_INTERVAL_OF; v48's GOLD_MACDH_CHART is gone), read as v43 to v47 read it (Twelve Data's
+// 1-hour bars from a minute after the close, twelveCloseDue; fresh 30 minutes, freshFor("1h")), judged at 100% as in
+// v49, mailed under macdx_12_26_9_w600_1h_fade100of120_in_v15. Its follows are its '1h' rows, which v48 left in place
+// (no row is added; the '30min' rows stay, read by no run). The five pairs and the shares as in v49.
+const FUNCTION_VERSION = "signal-alerts-v50-2026-12-07";
 
 const MIN = 60_000;
 // What one sweep may spend on the feed before it stops starting new charts
