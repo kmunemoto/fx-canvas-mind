@@ -8,6 +8,83 @@ Everything here is **read-only**. Each statement is ONE `WITH ... SELECT` for `m
 
 **What it checks:** that the e-mails of the rule went out exactly where the rule says they must: v3 = rule `macdx_12_26_9_w600_1h_k0.8mv_v3` (signal-alerts v26 for the five pairs, v27 for gold); v4 = rule `macdx_12_26_9_w600_1h_z90of120_v4` (signal-alerts v28, all six); v6 = rule `macdx_12_26_9_w600_1h_z95of120_v6` (signal-alerts v30, all six). **What it does NOT measure:** win rate, profit or loss per trade, or whether anybody read a mail. `sent_at` is the moment the mail service accepted the message, not the arrival in an inbox.
 
+## v16. Every MACD fade at 100% of the pane's edge (written 2026-12-06, with signal-alerts v49)
+
+signal-alerts v49 (the owner, 2026-12-06: 「メールの判断をやっぱり 96% から 100% に到達したらに変更して」; implemented without measuring first, as CLAUDE.md says for a
+change of how the mails judge; docs §8.159) judges every MACD fade e-mail at **100%** of the pane's edge instead of 96% (`_shared/macd-fade.ts` FADE_PCT 100,
+FADE_SHARE 1): at a closed bar, the MACD line is itself the top (the highest of the line, the signal line, the histogram and 0 over the newest 120 bars; a SELL) or
+the bottom (a BUY), and at the close of the bar before it was not. The charts, the reads, the subscriptions and the price in are v48's. The ids are new on every chart:
+`macdx_12_26_9_w600_{5min|15min|30min}_fade100of120_in_v15` and `stockmacd_12_26_9_w600_{5min|15min|30min|1h}_fade100of120_in_v9`.
+
+- **The four v16 statements** are the v15 statements of the same charts with the share 0.96 made 1 and the ids and the RUN name made v49's, nothing else, by
+  `src/mk100.py` (`src/build.sh` v16; each change counted on the code lines, a count that does not match stops the build; afterwards no code line holds 0.96,
+  fade96 or the old RUN name): `pairs4-v15` from `pairs4-v13` (the share 8 times, the id 4, the RUN name 1), `eurjpy15-v15` from `eurjpy15-v12` (8, 3, 1),
+  `gold30-v15` from `gold30-v14` (8, 3, 1), `stocks-v16` from `stocks-v13` (no share: the shares are not recounted; the four ids 4, 9, 6 and 6 times, the RUN
+  name 1). The full `.sql` files get a four-line header above the one they were made from; **every other comment in them is the v15 statement's** (where it says
+  96%, fade96of120 or the old version numbers, read 100%, fade100of120 and v49's ids). `diff pairs4-v13.min.sql pairs4-v15.min.sql`: the 8 share lines, the 4 id
+  lines and the RUN line only (the same for the others).
+- At 1 the comparisons read `m >= 1 * tn` (tn > 0) and `m <= 1 * bn` (bn < 0): the double 1 times a double is that double, and the top and the bottom are the
+  highest and the lowest of a set that holds m, so the line is at the share exactly when it is the edge itself, as the function's `closeEntryAt` at FADE_SHARE 1.
+  `band_bars` now counts the bars where the line was the edge itself; `mark` is the edge itself.
+- Every older file stays byte for byte (`bash src/build.sh`: the md5 of every `.sql` before and after compared; the v3.md5 check).
+
+### v16.1 Which statements for which GMO day
+
+| GMO day key | four pairs | EUR/JPY | gold | shares |
+|---|---|---|---|---|
+| 20261203 to 20261206 (v48, 96%) | `pairs4-v13` | `eurjpy15-v12` | `gold30-v14` | `stocks-v13` |
+| **20261207 and later** (v49, 100%) | **`pairs4-v15`** | **`eurjpy15-v15`** | **`gold30-v15`** | **`stocks-v16`** |
+
+No switch day and no constant of v16's own: v49 was deployed before the GMO day key 20261207 began (2026-12-06 21:00 UTC; the market opens at about 22:00 UTC), so
+no GMO day holds both forms (the deploy, v16.4). The go-live and end constants in `eurjpy15-v15` (2026-11-30 14:45 UTC) and `gold30-v15` (2026-12-02 09:30 and 10:00
+UTC) are the timeframe switches of v46 and v48, carried over unchanged; on key 20261207 and later the switch fields are 0. From key 20261207, a row under a 96% id
+(`macdx` v13, v12, v14; `stockmacd` v5 to v8) is counted by the other-id fields (`other_macdx_5min_rule_rows`, `other_macdx_1h_rule_rows`, the shares'
+`rule_not_its_chart` and `other_stockmacd_rows`): a finding above 0 (v49 writes no 96% id).
+
+### v16.2 The answer
+
+The same as the v15 statement's of each chart (v14.2, v15.2, v13.3): the same columns, rows and fields. RUN `sql` `pairs4.sql v15`, `eurjpy15.sql v15`,
+`gold30.sql v15`, `stocks.sql v16`; `rule` (and the shares' `rule_1h`, `rule_5min`, `rule_30min`) v49's ids.
+
+### v16.3 How v16 was tested (2026-12-06, the local bench: PostgreSQL 16.15, Deno; production's own code as it is on the branch, signal-alerts v49)
+
+The benches of v14 and v15, unchanged but for two small changes: `bench/check13.py --rule` (the id of the statement under test; default v13's) and `bench/sim12.ts`
+accepting v49's id on '15min' (its guard named v12's only). The simulations take the id from `macdhRuleId` and the entry from `fadeCloseEntryAt` (FADE_SHARE 1),
+so the rows they write are v49's.
+- `pairs4-v15`, seed 3 (`gen13.py`, `sim13.ts` with live 1795986000000, `check13.py ... --sql ../pairs4-v15.min.sql --insts USD/JPY,AUD/JPY,EUR/USD,AUD/USD --sqlname
+  "pairs4.sql v15" --rule macdx_12_26_9_w600_5min_fade100of120_in_v15`): 27 days, 476 lines (329 `ok`, 147 `not_mailable`), the MACD, the edge and the mark compared
+  1,428 times, bit for bit 1,428; **DIFFS 0**. SUMMARY 88 OK, 20 CHECK `last_day_bar_not_at_day_end`.
+- `eurjpy15-v15`, seed 3 (`gen12.py`, `MC_PAIRS15=EUR/JPY sim12.ts` with 1796049900000, `check12.py --kind pairs ... --insts EUR/JPY --live-pairs 1796049900000
+  --end-pairs 1796049900000`): 43 days, 76 lines (51 `ok`, 25 `not_mailable`); **DIFFS 0**. SUMMARY 36 OK, 7 CHECK `last_day_bar_not_at_day_end`.
+- `gold30-v15`, seed 5 (`gen_gold12.py 5 OUT 30`, `MC_TF=30min sim12.ts` with 1796203800000, `check12.py --kind gold --tf 30min ... --live-gold 1796203800000
+  --end-gold 1796205600000`): 43 days, 45 lines (34 `ok`, 11 `not_mailable`); **DIFFS 0**. SUMMARY 25 OK, 11 CHECK and 7 NO_DATA of the kinds v15.3 lists.
+- `stocks-v16`: no bench (the shares are not recounted); the ids and the RUN name checked by `mk100.py`'s counts only.
+- Not run: rows or statements changed on purpose (`scen*`, `teeth*`) on the v16 statements; other seeds.
+- Not run on the production database before key 20261207 is over (the statements differ from the v15 ones that run there every day only in the share and the ids):
+  the Routine's run of Tuesday 2026-12-08 00:16 UTC is the first.
+
+### v16.4 The deploy, files and md5
+
+**The deploy** (docs §8.159). PR #306 squash-merged 2026-12-06 15:37:21 UTC (main 81a413f); the push started no deploy run (as with v48; the reason not known), so
+`deploy-functions.yml` was dispatched by hand: run 47668107211, 15:37:58 to 15:38:29 UTC, signal-alerts version 57 (15:38:20), live-chart 51, econ-calendar 20. The
+market was closed (Sunday; it opens at about 22:00 UTC) and key 20261207 began at 21:00 UTC: no GMO day holds both forms. Read on 2026-12-07 03:31 UTC (the main
+session; `net._http_response`: the version string, and per pair the interval, newest, fade.fresh, fade.error and whether an entry; no price): the 744 answers kept
+(21:17 to 03:16 UTC) are all `signal-alerts-v49-2026-12-06`; the records keep about 6 hours, so v49's first answer and v48's last could not be read. `signal_alerts`
+of key 20261207 at the same time (pair, interval, rule, status only): every row under a v49 id, none under a 96% id.
+
+**Files** (characters as Python counts them; md5 of the bytes): `pairs4-v15.sql` 56,107, 926bc6aa2f38c1d6531e458d7c15e862; `pairs4-v15.min.sql` 29,082,
+acb1c483ab21e91e1c0563f7906c1cb1; `eurjpy15-v15.sql` 53,569, c17eb66e2ad05c4c440e957fd69f2e32; `eurjpy15-v15.min.sql` 28,363, 9d2daf31b718f3c23775981579cc1cfd;
+`gold30-v15.sql` 46,642, b1a086b3f5202e394490daf2eeb22c42; `gold30-v15.min.sql` 24,698, 57f4ec5fb948860a520cd379d15850d5; `stocks-v16.sql` 17,872,
+f13e7fb223656d45e8486bbc563f1b8a; `stocks-v16.min.sql` 9,202, 25e5ce16e7cbaeb264ed4ed66722ce1b; `routine/prompt-v16.txt` 36,031 characters,
+0520fa1789e7e79f2e854e34d9e7f6bc. Every other `.sql` of this folder: byte for byte as before (a rebuild on 2026-12-07 gave the same bytes for every `.sql`).
+
+### v16.5 How the Routine sends it
+
+`routine/prompt-v16.txt`: the v15 prompt with v16: the four statements in step 2's list, the day's set chosen by START_MS (from key 20261207, 1796590800000: `pairs4-v15`,
+`eurjpy15-v15`, `gold30-v15`, `stocks-v16`), the RUN `sql` values and the shares' RUN ids, v16's reading (100%, the other-id fields counting the 96% ids, the old
+switch constants), and the report's 「確定100%」. To be installed in the Routine after this README reaches main, before Tuesday 2026-12-08 00:16 UTC (the first run that
+reads key 20261207); the readback of the installed prompt checked by md5.
+
 ## v15. Gold on its 30-minute chart (written 2026-12-02, with signal-alerts v48)
 
 signal-alerts v48 (the owner, 2026-12-02, asked that gold be judged on 30-minute bars; implemented without measuring first, as CLAUDE.md says for a change of the

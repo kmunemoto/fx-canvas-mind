@@ -24,7 +24,8 @@ const LIVE_PAIRS = Number(Deno.args[1] ?? Date.UTC(2026, 10, 25, 10));
 const LIVE_GOLD = Number(Deno.args[2] ?? Date.UTC(2026, 10, 25, 9, 45));
 // (the chart's id through production's own macdhRuleId: v12 on '15min', v14 on '30min')
 const RULE = macdhRuleId(TF);
-if (TF === "15min" && RULE !== "macdx_12_26_9_w600_15min_fade96of120_in_v12") throw new Error(RULE);
+// (v16, README.md v16: signal-alerts v49's id on '15min' is v15, the 100% tag; the bench plays the function as it is)
+if (TF === "15min" && !["macdx_12_26_9_w600_15min_fade96of120_in_v12", "macdx_12_26_9_w600_15min_fade100of120_in_v15"].includes(RULE)) throw new Error(RULE);
 // the pairs v41 judges on the 15-minute chart (research/macdfade15min-prod-spec.md 7.3, the per-pair form): USD/JPY and AUD/USD only. EUR/JPY, AUD/JPY and EUR/USD stay on
 // v40's 1-hour form (pairs1h-v11), so in the pairs' run the followers and the rows written narrow to these two: gen12.py's other three pairs get no '15min' subscription and no
 // '15min' row (so a clean bench day shows pairs-v12's RUN macdx_15min_rows_other_pairs 0) and no expected line. The gold run is as it was (gold-v12 is kept as a record).

@@ -34,7 +34,8 @@ DB = opt("--db", "mc13p")
 PSQL = shlex.split(os.environ.get("MC_PSQL", "psql -h 127.0.0.1 -p 54361 -U postgres")) + ["-d", DB, "-q", "-v", "ON_ERROR_STOP=1"]
 UTC = dt.timezone.utc
 LIVE = int(opt("--live", os.environ.get("MC_LIVE_MS", "1795986000000")))
-RULE = "macdx_12_26_9_w600_5min_fade96of120_in_v13"
+# v16 (README.md v16): --rule, the id of the statement under test (pairs4-v15: signal-alerts v49's 100% id, v15); the default is v13's
+RULE = opt("--rule", "macdx_12_26_9_w600_5min_fade96of120_in_v13")
 # v14 (README.md v14.4): --insts names the pairs of the statement under test (pairs4-v13: the four without EUR/JPY); the default is pairs-v13's five
 INSTS = opt("--insts", "USD/JPY,EUR/JPY,AUD/JPY,EUR/USD,AUD/USD").split(",")
 STEP = 300000
