@@ -16,7 +16,9 @@ const HOUR = 60 * MIN;
 // happens when v40 first answers between minute 5 and minute 29 of an hour (gold's close is looked at to minute 29, the pairs' at minutes 0, 3 and 5)
 const LIVE_PAIRS = Number(Deno.args[1] ?? Date.UTC(2026, 10, 18, 10));
 const LIVE_GOLD = Number(Deno.args[2] ?? Date.UTC(2026, 10, 18, 9));
-const RULE = "macdx_12_26_9_w600_1h_fade96of120_in_v11";
+// v17 (README.md v17.3): MC_RULE, the id the rows are written under (gold1h-v17: signal-alerts v50's macdx_12_26_9_w600_1h_fade100of120_in_v15); the entries come
+// from the shared code as it is (fadeCloseEntryAt at FADE_SHARE 1 since v49). The default is v11's, as before
+const RULE = Deno.env.get("MC_RULE") ?? "macdx_12_26_9_w600_1h_fade96of120_in_v11";
 // followers (the user column is a stand-in): two on USD/JPY, one on each other chart, all on '1h' (no subscription moves, spec 3.6)
 const FOLLOWERS: Record<string, string[]> = { "USD/JPY": ["u1", "u2"], "EUR/JPY": ["u1"], "AUD/JPY": ["u1"], "EUR/USD": ["u1"], "AUD/USD": ["u1"], "XAU/USD": ["u1"] };
 const src = JSON.parse(Deno.readTextFileSync(`${dir}/bars.json`)) as Record<string, { pair: string; d: number; gold?: boolean; bars: (string | number)[][] }>;

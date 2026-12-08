@@ -163,5 +163,28 @@ for kv in "pairs4 pairs4-v13 pairs4-v15" "eurjpy15 eurjpy15-v12 eurjpy15-v15" "g
   python3 -I mk100.py $1 $O/$2.min.sql $O/$3.min.sql
 done
 
+# ---- v17 (signal-alerts v50, the owner 2026-12-07: 「金の判断して1時間足にして」: gold's MACD fade on its 1-hour chart again, read as v40 to v47, at v49's 100%,
+#      under the '1h' id macdx_12_26_9_w600_1h_fade100of120_in_v15; see ../README.md v17): gold1h-v17 is gold-v11 (as written above) with the share 0.96 made 1, the id,
+#      the RUN name and live_ms made v50's and the other macdx rows counted on '30min' too, by mkgold1h.py (each change counted on the code lines; no code line keeps
+#      0.96, fade96, v11's RUN name or v40's go-live). G1H_LIVE: the open (epoch ms) of the first 1-hour bar v50 judged for gold: 2026-12-07 14:00 UTC, the bar
+#      closed 15:00 that v50's first run (15:24, 24 minutes after the close, inside freshFor("1h")) judged by the code. v50's first answers had left net._http_response (kept six
+#      hours) when this was set: it is from the function's logs, the stored rows' read times and the code (README.md v17.4). Every file above stays byte for byte. ----
+G1H_LIVE=1796652000000
+if [ -z "$G1H_LIVE" ]; then echo "build.sh: G1H_LIVE (v17) is not set yet: set it as README.md v17.4 says" >&2; exit 1; fi
+python3 -I mkgold1h.py "$G1H_LIVE" $O/gold-v11.sql $O/gold1h-v17.sql
+python3 -I mkgold1h.py "$G1H_LIVE" $O/gold-v11.min.sql $O/gold1h-v17.min.sql
+
+# ---- v18 (signal-alerts v51, the owner 2026-12-08: 「FX の通貨の判断を全部1時間足に変更して」: the five pairs' MACD fade on their 1-hour chart, read as v40 to v42
+#      read EUR/JPY's, AUD/JPY's and EUR/USD's (GMO's 1-hour bars right after the close and 3 and 5 minutes after), at v49's 100%, under the '1h' id
+#      macdx_12_26_9_w600_1h_fade100of120_in_v15 (gold's since v50; a row's pair tells them apart); see ../README.md v18): pairs1h-v18 is pairs1h-v11 (as written
+#      above) with the five pairs in syms, each live_ms P1H_LIVE, the other macdx rows counted on every interval, the share 0.96 made 1, the id and the RUN name made
+#      v51's, by mkpairs1h.py (each change counted on the code lines; no code line keeps 0.96, fade96, v11's RUN name or v40's go-live). P1H_LIVE: the open (epoch ms)
+#      of the first 1-hour bar v51 judged for the five pairs: 2026-12-08 10:00 UTC, read from v51's answers in net._http_response (README.md v18.4). Every file above
+#      stays byte for byte. ----
+P1H_LIVE=1796724000000
+if [ -z "$P1H_LIVE" ]; then echo "build.sh: P1H_LIVE (v18) is not set yet: set it as README.md v18.4 says" >&2; exit 1; fi
+python3 -I mkpairs1h.py "$P1H_LIVE" $O/pairs1h-v11.sql $O/pairs1h-v18.sql
+python3 -I mkpairs1h.py "$P1H_LIVE" $O/pairs1h-v11.min.sql $O/pairs1h-v18.min.sql
+
 # ---- v3 must be unchanged ----
 md5sum -c v3.md5
