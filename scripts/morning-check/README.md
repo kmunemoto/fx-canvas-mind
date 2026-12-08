@@ -8,6 +8,226 @@ Everything here is **read-only**. Each statement is ONE `WITH ... SELECT` for `m
 
 **What it checks:** that the e-mails of the rule went out exactly where the rule says they must: v3 = rule `macdx_12_26_9_w600_1h_k0.8mv_v3` (signal-alerts v26 for the five pairs, v27 for gold); v4 = rule `macdx_12_26_9_w600_1h_z90of120_v4` (signal-alerts v28, all six); v6 = rule `macdx_12_26_9_w600_1h_z95of120_v6` (signal-alerts v30, all six). **What it does NOT measure:** win rate, profit or loss per trade, or whether anybody read a mail. `sent_at` is the moment the mail service accepted the message, not the arrival in an inbox.
 
+## v18. The five pairs on their 1-hour chart (written 2026-12-08, with signal-alerts v51)
+
+signal-alerts v51 (the owner, 2026-12-08: 「FX の通貨の判断を全部1時間足に変更して」; implemented without measuring first, as CLAUDE.md says for a change of the
+timeframe of the mails; docs §8.161) judges the MACD fade of all five pairs (USD/JPY, EUR/JPY, AUD/JPY, EUR/USD, AUD/USD) on their **1-hour** chart, read as v40
+to v42 read EUR/JPY's, AUD/JPY's and EUR/USD's: GMO's 1-hour day files (BID and ASK), read right after each hourly close and 3 and 5 minutes after
+(`gmoIntervalsDue`), judged while fresh (`freshFor("1h")`, 30 minutes), the ended day files kept in `public.gmo_kline_files` under `'1hour'`; a file that is not kept
+and that GMO does not give leaves that chart unjudged for the run (v51's `files.hole`). The rule is v49's 100%; the id is the `'1h'` v15 one,
+`macdx_12_26_9_w600_1h_fade100of120_in_v15`, gold's since v50 (a row's pair tells them apart); no pair row held it before v51 (read 2026-12-08 about 12:00 UTC: 0
+rows of a pair with a bar before 10:00 UTC). The subscriptions are the pairs' `'1h'` macdx rows: EUR/JPY's, AUD/JPY's and EUR/USD's left from v40 to v42 (created
+2026-10-12), USD/JPY's and AUD/USD's added at v51's release (2026-12-08 10:23 UTC); the `'5min'` and `'15min'` rows stay and v51 reads none. Gold (v17) and the
+shares (v16) are as before.
+
+- **`pairs1h-v18.min.sql`: the five pairs on the 1-hour chart at 100%.** pairs1h-v11's statement (v41 and v42's EUR/JPY, AUD/JPY and EUR/USD on v40's 1-hour form)
+  made v51's by `src/mkpairs1h.py` (`src/build.sh` v18), each change counted on the code lines (comment lines are left as they are; a count that does not match stops
+  the build): `syms` the five pairs (USD/JPY and AUD/USD added with v41's order and digits), each `live_ms` v51's go-live (`P1H_LIVE`); the other macdx rows counted
+  on every interval (`not (a.interval = '1h' and a.rule = <the '1h' v15 id>)`, 1: a pair's `'5min'` or `'15min'` row shows in `other_macdx_1h_rule_rows`); the share
+  0.96 -> 1 (8); the id v11 -> the `'1h'` v15 (2); the RUN row's `sql` `pairs1h.sql v18` (1). Afterwards no code line holds 0.96, fade96, `pairs1h.sql v11` or v40's
+  go-live. The full `.sql` gets a six-line header above pairs1h-v11's; **every other comment in it is pairs1h-v11's** (where it says 96%, fade96of120, v11, three
+  pairs, v40 or v40's go-live, read 100%, fade100of120, v15, the five pairs, v51 and v51's go-live).
+- The 1-hour engine, guards, files and day's end are v11's (v40's), which ran for three pairs up to key 20261127. `pairs1h-v11`, `pairs4-v15`, `eurjpy15-v15` and
+  every other file stay byte for byte.
+
+### v18.1 Which statements for which GMO day, the switch
+
+| GMO day key | pairs | gold | shares |
+|---|---|---|---|
+| 20261208 (the pairs' switch day: v50 up to the switch, v51 after it) | `pairs4-v15` (the four pairs' 5-minute bars up to END_5), `eurjpy15-v15` (EUR/JPY's 15-minute bars up to END_15) and **`pairs1h-v18`** (the five pairs' 1-hour bars from LIVE) | `gold1h-v17` | `stocks-v16` |
+| **20261209 and later** (v51) | **`pairs1h-v18`** | `gold1h-v17` | `stocks-v16` |
+
+**The switch** (v18.4 says where the values come from): `P1H_LIVE` = `live_ms` = the open of the first 1-hour bar v51 judged for the five pairs, **2026-12-08
+10:00 UTC** (1796724000000); END_5 = the end (open + 5 minutes) of the last 5-minute bar v50 judged for the four pairs, **2026-12-08 10:30 UTC** (1796725800000);
+END_15 = the end (open + 15 minutes) of the last 15-minute bar v50 judged for EUR/JPY, also **10:30 UTC**. P1H_LIVE is written in ONE place, `src/build.sh` (v18);
+END_5 and END_15 are in no statement: the Routine reads them from the prompt. The half hour 10:00 to 10:30 lies in both forms (the 1-hour bar opened 10:00; the
+5-minute bars opened 10:00 to 10:25; the 15-minute bars opened 10:00 and 10:15).
+
+**How the switch day reads.** `pairs4-v15`'s lines of 5-minute bars opened at or after END_5 and `eurjpy15-v15`'s lines of 15-minute bars opened at or after END_15
+are not v50's (v51 does not judge those charts): an entry there shows as `missing`; the Routine counts them in one line, not as missing. `pairs1h-v18`'s lines of
+1-hour bars opened before LIVE are `not_mailable` `before_go_live`. The cross-counts of that day: `pairs1h-v18`'s `other_macdx_1h_rule_rows` of a pair counts its v50
+rows (`'5min'`, EUR/JPY's `'15min'`) and should equal `pairs4-v15`'s (EUR/JPY: `eurjpy15-v15`'s) `mail_rows` of that pair; `pairs4-v15`'s `other_macdx_1h_rule_rows`
+of a pair counts its v51 `'1h'` rows and should equal `pairs1h-v18`'s `mail_rows` of that pair, and its RUN `macdx_rows_not_5min` their sum over the four pairs;
+`eurjpy15-v15`'s `other_macdx_1h_rule_rows` and `macdx_1h_rows_after_end_1h` count EUR/JPY's v51 `'1h'` rows and should both equal `pairs1h-v18`'s EUR/JPY
+`mail_rows`. From key 20261209 any `other_macdx_1h_rule_rows` of `pairs1h-v18` above 0 is a finding.
+
+**The 5-minute and 15-minute day files of key 20261208 may not be kept.** v51 reads the pairs' 1-hour chart only, and a day file is kept when something reads it after
+the day's end (key 20261207's 5-minute files of the four pairs were kept at 2026-12-08 00:00 UTC, while v50 was running; read 2026-12-08 about 11:55 UTC, `fetched_at`
+only). If nothing reads key 20261208's 5-minute or 15-minute files after 21:00 UTC, `pairs4-v15` and `eurjpy15-v15` answer NO_DATA for that day (`no BID/ASK 5min
+file ...`, `... 15min file ...`), the part of that day before the switch is not recounted, and no later day can do it; the Routine then writes so (not as an
+unexpected miss) and writes the count of the signals after the switch as 「数えられない」, not 0. Not checked: whether they are kept (seen at the first Routine run).
+
+### v18.2 The answer
+
+As pairs1h-v11's (v12.1, v11): the same columns, rows and fields; SUMMARY 5 rows (USD/JPY, EUR/JPY, AUD/JPY, EUR/USD, AUD/USD in that order); RUN `sql`
+`pairs1h.sql v18`, `rule` `macdx_12_26_9_w600_1h_fade100of120_in_v15`, `go_live_utc` 2026-12-08 10:00; bars close at open + 1 hour; no RUN count of other rows (the
+SUMMARY's `other_macdx_1h_rule_rows` per pair is the one count of rows under another id or chart). `band_bars` counts the bars where the line was the edge itself;
+`mark` is the edge itself (v16).
+
+### v18.3 How v18 was tested (2026-12-08, the local bench: PostgreSQL 16.15, Deno; production's own code as it is on main, signal-alerts v51)
+
+The v11 bench (`run11.sh`'s pairs half) with v17's two options (`sim11.ts`'s `MC_RULE`, `check11.py`'s `--prod-live`) and one fix in `check11.py`: the statement's
+go-live constant is replaced by the bench's pairs go-live or gold's by `--kind`, no longer by the RUN name (the old test `'pairs.sql v11' in t` gave a statement
+named `pairs1h.sql v18` gold's go-live; the statements benched before, `pairs-v11`, `gold-v11` and `gold1h-v17`, get the same constant as before). The entries come
+from `fadeCloseEntryAt` as it is (FADE_SHARE 1).
+- pairs1h-v18 as built (P1H_LIVE 1796724000000; the bench puts its own go-live, 2026-11-18 10:00 UTC, in its place), seeds 3, 1, 5 and 7 (`gen.py SEED OUT`,
+  `MC_RULE=macdx_12_26_9_w600_1h_fade100of120_in_v15 deno run -A sim11.ts OUT`, `check11.py OUT --kind pairs --load --saturdays --sql ../pairs1h-v18.min.sql
+  --prod-live 1796724000000`): 59 GMO days a seed, the five pairs, **DIFFS 0** (118, 123, 107 and 114 lines; 86, 89, 79 and 85 of them `ok`, the others
+  `not_mailable`). SUMMARY on each seed: 250 OK, 45 CHECK `last_day_bar_not_at_day_end` (the Saturday keys).
+- The teeth: pairs1h-v11 (96%, v11's id, three pairs) on seed 3's 100% rows: DIFFS 138.
+- A USD/JPY `'5min'` v15 row and an AUD/USD `'15min'` v15 row added to seed 3's database (key 20261125): pairs1h-v18's SUMMARY of those two pairs CHECK
+  `other_macdx_1h_rule_rows=1`, the other three OK (the two rows deleted again after).
+- Not run: the switch day's three pair statements together on the bench; other rows or statements changed on purpose.
+
+### v18.4 The deploy, the switch, the constants, files and md5
+
+**The deploy** (docs §8.161). PR #312 squash-merged 2026-12-08 10:33:28 UTC (main b879852); `deploy-functions.yml` dispatched by hand on main: run 48040964604,
+10:33:42 to 10:34:11 UTC, signal-alerts version 59 (10:34:00), live-chart 53, econ-calendar 22.
+
+**The switch** was read from v51's own answers this time (unlike v17.4): `net._http_response`, read by the main session on 2026-12-08 at about 11:06 UTC (the version
+string, and per pair the interval, newest, fade.fresh, fade.error and whether an entry; no price):
+- v50 (`signal-alerts-v50-2026-12-07`) answered up to 10:34:00 UTC, v51 (`signal-alerts-v51-2026-12-08`) from 10:35:00 UTC.
+- v50's last judged 5-minute bar of the four pairs opened 10:25 (closed 10:30): **END_5 = 1796725800000 (2026-12-08 10:30 UTC)**; v50's last judged 15-minute bar of
+  EUR/JPY opened 10:15 (closed 10:30): **END_15 = 1796725800000**. (v50's answers had an entry at EUR/JPY's 15-minute bar opened 10:00; `signal_alerts` holds one
+  BUY row of that bar, sent 10:15:10 UTC.)
+- v51's reads from 10:35 to 10:59 judged no 1-hour bar (none due; not looked into further). v51's first judged 1-hour bar of each of the five pairs opened 10:00
+  (judged 11:00 to 11:05, fresh, no error, no entry): **`P1H_LIVE` = `live_ms` = 1796724000000 (2026-12-08 10:00 UTC)**.
+- `signal_alerts` with a bar from 2026-12-08 09:00 UTC (pair, interval, rule, side, status and the bar and send times only), read at about 11:08 UTC: the one EUR/JPY
+  `'15min'` row above; no pair row on `'5min'` or `'15min'` after the switch, and no `'1h'` row yet (no entry).
+
+**Run once on the production database** (2026-12-08 11:49 UTC, key 20261207: a whole day before the switch, to see the statement run on the real files):
+`pairs1h-v18.min.sql` with START_MS 1796590800000 and END_MS 1796677200000: RUN `pairs1h.sql v18`, `sql_md5` 71743001568fa416e02c2f478a3014d9 and 26,717
+characters, equal to the filled file's; `go_live_utc` 2026-12-08 10:00; elapsed 0.96 s. The five SUMMARY rows CHECK, each for `other_macdx_1h_rule_rows` only
+(USD/JPY 12, EUR/JPY 2, AUD/JPY 6, EUR/USD 5, AUD/USD 8: the pairs' v49 rows of that day, `'5min'` and EUR/JPY's `'15min'`, the same numbers as a separate count of
+`signal_alerts` by pair, interval and rule); for each pair files 70 of 70 (keys 20261028 to 20261207, BID and ASK), `history_ok`, 23 day bars (22:00 to 20:00 UTC),
+one subscription. Two LINEs, both `not_mailable` `before_go_live` (EUR/USD SELL at the bar opened 10:00, USD/JPY BUY at the bar opened 14:00), as on any day before
+LIVE. Key 20261208 itself is first read by the Routine (its 1-hour files are kept after the day's end).
+
+**Files** (characters as Python counts them; md5 of the bytes): `pairs1h-v18.sql` 47,323, 5fbf2edd524390f042278ad1d4848b7e; `pairs1h-v18.min.sql` 26,713,
+cfa6fcd4bf4f14d5ebfb8c8b17ac00e9; `routine/prompt-v18.txt` PROMPT_CHARS characters, PROMPT_MD5. Every other `.sql` of this folder: byte for byte as before (`bash
+src/build.sh` on 2026-12-08: the md5 of every `.sql` before and after compared, and the v3.md5 check).
+
+### v18.5 How the Routine sends it
+
+`routine/prompt-v18.txt` is prompt-v17 (v17, never installed: v17.5) made v18's by counted replacements (each found exactly as often as expected):
+- v18: `pairs1h-v18` in step 2's list; the day's set chosen by START_MS (key 20261208, 1796677200000: `pairs4-v15`, `eurjpy15-v15`, `pairs1h-v18`, `gold1h-v17`,
+  `stocks-v16`; from key 20261209, 1796763600000: `pairs1h-v18`, `gold1h-v17`, `stocks-v16`); the RUN `sql` value `pairs1h.sql v18` and its go-live; the switch day's
+  reading (v18.1, with LIVE, END_5 and END_15 written in, and the NO_DATA of the 5-minute and 15-minute files); the report's pair lines (each pair 「（1時間足）」; on
+  key 20261208 the 5-minute and 15-minute lines, the 1-hour lines and the count of the signals after the switch); the lag of the pairs' 1-hour mails (a few seconds
+  to about 5 minutes, not seen on production yet); step 3 (d)'s list; Saturday mornings; and 「5ペアを1時間足にした後も」 in what is not measured.
+- The v17 review's fixes: key 20261207's gold30-v15 reading (v17.1, corrected) and the report's line for it (「数えられない」); step 5's interval for
+  `net._http_response`, chosen by the chart of the bar looked at, not by its open time (the 30-minute bars opened 14:00 and 14:30 on 2026-12-07 are v49's `'30min'`).
+- Step 2's script was run for keys 20261207, 20261208 and 20261209 with the names of each set and others (reading this folder's files instead of `origin/main`, the
+  only change): it gave each set's files and refused the others.
+
+**To be installed** after this README reaches main, the same way as v16 (v16.5): the trigger's short prompt points at `routine/prompt-v18.txt` with its md5; the run
+writes `git show origin/main:scripts/morning-check/routine/prompt-v18.txt` to a temporary file, checks its md5, reads it whole and follows it. The first run that
+reads key 20261208 is Wednesday 2026-12-09 00:16 UTC. The time of the install and the readback are recorded after it.
+
+## v17. Gold on its 1-hour chart again (written 2026-12-07 and 2026-12-08, with signal-alerts v50)
+
+signal-alerts v50 (the owner, 2026-12-07: 「金の判断して1時間足にして」; implemented without measuring first, as CLAUDE.md says for a change of the timeframe of the
+mails; docs §8.160) judges gold's MACD fade on its **1-hour** chart again, read as v40 to v47 read it: Twelve Data's 1-hour bars kept in
+`public.live_chart_fallback` under `'1h'`, judged from a minute after the close to 30 minutes after it (`freshFor("1h")`). The rule is v49's 100%; the id is
+v49's `'1h'` one, `macdx_12_26_9_w600_1h_fade100of120_in_v15`, which no row held before v50. Gold's follows are its `'1h'` macdx rows, which v48 left in place (one,
+read on 2026-12-07 beside its `'30min'` twin); the `'30min'` rows stay and v50 reads none. The four pairs, EUR/JPY and the shares are as v16 reads them.
+
+- **`gold1h-v17.min.sql`: gold on the 1-hour chart at 100%.** gold-v11's statement (v40 to v47's gold, sent up to key 20261202) made v50's by `src/mkgold1h.py`
+  (`src/build.sh` v17), each change counted on the code lines (comment lines are left as they are; a count that does not match stops the build): the share 0.96 -> 1
+  (8 times), the id v11 -> the '1h' v15 (3), the RUN row's `sql` `gold1h.sql v17` (1), `live_ms` v40's go-live -> v50's (`G1H_LIVE`, 1), and the other macdx rows
+  read on `'30min'` too (1: `a.interval in ('1h', '30min')`, so a 30-minute row of v48 or v49 shows in `other_macdx_1h_rows` / `other_macdx_1h_rule_rows`).
+  Afterwards no code line holds 0.96, fade96, `gold.sql v11` or v40's go-live. The full `.sql` gets a five-line header above gold-v11's; **every other comment in it
+  is gold-v11's** (where it says 96%, fade96of120, v11, v40 or v40's go-live, read 100%, fade100of120, v15, v50 and v50's go-live).
+- `gold-v11`, `gold30-v15` and every other file stay byte for byte.
+
+### v17.1 Which statements for which GMO day, the switch
+
+| GMO day key | four pairs | EUR/JPY | gold | shares |
+|---|---|---|---|---|
+| 20261207 (gold's switch day: v49 up to the switch, v50 after it) | `pairs4-v15` | `eurjpy15-v15` | `gold30-v15` (its 30-minute bars up to END_30) and **`gold1h-v17`** (its 1-hour bars from LIVE) | `stocks-v16` |
+| **20261208 and later** (v50) | `pairs4-v15` | `eurjpy15-v15` | **`gold1h-v17`** | `stocks-v16` |
+
+**The switch** (v17.4 says where the values come from): `G1H_LIVE` = `live_ms` = the open of the first 1-hour bar v50 judged for gold, **2026-12-07 14:00 UTC**;
+END_30 = the end (open + 30 minutes) of the last 30-minute bar v49 judged for gold, **2026-12-07 15:00 UTC**. G1H_LIVE is written in ONE place, `src/build.sh` (v17);
+END_30 is in no statement (gold30-v15 has no end constant of its own chart): the Routine reads it from the prompt. The hour 14:00 to 15:00 lies in both forms (the
+1-hour bar opened 14:00 and the 30-minute bars opened 14:00 and 14:30).
+
+**How the switch day reads.** `gold30-v15` checks gold's 30-minute chart for the whole day: its lines of 30-minute bars opened at or after END_30 (15:00) are
+not v49's (v50 does not judge gold's 30-minute chart): an entry there shows as `missing`. v50 writes no `'30min'` stored row (the row was last read at 15:01:01 UTC on
+2026-12-07, its newest bar opened 14:30, v17.4), so gold30-v15's SUMMARY answers STALE_ROW for that day (by the statement's code: attention
+`judgeable_hours_without_a_bar` and `last_day_bar_not_at_day_end`). **Its LINE rows do not depend on the SUMMARY's status** (corrected 2026-12-08 after the v17 review;
+the first text said the 30-minute part was not recounted): every 30-minute bar up to the one opened 14:30 is recounted and read as on any other day; after the switch
+there is no stored bar and so no LINE, and the number of 30-minute signals after the switch cannot be counted (the Routine writes 「数えられない」, not 0). Its `other_macdx_1h_rule_rows` and
+`macdx_1h_rows_after_end_1h` count gold's 1-hour v50 rows of that day (expected on the switch day only: the Routine compares them with `gold1h-v17`'s `mail_rows`).
+`gold1h-v17`'s lines of 1-hour bars opened before LIVE are `not_mailable` `before_go_live`; its `other_macdx_1h_rule_rows` counts gold's 30-minute v49 rows of
+that day (expected on the switch day only). From key 20261208 any of them above 0 is a finding.
+
+### v17.2 The answer
+
+As gold-v11's (v11): the same columns, rows and fields; SUMMARY 1 row (XAU/USD); RUN `sql` `gold1h.sql v17`, `rule` `macdx_12_26_9_w600_1h_fade100of120_in_v15`,
+`go_live_utc` 2026-12-07 14:00; bars close at open + 1 hour. `band_bars` counts the bars where the line was the edge itself; `mark` is the edge itself (v16).
+
+### v17.3 How v17 was tested (2026-12-07 and 2026-12-08, the local bench: PostgreSQL 16.15, Deno; production's own code as it is on main, signal-alerts v50)
+
+The v11 bench (`run11.sh`'s gold half) with two small options: `sim11.ts` takes the id the rows are written under from `MC_RULE` (default v11's), and `check11.py`
+takes `--prod-live MS`, the go-live constant of the statement under test (default v40's). The entries come from `fadeCloseEntryAt` as it is (FADE_SHARE 1).
+- gold1h-v17 as built (G1H_LIVE 1796652000000; the bench puts its own go-live, 2026-11-18 09:00 UTC, in its place), seeds 5, 3, 1 and 7 (`gen_gold.py SEED OUT`,
+  `MC_RULE=macdx_12_26_9_w600_1h_fade100of120_in_v15 deno run -A sim11.ts OUT`, `check11.py OUT --kind gold --load --saturdays --sql ../gold1h-v17.sql
+  --prod-live 1796652000000`): 59 GMO days a seed, **DIFFS 0** (27, 21, 30 and 27 lines). SUMMARY on each seed: 40 OK, 10 CHECK `judgeable_hours_without_a_bar=1`,
+  9 NO_DATA.
+- The teeth: gold-v11 (96%, v11's id) on seed 5's 100% rows: DIFFS 40.
+- A gold `'30min'` macdx row added to seed 5's database: gold1h-v17's SUMMARY of that day CHECK `other_macdx_1h_rule_rows=1` (the row deleted again after). This was
+  run on 2026-12-07 with a trial go-live in the statement (the build differs from the one above only in `live_ms`); not run again with the final constant.
+- Not run: the switch day's two statements together on the bench; rows or statements changed on purpose beyond the above.
+
+### v17.4 The constants, files and md5
+
+**The deploy** (docs §8.160). PR #310 squash-merged 2026-12-07 15:23:15 UTC (main 28ecc0f); `deploy-functions.yml` dispatched by hand on main: run 47853465118,
+15:23:28 to 15:24:07 UTC, signal-alerts version 58 (15:23:55), live-chart 52, econ-calendar 21.
+
+**The switch.** v50's first answers had already left `net._http_response` when the constants were set (read 2026-12-08 00:05 UTC: the records keep about 6 hours;
+the oldest kept was 18:06 UTC). So, unlike v15, **the constants were not read from v50's first answers**; they come from these (the main session, 2026-12-08 00:05 to
+01:01 UTC):
+- the function's logs (`function_edge_logs`: version, count, first and last time only): version 57 (v49) last answered at 15:23:13 UTC, version 58 (v50) first at
+  15:24:02 UTC;
+- gold's stored rows in `live_chart_fallback` (read time, bar count and newest bar time only; no price): `'30min'` last read 2026-12-07 15:01:01 UTC, newest bar
+  opened 14:30 (read on 2026-12-08 00:26 UTC: never read again after the switch); `'1h'` read each hour;
+- the code (`twelveCloseDue`, `freshFor`): v49 judged a 30-minute bar from a minute to 20 minutes after its close, so the bar opened 14:30 (closed 15:00) was its to
+  judge from 15:01 to 15:20, and the bar opened 15:00 closed at 15:30, after v49's last answer: **END_30 = 1796655600000 (2026-12-07 15:00 UTC)**. v50's first run,
+  15:24:02, was 24 minutes after the close of the 1-hour bar opened 14:00, inside `freshFor("1h")` (30 minutes): by the code it judged that bar first, and every hour's
+  bar after it: **`G1H_LIVE` = `live_ms` = 1796652000000 (2026-12-07 14:00 UTC)**. Whether v49 judged the 30-minute bar 14:30 and v50 the 1-hour bar 14:00 was not
+  read (their answers had gone); no gold macdx row was written on key 20261207 (below), so neither shows in a mail.
+- v50's answers still kept, read twice (corrected 2026-12-08 after the v17 review; the first text merged the two reads): at 00:05 UTC the version string only, 744
+  answers from 18:06 to 00:05 UTC, all `signal-alerts-v50-2026-12-07`; at 00:26 UTC, for gold only the fields interval, newest, fade.fresh, fade.error and whether an
+  entry (no price), the answers from 18:27 to 00:26 UTC: gold read on `'1h'` only (no `'30min'` read), the 1-hour bars opened 17:00 to 23:00 each judged from :01 to
+  :28 or :29, fade fresh, no error, no entry (444 other reads of those minutes skipped as `judged`).
+- `signal_alerts` of key 20261207 (rule, side, status, bar time only): no gold macdx row.
+
+**Run once on the production database** (2026-12-08 01:01 UTC, key 20261207 over): `gold1h-v17.min.sql` with START_MS 1796590800000 and END_MS 1796677200000: RUN
+`gold1h.sql v17`, `sql_md5` daf4a8c42bf2818240a15da60ae9332a and 23,355 characters, equal to the filled file's; `go_live_utc` 2026-12-07 14:00; SUMMARY **OK**: 24
+day bars (21:00 to 20:00), 1,004 bars before the day, `band_bars` 0, `expected_fires` 0, `mail_rows` 0, one subscription, `other_macdx_1h_rows` 0; no LINE. So no line
+of that day tested the go-live constant (no entry on either side of it).
+
+**Files** (characters as Python counts them; md5 of the bytes): `gold1h-v17.sql` 41,287, 0f9bb8481a56d838836228724866d894; `gold1h-v17.min.sql` 23,351,
+7f9be837550513d1ec7ebdf287b2aeba; `routine/prompt-v17.txt` 39,899 characters, 9bffbc51ad9ad5f24c31404aad2f6f02. Every other `.sql` of this folder: byte for byte as
+before (`bash src/build.sh` on 2026-12-08: the md5 of every `.sql` before and after compared, and the v3.md5 check), and a second build gave the same bytes.
+
+### v17.5 How the Routine sends it
+
+`routine/prompt-v17.txt`: the v16 prompt with v17: `gold1h-v17` in step 2's list, the day's set chosen by START_MS (key 20261207, 1796590800000: `pairs4-v15`,
+`eurjpy15-v15`, `gold30-v15`, `gold1h-v17`, `stocks-v16`; from key 20261208, 1796677200000: `pairs4-v15`, `eurjpy15-v15`, `gold1h-v17`, `stocks-v16`), the RUN
+`sql` value `gold1h.sql v17`, the switch day's reading (v17.1, with LIVE and END_30 written in), and the report's gold lines (金（1時間足）; on key 20261207 two gold
+lines and the count of the 30-minute entries after the switch).
+
+**The run of 2026-12-08 00:16 UTC** was fired before v17 reached main (the trigger's short prompt still pointed at prompt-v16): read with prompt-v16, key
+20261207's gold part is `gold30-v15` only. By the statement's code (v17.1, corrected), that run's gold30-v15 recounted gold's 30-minute bars up to the one opened 14:30
+(its LINE rows); its STALE_ROW is for the bars after the switch, which have no stored bar. Gold's 1-hour bars after the switch are not recounted by it. The production
+run of v17.4 is the 1-hour part of that day.
+
+**Not installed as v17** (corrected 2026-12-08; the first text said it was installed): before v17 reached main, signal-alerts v51 put the five pairs on their 1-hour
+chart (v18), so v17 and v18 go to main together and the Routine goes straight from prompt-v16 to `routine/prompt-v18.txt`, which holds v17 as it is written here
+with the review's fixes (v18.5). `routine/prompt-v17.txt` is kept as a record and is not sent.
+
 ## v16. Every MACD fade at 100% of the pane's edge (written 2026-12-06, with signal-alerts v49)
 
 signal-alerts v49 (the owner, 2026-12-06: 「メールの判断をやっぱり 96% から 100% に到達したらに変更して」; implemented without measuring first, as CLAUDE.md says for a
