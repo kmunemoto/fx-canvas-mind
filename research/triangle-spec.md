@@ -105,7 +105,8 @@ it (which bars it showed was not checked). The syn job sets its own values ("The
 earlier sets `END` 2026-11-28T00:00:00Z and nothing else.
 
 Each instrument gives a list of chart bars, oldest first, index `n` = 0 to `N − 1`: `t[n]` its open (ms), `T(n) = t[n] +
-1 hour` its close (for every bar, a share's last half-hour bar of a session too), the chart's `h[n]`, `l[n]`, `c[n]`
+1 hour` its close (for every bar, a share's last half-hour bar of a session and a `.T` share's half-hour bar before
+the lunch break too), the chart's `h[n]`, `l[n]`, `c[n]`
 (high, low, close as the chart draws them), for FX and gold the bar's bid `bo bh bl bc` and ask `ao ah al ac`, and
 `flat[n]` (1 for gold's filled hours below, 0 for every other bar).
 
@@ -184,7 +185,8 @@ Each instrument gives a list of chart bars, oldest first, index `n` = 0 to `N �
 
 - Yahoo's chart answer, one file a share, fetched in the run:
   `https://query1.finance.yahoo.com/v8/finance/chart/{SYM}?interval=60m&range=730d&includePrePost=false`, kept as
-  `<YAHOO>/{SYM}.json` (research/out/yahoo in the real job: not cached, not uploaded). About two years of hourly bars,
+  `<YAHOO>/{SYM}.json` (research/out/yahoo in the real job: not cached, not uploaded). About three years of hourly bars
+  (730 sessions: the stockmacd real job of 2026-10-31 got US shares from 2023-12-04 and `.T` shares from 2023-11-01),
   ending when the file is fetched; judged from `SHARE_START` only, so a later fetch does not move the judged bars.
 - **The chart's bars**: research/stockmacd.ts `barsOf(sym, body, END)`: live-chart/stocks.ts `parseYahooChart(sym,
   body, "1h", END)`, then each price `Number(v.toFixed(dc))`, the bars with `t < END` kept. For the Python
@@ -355,7 +357,9 @@ on the bid (`bo bh bl bc`), a SELL on the ask (`ao ah al ac`); a share on its ch
 - **The entry's label** `entry` (it reads the next bar's time: it describes the trade and is not part of the signal;
   check 1 does not compare it): `shut` when the first bar after `n` with `flat = 0` opens more than 1 hour after `t[n]`,
   or there is none (a week's last bar, a share's last bar of a session or before a break, gold's last bar before its
-  daily break or the weekend): no order could be filled at that close until the market opens again, and the gap to the
+  daily break or the weekend), or `n` is a `.T` share's bar opening at 02:00 UTC (`t[n] mod 86400000 == 7200000`;
+  11:00 JST: it ends at 11:30 for the lunch break, and Yahoo stamps the next bar 03:00 UTC though it opens at 12:30, so
+  the time test alone would call it `live`; found by the review of 2026-12-08): no order could be filled at that close until the market opens again, and the gap to the
   next open is inside the trade; `live` otherwise. Every trade is entered at the close all the same; each set is also
   shown without its `shut` trades (`aLive`, `bLive`).
 - **The hour class** `cls` of a judged bar: FX and gold `Math.floor((t[n] mod 86400000) / 3600000)` (the UTC hour of
@@ -523,24 +527,37 @@ alone. The chosen variant's half-1 numbers are raised by the choice (the highest
 - **"confirmed on the second half"** only when `aboveDraws` is true, `walksN >= 1` and `excess > walksMax` (strictly).
   Otherwise **"not confirmed"**; with `walksN = 0` the print says the walks gave no band. The print shows `excess`,
   `walksMax`, `walksN`, `pUniform`, `pHour`, `pShift` and `aboveDraws`, so the call can be checked by hand from
-  summary.json and null.json (null.json `call` holds it).
+  null.json's `call` (uploaded; summary.json is not: "Files") and the print.
 - The walks' condition alone passes a variant with no edge about 1 time in `N + 1` (1 in 40 with 39 walks; it would be
   1 in 11, 9%, with 10). How often the call as a whole is wrong is not measured.
 - **Without the weeks the rules were made on**: the same computed again with the half-2 judged bars with `T(n) >=
   RULES_SEEN` left out, as trades and from the pools (their follow unchanged), on the real data and on the 39 walks
   (`pre`). Printed on a second line beside the call. The call of record is the full half 2's; the second line is not a
   second call.
-- The next open's `pHour` (hour draws, half 2) is printed on the call's line; it decides nothing. (B) and the baselines
-  are printed beside it, and (B) decides nothing. Nothing else is called confirmed; every other number is exploration.
+- The next open's `pHour` (hour draws, half 2) is printed on the call's line; it decides nothing. The call is on (A):
+  take profit and stop at ATR × 1, in R; not the owner's way (no stop). The chosen variant's (B) lines (its group,
+  half 2, at the close, every size) and the baselines are printed beside it, and (B) decides nothing. Nothing else is called confirmed; every other number is exploration.
 
-**The run of record.** The real job runs only by hand ("The workflow"). The run of record is the first real run whose
-Python check agrees. Its chosen variant and its call are reported whatever later runs show. Every later real run is
-listed with its commit, what changed and its own choice and call.
+**The run of record.** The real job runs only by hand ("The workflow"). The run of record is the first real run in
+which every Python step agrees (the main run, the run with `END` a week earlier, and the null walks with null.json) and
+check 12 holds. Its chosen variant and its call are reported whatever later runs show. Every later real run is listed
+with its commit, what changed and its own choice and call. A real run that stopped before that is listed with its
+commit and the step that stopped it; its choice and call are not looked at: no result number is printed before every
+Python step agrees, rows.csv and summary.json are not uploaded, and the Python prints a difference in summary.json or
+null.json by its place only (check 11). A fix made after such a run is listed with what it changed. (The review of
+2026-12-08: without this, a run that stopped could show the half-2 call before the run of record exists.)
 
 ## Files
 
-All in `OUT` (research/out/triangle in the real job). No file holds a gold or share price level: R, pips, dollar
-distances, percent, counts and times only (guides.csv's made-up numbers excepted). **Nothing is rounded in the files**:
+All in `OUT` (research/out/triangle in the real job). No field is a gold or share price level: R, pips, dollar
+distances, percent, counts and times only (guides.csv's made-up numbers excepted). **But a share's percent fields give
+its prices back**: each is the exact double of `100 × x / E` with `x` and `E` whole numbers of points, so its full
+digits give the fraction `x / E` back and with it the entry `E` in points (the review of 2026-12-08 got `E` back from
+rows.csv on made-up walks at about 95% of the share signal bars; an open trade's `bPl` then gives the last close). So
+**rows.csv and summary.json are not uploaded**; the real job uploads null.json (R, counts and the walks' made-up
+numbers) and `rows-fxgold.csv`, made in the job from each run's rows.csv by keeping the header and the lines whose
+`group` is `fx` or `gold` (FX prices; gold's fields are dollar distances, which give no level), and nothing else. The
+print rounds (MODE=print). **Nothing is rounded in the files**:
 every number is the double as computed, written as JavaScript's `String()` writes it (rows.csv, guides.csv) or as
 `JSON.stringify` does (the JSON files). **No object key is a canonical array index** (JSON.stringify writes such keys
 first, whatever order they were put in); every object's keys are written in the order this file gives.
@@ -633,13 +650,18 @@ order written:
   "rWorstMean", "rBestSum", "rBestMean", "rWorstMix", "plWorstMean", "plBestMean", "openRSum", "openRWorst",
   "barsMedian", "barsMax", "costMean", "entryShut", "overlapped", "apartRWorstMean", "sameHour" }`: `winWorst = (100 ×
   tp) / trades`, `winBest = (100 × (tp + amb)) / trades`; `rWorstMix` as "The baselines"; `plWorstMean`,
-  `plBestMean` the mean of `rWorst × atr`, `rBest × atr` (R in the scope's unit); `openRSum`, `openRWorst` over the
+  `plBestMean` the mean of `rWorst × atr`, `rBest × atr` (R in the scope's unit; at the next open too the row's `atr`,
+  for a share percent of the close's entry `E`, not of `E'`); `openRSum`, `openRWorst` over the
   open trades (R the same both ways); `barsMedian`, `barsMax` of the bars (`aBars` or `xBars`) over all trades;
   `costMean` the mean of `aCost` (at the next open `xCost`); `entryShut` the trades labelled `shut`; `overlapped` the
   trades entered while an earlier trade of the same instrument, set, direction and side, at bar `n' < n`, is still out
   (its result `open`, or `n' + bars' > n`); `apartRWorstMean` the mean `rWorst` of the trades not overlapped;
   `sameHour` the trades for which another instrument of the same group has a trade of the same set, direction and side
-  with the same `T0`. One trade counts once (a share's four rows are one trade for (A): its size-0.1 row's). In the
+  with the same `T0`. Both are flags of each trade, then counted over the object's trades: `overlapped` over all of the
+  set's trades of the instrument, direction and side in the whole period (the earlier trade may be in the other half):
+  at the close over every close trade (`shut` ones included, by `aOut` and `aBars`; `aLive` counts the flags of its
+  trades), at the next open over the trades with a next bar (by `xOut` and `xBars`); `sameHour` over the group's close
+  trades, used the same way in `a`, `aLive` and `aNext`. (Both implementations took this reading apart, 2026-12-08.) One trade counts once (a share's four rows are one trade for (A): its size-0.1 row's). In the
   baselines `rWorstMix`, `overlapped`, `apartRWorstMean` and `sameHour` are null.
 - `GB` = `{ "trades", "buy", "sell", "tp", "open", "win", "openShare", "plSum", "plMean", "plMedian", "openPlSum",
   "openPlMean", "openPlWorst", "tpHoursMedian", "tpHoursP90", "tpHoursMax", "within1", "within24", "within168",
@@ -703,8 +725,12 @@ w,move,mainA,mainPa,mainB,mainPb,mainBroken,steepA,steepPa,steepB,steepPb,steepB
    `n` with `(n − n0) % 97 == 0` (`n0` the first judged bar): the guide (every number), `ATR(n)`, the signals and
    their sides, the triangle flag, the hour class and the close's entry prices (BUY and SELL) computed (i) on the
    instrument's arrays, (ii) on the arrays cut after `n` (length `n + 1`) and (iii) on the arrays with every bar after
-   `n` changed (every price of bar `j > n`, chart, bid and ask, times `1 + (u − 0.5) × 0.1`, `u` one `next()` of
-   mulberry32(99) a bar, in order) must be the same, bit for bit. (iv) **The bars rebuilt from the raw input** with
+   `n` changed (every price of bar `j > n` that the reading takes: the chart's high, low and close and the bid and ask
+   closes, times `1 + (u − 0.5) × 0.1`, `u` one `next()` of mulberry32(99) a bar, in order; the opens and the bid and
+   ask highs and lows are not passed to it) must be the same, bit for bit. (iv) wherever the bars were read from files
+   (MODE=synthetic, MODE=real and its run with `END` a week earlier, the null walks 1 and 2; the in-memory walks have no
+   raw rows, their bars being the generator's own, and check 8 holds memory equal to files on the syn walks): **the bars
+   rebuilt from the raw input** with
    every row or point at or after `T(n)` removed (from the raw rows read once and held in memory): FX the day files'
    rows, both sides, opening at or after `T(n)`, before `mergeSides`; gold the rows of both folders opening at or after
    `T(n)`, before the join, the fill and the weekend; shares the points with `ms >= T(n)`, from `timestamp` and every
@@ -740,7 +766,8 @@ w,move,mainA,mainPa,mainB,mainPb,mainBroken,steepA,steepPa,steepB,steepPb,steepB
    whose target bar also sets its worst (that bar's bid low in `bMae`), a SELL never reaching its target (open at the
    last ask close), a share at size 0.25; at the next open a BUY whose entry bar's bid low reaches its stop (sl at `m`,
    `xGap` 0, `xBars = m − n`); a gold flat hour where a line breaks (no signal, no baseline); a share's last bar of a
-   session (`shut`).
+   session (`shut`); a `.T` share's bar at 02:00 UTC followed by its bar at 03:00 UTC (`shut`), and a US share's bar
+   followed one hour later by the next (`live`).
 7. **The counts add up**: in every `GA`, `buy + sell = trades` and `tp + sl + amb + open = trades`, and `overlapped`,
    `sameHour` and `entryShut` at most `trades`; flow and fade of a set have the same trades and flow's `buy` is fade's
    `sell`; each `GB` has the `trades`, `buy` and `sell` of its `GA` and `tp + open = trades`; `aLive`'s trades are `a`'s
@@ -760,13 +787,22 @@ w,move,mainA,mainPa,mainB,mainPb,mainBroken,steepA,steepPa,steepB,steepPb,steepB
     over 15% (time and percent). The stops named above.
 11. **Messages and the public log.** Every message of either implementation, on success or failure (checks 1, 5, 6, 7,
     8, 9, every stop, the data lines), names the instrument, the bar's time, the field and, for a difference, the word
-    "differs". It prints a value only when the value is FX's or is a count, a time, R, percent or pips. It never prints
-    a gold or share price, a line's level or extreme, a bar's price, an entry, a target or an ATR in price units. Each
+    "differs". It prints a value only when the value is FX's or is a count, a time, R, pips, or a percent rounded to two decimals (a
+    share's percent at full digits gives its entry back: "Files"). It never prints a gold or share price, a line's level
+    or extreme, a bar's price, an entry, a target or an ATR in price units. Each
     implementation catches every error at its top level; an error it did not write itself is printed as its name
     (`error.name`, the Python's exception type) with the instrument and the time being read, never its message. The
-    Python's differences are fields of rows.csv, summary.json, null.json and guides.csv, which hold no gold or share
-    price. MODE=synthetic, MODE=real and MODE=null print only the data lines and the checks' outcomes, never a result
-    number; result numbers are printed by MODE=print only, after the Python has agreed.
+    Python prints a difference with both values only in an `fx` or `gold` line of rows.csv and in guides.csv (made-up
+    numbers); a difference in a `shares` line of rows.csv is printed with the line's `sym`, `openAt`, `side`, `size`
+    and field and the word "differs", without the values; a difference in summary.json or null.json by its place (the
+    path of keys and indices) and the word "differs" only (their half-2 numbers are not shown before every Python step
+    agrees: "The run of record"). MODE=synthetic, MODE=real and MODE=null print only the data lines and the checks'
+    outcomes, never a result number; result numbers are printed by MODE=print only, after the Python has agreed.
+
+12. **The choice does not see half 2** (the real job, after the run with `END` a week earlier): its `selection` equals
+    the main run's (`jq -cS .selection` of the two summary.json, compared as text; nothing printed but "same" or
+    "differs"). The choice reads no bar after `L1`, so moving `END` inside half 2 must not move it. A difference stops
+    the job.
 
 ## The walks
 
@@ -784,7 +820,7 @@ w,move,mainA,mainPa,mainB,mainPb,mainBroken,steepA,steepPa,steepB,steepPb,steepB
   written as `{SYM}.json` and read back by `barsOf`. Its walk starts on 2023-01-03 and stops at the last whole weekday
   before `END` (2023-01-03 to 2026-12-04 holds 1,024 weekdays, fewer than 1,100): 7 hourly bars a weekday (`.T` from
   00:00 UTC, US from 13:30 UTC), no holiday and no lunch break, so its labels are not the real shares' (most bars
-  `live`).
+  `live`; a `.T` bar at 02:00 UTC is `shut` by the clock rule of "The entry's label" all the same).
 - **Where the files go** (each walk `walkK`): `walkK/gmo/<SYM>/1hour/{bid,ask}/<key>.json` (and the other intervals'
   files `writeWalk` makes), `walkK/duka/XAUUSD/h1/{BID,ASK}/<YYYY-MM>.json`, `walkK/yahoo/<SYM>.json`, and rows.csv and
   summary.json in `walkK`. The Python runs with `--gmo walkK/gmo --duka walkK/duka --yahoo walkK/yahoo --out walkK`,
@@ -814,18 +850,26 @@ repository.
   body**, so not stockmacd.yml's `head -c 300`, whose first 300 bytes may hold `meta.regularMarketPrice`); Dukascopy's
   hourly files fetched afresh with `python3 research/dukascopy.py --start <END's date> --end <the day before>
   --hours-from 2023-10 --workers 4` (no minute file: the start is after the end; never `--report` or `--closes`, which
-  print prices); MODE=real (`--allow-net=forex-api.coin.z.com` for GMO's files read again); the GMO cache saved as
-  `gmo-triangle-<run id>` (always; its paths research/.cache without research/.cache/dukascopy, so no gold price goes
-  into a cache); the Python on the real files; MODE=real again with `END` 2026-11-28T00:00:00Z and `OUT`
-  research/out/triangle-early, and the Python on it; MODE=null (it reads research/out/triangle/summary.json's chosen
-  variant); the Python on the null walks 1 and 2 and null.json; the artifact (rows.csv, summary.json, null.json and the
-  early run's rows.csv and summary.json: no data file, no walk file); MODE=print.
-- **Public logs**: nothing printed holds a gold or share price level (R, pips, dollar distances, percent, counts,
-  times); check 11. The data files are not uploaded.
+  print prices), then, in a step that runs always, Dukascopy's folder (dukascopy.py writes research/.cache/dukascopy)
+  moved to research/out/dukascopy (`DUKA_DIR`), so no gold file is under research/.cache when the cache is saved;
+  MODE=real (`--allow-net=forex-api.coin.z.com` for GMO's files read again); the GMO cache saved as
+  `gmo-triangle-<run id>` (always) with the two paths `research/.cache/*` and `!research/.cache/dukascopy`, and restored
+  with the same two (actions/cache's version is a hash of the path list, so a restore matches only the same list; and
+  `research/.cache` with the `!` line kept everything, Dukascopy's folder included: a directory matched whole is never
+  descended, so the `!` line never applies; the review of 2026-12-08); the Python on the real files; MODE=real again
+  with `END` 2026-11-28T00:00:00Z and `OUT` research/out/triangle-early, and the Python on it; check 12; MODE=null (it
+  reads research/out/triangle/summary.json's chosen variant); the Python on the null walks 1 and 2 and null.json; the
+  artifact (null.json and the two runs' `rows-fxgold.csv`: "Files"; no data file, no walk file, no summary.json, no
+  share line; when a step fails, only the `rows-fxgold.csv` made so far); MODE=print.
+- **Public logs**: nothing printed holds a gold or share price level (R, pips, dollar distances, percent rounded to
+  two decimals, counts, times); check 11. The data files, rows.csv and summary.json are not uploaded.
 
 **MODE=print** (the TypeScript), in this order:
 
-1. The data lines (check 10).
+1. The data lines (check 10), each instrument with its last bar in the run and in the run with `END` a week earlier
+   (gold ends at its own last hour when Dukascopy has no file for `END`'s month yet: its two runs then differ by less
+   than a week, and its week-earlier comparison spans only from the early `END` to its last bar). Every percent in
+   MODE=print is shown to at most two decimals.
 2. **What chance alone gives**, before any table: over the (scope, set, direction, half 1 or 2) cells at the close with
    a non-null draw (`M` of them), for each kind: "cells at pRWorst >= 97.5: X of M (about 2.5% of M with no edge;
    median over the walks: Y)", the same line for `<= 2.5`, and "outside the walks' range: Z of M (about 2 in 11 with no
@@ -833,11 +877,14 @@ repository.
    calibration on the walks (check 3).
 3. The 36 candidates (`trades`, `crossMid`, `rCutMean`, `rCutDrawMean`, `rCutDrawSd`, `score`) and the chosen variant;
    its half-1 numbers marked "chosen on half 1 (raised by the choice)".
-4. **The call**: `F`'s `trades` (`buy`, `sell`), `rWorstMean` and `rWorstMix` (with the BUY and SELL baselines'
+4. **The call**, headed "the call is on (A): take profit and stop at ATR × 1, in R; not the owner's way (no stop),
+   whose (B) decides nothing": `F`'s `trades` (`buy`, `sell`), `rWorstMean` and `rWorstMix` (with the BUY and SELL baselines'
    `rWorstMean`), `excess`, `pUniform`, `pHour`, `pShift`, `aboveDraws`, `walksMax`, `walksN`, the call, and the next
    open's `pHour`; on a second line the same from `pre` ("without the weeks from RULES_SEEN on: the rules were made on
-   charts from November 2026; not a second call"); the run's id and commit, and "the run of record is the first real
-   run whose Python check agrees".
+   charts from November 2026; not a second call"); `pUniform`, `pHour`, `pShift` to two decimals and `excess`, `walksMax` to six (so which side of 97.5 and which is
+   larger can be read); with `walksN = 0`, "not confirmed (the walks gave no band)"; then the chosen variant's (B) lines
+   at the close, its group, half 2, one a size, with every companion of item 5, marked "decides nothing"; the run's id
+   and commit, and "the run of record is the first real run in which every Python step agrees and check 12 holds".
 5. **The exploration tables**, each line marked "exploration, not a result": per scope (23), half, set and direction:
    (A) at the close: `trades` (`buy`, `sell`), `trades − overlapped` and `apartRWorstMean`, `sameHour`, `entryShut`,
    `winWorst` / `winBest`, `rWorstMean` / `rBestMean`, `rWorstMix` (with the BUY and SELL baselines' `rWorstMean`),
@@ -848,13 +895,16 @@ repository.
    `tpHoursMedian` / `tpHoursMax`, `openHoursMedian` (BUY, SELL) / `openHoursMax`, the BUY and SELL baselines' `win`
    and `plMean`, and beside them, from the run with `END` a week earlier, `plMean`, `open` and `openPlSum`; the same on
    one line each for `bLive` and `bNext`. Every (B) line says "take profit, no stop", "limit orders not filled: 0
-   (every entry at the close)" and "swap, financing and dividends not counted: N trade-days held (BUY a, SELL b)"
-   (`hoursHeld / 24`); on a share scope also "no spread, commission or dividend; at 0.1% the spread may be much of the
+   (every entry at the close)" (on the next-open line "(every entry at the next bar's open)") and "swap, financing and
+   dividends not counted: N trade-days held (BUY a, SELL b)" (`hoursHeld / 24` of that line's own `GB`: `b`, `bLive` or
+   `bNext`); on a share scope also "no spread, commission or dividend; at 0.1% the spread may be much of the
    target (not measured)".
 6. The triangle line: `lines.triangle / judged` and `triangleSignalBars / signalBars`, each instrument and in all, with
    "triangle here: ① and a ④ line both drawn; the lines are not tested for converging; ② breaks are included".
 7. The walks' band beside every real gap (`excess`, `paired`, `plGap`, `winGap`: the ten walks' lowest and highest),
-   and on how many walks `aboveDraws` was true.
+   printed right after the number it bounds and named (e.g. "hour excess −0.090 (walks' hour excess −0.090..+0.019)",
+   "plGap −3.589 (walks' plGap −4.85..+9.24)"); `excess` is the hour draws', so the uniform and shift parts carry no
+   band and the header says so; and on how many walks `aboveDraws` was true.
 8. The marks of check 4.
 9. When the chosen group is `shares`: the chosen variant's numbers for `tse` and `us` apart, as exploration.
 
@@ -880,7 +930,7 @@ guide (from the steps above), the ATR, gold's reading, the labels, the follows, 
 the comparison.
 
 **Run**: `python3 -I research/triangle-check.py --gmo DIR --duka DIR --yahoo DIR --out OUT` (rows.csv and summary.json
-in `OUT`; in the real job `--gmo research/.cache --duka research/.cache/dukascopy --yahoo research/out/yahoo`), with the
+in `OUT`; in the real job `--gmo research/.cache --duka research/out/dukascopy --yahoo research/out/yahoo`), with the
 constants (`LOAD_FROM`, `START`, `END`, `MID`, `SHARE_START`, `SHARE_MID`, `RULES_SEEN`, `DRAWS`) from the environment;
 it holds summary.json's `meta` against them. `--guides FILE`: check 5 (b). `--null FILE --summary FILE --walks DIR`:
 the null walks 1 and 2 (`DIR/walk1`, `DIR/walk2`, each checked as `--out`) and null.json (check 2). How long it takes
@@ -940,12 +990,14 @@ The owner's plan left these open; this file settles them so that both implementa
 13. The choice on half 1: the hour draws' standardised gap of (A)'s mean R with ambiguous bars as losses, on the cut
     follow (no bar of half 2 read), at least 100 trades. The call on half 2: all three kinds at or above the 97.5th
     percentile and the `excess` above the highest of 39 driftless walks; printed again without the weeks from
-    `RULES_SEEN` on. The run of record is the first real run whose Python check agrees; the real job runs by hand only.
+    `RULES_SEEN` on. The run of record is the first real run in which every Python step agrees and check 12 holds; the
+    real job runs by hand only.
 14. MODE=null (driftless walks) added to the plan's modes for check 3; the syn job on a shorter period; the run with
     `END` a week earlier.
 15. Walks: FX `walk5`, gold a new walk in research/triangle.ts, shares `synthYahoo` (1,100 weekdays, cut at `END`).
 16. (A) is the same for a share's four sizes (one trade); (B) a row a size.
 17. The baselines at every judged bar's close (not a bar's first minute, as macdfade15's).
-18. Nothing rounded in the files.
+18. Nothing rounded in the files; so rows.csv and summary.json are not uploaded (a share's percent at full digits gives
+    its entry back), and the print rounds percent to two decimals (the review of 2026-12-08).
 19. A share stops the run at a bar-to-bar move over 30% (a split suspected); moves over 15% are listed.
 20. The scopes `tse` and `us` (exploration only).
