@@ -6,6 +6,9 @@
 // hashed with node:crypto, not crypto.subtle): a sound file always agrees with its kept copy, and when a GMO answer
 // agrees with a kept copy, the walk reads the same bars from both (track-outcomes/quotes.ts parseKlines). The run
 // itself is held in src/test/macd-fade-alerts.test.ts; the SQL on PostgreSQL 16 by scripts/kline-index-bench/check.sh.
+// v51 (the owner, 2026-12-08: 「FX の通貨の判断を全部1時間足に変更して」): no pair's MACD fade chart is on 5 minutes, so
+// no chart is read this way (isKlineDirectChart false everywhere); the digest and the index's rows are kept and held
+// here as before.
 import { describe, it, expect } from "vitest";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -18,7 +21,7 @@ import {
   klineDigest,
   symbolsOf,
 } from "../../supabase/functions/signal-alerts/kline-direct";
-import { INDICATOR_INTERVALS, MACDH_PAIRS, klineFileKey, klineFileOf } from "../../supabase/functions/signal-alerts/indicators";
+import { INDICATOR_INTERVALS, MACDH_INTERVAL_OF, MACDH_PAIRS, isMacdhChart, klineFileKey, klineFileOf } from "../../supabase/functions/signal-alerts/indicators";
 import { GMO_SYMBOLS, klineUrl, parseKlines } from "../../supabase/functions/track-outcomes/quotes";
 
 type Body = { status: unknown; data: unknown[]; [k: string]: unknown };
@@ -204,20 +207,29 @@ describe("v43 kline-direct.ts: the index's rows and the charts read this way", (
     }
   });
 
-  it("isKlineDirectChart: the 5-minute chart of the pairs judged on it only (v46: four, EUR/JPY on 15 minutes since; not gold on any chart, not the pairs on 15 minutes or 1 hour, not another GMO pair on 5 minutes)", () => {
-    // (v46, the owner 2026-11-30: 「ユーロ円は15分足」: EUR/JPY's 5-minute chart is no longer followed, so not read this way)
-    const five = ["USD/JPY", "AUD/USD", "AUD/JPY", "EUR/USD"];
-    for (const p of five) expect(isKlineDirectChart(p, "5min"), p).toBe(true);
+  it("isKlineDirectChart: the 5-minute chart of a pair judged on it only; v51: no pair is judged on 5 minutes, so no chart is read this way (v43: the five pairs; v46 to v50: four, EUR/JPY on 15 minutes; never gold on any chart, a pair on 15 minutes or 1 hour, or another GMO pair on 5 minutes)", () => {
+    // v51 (the owner, 2026-12-08: 「FX の通貨の判断を全部1時間足に変更して」): every pair's MACD fade chart is '1h' (its
+    // kept day files read by index.ts preload, as v40 to v42's 1-hour charts were); v46 (「ユーロ円は15分足」) had taken
+    // EUR/JPY's 5-minute chart off already
+    const five = ["USD/JPY", "AUD/USD", "EUR/JPY", "AUD/JPY", "EUR/USD"];
+    expect([...five].sort()).toEqual(MACDH_PAIRS.filter((p) => p !== "XAU/USD").sort());
+    for (const p of MACDH_PAIRS) expect(MACDH_INTERVAL_OF[p], p).toBe("1h");
     for (const p of [...MACDH_PAIRS, "GBP/JPY", "NZD/USD", "EUR/GBP", "USD/CAD", "XAU/USD", "AAPL", "4063.T"]) {
       for (const iv of [...INDICATOR_INTERVALS, "1min", "5m", "5MIN"]) {
-        expect(isKlineDirectChart(p, iv), `${p} ${iv}`).toBe(five.includes(p) && iv === "5min");
+        expect(isKlineDirectChart(p, iv), `${p} ${iv}`).toBe(false);
+        // the rule as written: a 5-minute chart the MACD fade judges (none from v51)
+        expect(isKlineDirectChart(p, iv), `${p} ${iv}`).toBe(iv === "5min" && isMacdhChart(p, iv));
       }
     }
     for (const [p, iv] of [[undefined, "5min"], ["USD/JPY", undefined], [null, null], [5, "5min"]]) expect(isKlineDirectChart(p, iv)).toBe(false);
-    // the four are GMO's symbols the index is asked for
-    expect(five.map((p) => GMO_SYMBOLS[p])).toEqual(["USD_JPY", "AUD_USD", "AUD_JPY", "EUR_USD"]);
-    expect(isKlineDirectChart("EUR/JPY", "5min")).toBe(false);
-    expect(isKlineDirectChart("EUR/JPY", "15min")).toBe(false);
+    // v43 to v50's pairs on 5 minutes, and EUR/JPY: their 1-hour chart is the MACD fade's from v51, and is not read this
+    // way; nor is their 5-minute or 15-minute chart
+    for (const p of five) {
+      expect(isMacdhChart(p, "1h"), p).toBe(true);
+      for (const iv of ["5min", "15min", "1h"]) expect(isKlineDirectChart(p, iv), `${p} ${iv}`).toBe(false);
+    }
+    // the five are GMO's symbols (the ones the index was asked for, v43 to v50)
+    expect(five.map((p) => GMO_SYMBOLS[p])).toEqual(["USD_JPY", "AUD_USD", "EUR_JPY", "AUD_JPY", "EUR_USD"]);
   });
 });
 

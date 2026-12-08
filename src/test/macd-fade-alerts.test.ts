@@ -18,13 +18,23 @@
 // module's FADE_NOT_MEASURED_ON_MAILED_TF). The scenarios below are v41's, moved to the 5-minute chart; v41's 1-hour
 // pairs' ones (EUR/JPY) now stand on its 5-minute chart, and the rows of v41 and v42's charts ('15min', '1h') make no
 // follower.
+// v51 (the owner, 2026-12-08: 「FX の通貨の判断を全部1時間足に変更して」, not measured first, as CLAUDE.md says for a
+// change of the emails' timeframe): the five pairs on their 1-hour chart too, read as v40 to v42 read EUR/JPY's,
+// AUD/JPY's and EUR/USD's (GMO's 1-hour files, read 0, 3 and 5 minutes after each hourly close, gmoIntervalsDue; fresh
+// 30 minutes, freshFor("1h"); the 601 bars from the kept day files of 40 days, klinePreloadDays("1h"), and GMO's
+// newest), mailed under the '1h' id gold has held since v50 (macdx_12_26_9_w600_1h_fade100of120_in_v15; a row's pair
+// tells them apart). A pair's mail names the 1-hour reads (right after the close, 3 and 5 minutes after) and the 1-hour
+// pane (120 × 60 minutes = 120 hours); its item 9 is v49's not-measured sentence (FADE_NOT_MEASURED: the 100% rule has
+// not been measured, on any chart; nothing of v51 has been measured). The scenarios below stand on the 1-hour chart
+// (the pairs' as v42's 1-hour pairs' did); the rows of v43 to v50's charts ('5min', and EUR/JPY's '15min') make no
+// follower, and no chart reads the 5-minute direct way (kline-direct.ts, public.gmo_kline_index) any more.
 //
 // Three parts. The first holds what indicators.ts gives for it to the spec: the ids, the price in (ridePaidAt, kept
 // from v9: its checks moved here from the v9 ride's tests, deleted with the ride), the signal and its row, each mail
-// variant word for word (4.2, 4.3; v43: a pair's 5-minute mail and gold's 1-hour mail) and 4.1's guards. The second
-// runs the REAL supabase/functions/signal-alerts/index.ts — imported with `Deno`
-// stubbed and every outside call faked (Supabase's REST with the tables the run uses, the auth lookups, GMO's 5-minute
-// and 15-minute klines, Twelve Data's stored bars and its time_series, Resend; the clock and the sleeps too, so nothing
+// variant word for word (4.2, 4.3; v43: a pair's 5-minute mail and gold's 1-hour mail; v51: a pair's 1-hour mail) and
+// 4.1's guards. The second runs the REAL supabase/functions/signal-alerts/index.ts — imported with `Deno`
+// stubbed and every outside call faked (Supabase's REST with the tables the run uses, the auth lookups, GMO's 5-minute,
+// 15-minute and 1-hour klines, Twelve Data's stored bars and its time_series, Resend; the clock and the sleeps too, so nothing
 // waits and nothing reaches the network) — over fake tables, each import of the module one instance: spec 7.1's pairs'
 // and gold's list, the status, set and set_many per pair, the test mail's list and the ticks' created_at. The third
 // reads the function's code as text. The rule itself (fadeCloseEntryAt) is checked in src/test/macd-fade.test.ts and
@@ -38,7 +48,6 @@ import {
   MACDH_INTERVAL_OF,
   MACDH_INTERVALS,
   MACDH_PAIRS,
-  STALE_RETRY_MS,
   ULTRA_RULE_ID,
   fadeSignal,
   freshFor,
@@ -62,12 +71,12 @@ import { jstDayKey, type QuoteCandle } from "../../supabase/functions/track-outc
 import { fetchRecentQuotes } from "../../supabase/functions/analyze/price-source";
 import { APP_URL, renderTestMail } from "../../supabase/functions/signal-alerts/logic";
 import { HISTORY_BARS } from "../../supabase/functions/live-chart/logic";
-import { KLINE_DIRECT_BUDGET_MS } from "../../supabase/functions/signal-alerts/kline-direct";
+import { isKlineDirectChart } from "../../supabase/functions/signal-alerts/kline-direct";
 
 const H = 3_600_000;
 const MIN = 60_000;
-// a bar's length: v43's 5-minute chart (the five pairs), the 15-minute chart (read here for another rule, 'emarm') and
-// the 1-hour chart (gold)
+// a bar's length: v43 to v50's 5-minute chart (the five pairs; v46 to v50: four of them), the 15-minute chart (read
+// here for another rule, 'emarm') and the 1-hour chart (gold; v51: and the five pairs, H)
 const STEP = 5 * MIN;
 // (v48: and the 30-minute chart, gold's)
 const T30 = 30 * MIN;
@@ -86,7 +95,8 @@ const V13 = "macdx_12_26_9_w600_5min_fade96of120_in_v13";
 const V14 = "macdx_12_26_9_w600_30min_fade96of120_in_v14";
 // v49 (the owner, 2026-12-06: 「メールの判断をやっぱり 96% から 100% に到達したらに変更して」): the ids in force, the
 // 100% tag and one version, 15, on every chart. The four 96% ids above are written no more (kept for the rows written
-// up to v48)
+// up to v48). v51: N1H is the five pairs' and gold's (gold's alone in v50); N5 and N15 are written no more (kept for
+// the pairs' rows written in v49 and v50), N30 none since v50
 const N5 = "macdx_12_26_9_w600_5min_fade100of120_in_v15";
 const N15 = "macdx_12_26_9_w600_15min_fade100of120_in_v15";
 const N30 = "macdx_12_26_9_w600_30min_fade100of120_in_v15";
@@ -137,9 +147,10 @@ const entryAt = (i: number): FadeEntry | null => fadeCloseEntryAt(closes.slice(i
 const gEntryAt = (i: number): FadeEntry | null => fadeCloseEntryAt(gcloses.slice(i - 599, i + 1));
 
 // the bars the scenarios stand on (each checked below): a SELL (the top) and a BUY (the bottom) of the pairs, and a
-// SELL and a BUY of gold, each closing on a weekday with the next bar a bar's length on (on 5 minutes, v43's chart of
-// the pairs: I_SELL closes 2026-07-06 02:55 UTC, I_BUY 2026-07-06 08:25; on 1 hour: G_SELL and G_BUY gold's; v48: on 30
-// minutes, gold's chart)
+// SELL and a BUY of gold, each closing on a weekday with the next bar a bar's length on (on 5 minutes, v43 to v50's
+// chart of the pairs: I_SELL closes 2026-07-06 02:55 UTC, I_BUY 2026-07-06 08:25; on 1 hour: G_SELL and G_BUY gold's;
+// v48: on 30 minutes, gold's chart; v51: on 1 hour, the pairs' chart too, as up to v42: I_SELL closes 2026-08-21 06:00
+// UTC (a Friday), I_BUY 2026-08-26 01:00 (a Wednesday), the same closes by index on every grid)
 const I_SELL = 886;
 const I_BUY = 952;
 const G_SELL = 1012;
@@ -147,22 +158,26 @@ const G_SELL = 1012;
 const G_BUY = 1223;
 
 describe("v43 the bars the scenarios stand on (found with the shared code)", () => {
-  it("hold a SELL at the pane's top and a BUY at its bottom, on the pairs and on gold, away from the weekend, on the 5-minute and the 1-hour grid", () => {
+  it("hold a SELL at the pane's top and a BUY at its bottom, on the pairs and on gold, away from the weekend, on the 5-minute and the 1-hour grid (v51: the pairs' and gold's chart)", () => {
     expect(entryAt(I_SELL)).toMatchObject({ zside: "top", side: "SELL" });
     expect(entryAt(I_BUY)).toMatchObject({ zside: "bottom", side: "BUY" });
     expect(gEntryAt(G_SELL)).toMatchObject({ zside: "top", side: "SELL" });
     expect(gEntryAt(G_BUY)).toMatchObject({ zside: "bottom", side: "BUY" });
     for (const i of [I_SELL, I_BUY, G_SELL, G_BUY]) {
       expect(times[i + 1] - times[i], `bar ${i}`).toBe(STEP);
-      // the 5-minute chart is read at +0, +1 and +3 minutes (and not at +2 or +4, before the next close at +5)
+      // the 5-minute chart (v43 to v50's of the pairs) is read at +0, +1 and +3 minutes (and not at +2 or +4, before
+      // the next close at +5)
       for (const m of [0, 1, 3]) expect(gmoIntervalsDue(times[i] + STEP + m * MIN + 1_000), `bar ${i} +${m}`).toContain("5min");
       for (const m of [2, 4]) expect(gmoIntervalsDue(times[i] + STEP + m * MIN + 1_000), `bar ${i} +${m}`).not.toContain("5min");
       expect(htimes[i + 1] - htimes[i], `bar ${i}`).toBe(H);
-      // the 1-hour chart at +0, +3 and +5 minutes (and not at +1, +2 or +4)
+      // the 1-hour chart (v51: the pairs') at +0, +3 and +5 minutes (and not at +1, +2 or +4)
       for (const m of [0, 3, 5]) expect(gmoIntervalsDue(htimes[i] + H + m * MIN + 1_000), `bar ${i} +${m}`).toContain("1h");
       for (const m of [1, 2, 4]) expect(gmoIntervalsDue(htimes[i] + H + m * MIN + 1_000), `bar ${i} +${m}`).not.toContain("1h");
     }
     expect([iso(times[I_SELL] + STEP), iso(times[I_BUY] + STEP)]).toEqual(["2026-07-06T02:55:00.000Z", "2026-07-06T08:25:00.000Z"]);
+    // v51: the pairs' two on the 1-hour grid: a Friday's and a Wednesday's close, the next bar an hour on (held above)
+    expect([iso(htimes[I_SELL] + H), iso(htimes[I_BUY] + H)]).toEqual(["2026-08-21T06:00:00.000Z", "2026-08-26T01:00:00.000Z"]);
+    expect([new Date(htimes[I_SELL]).getUTCDay(), new Date(htimes[I_BUY]).getUTCDay()]).toEqual([5, 3]);
     // v48: gold's two on its 30-minute grid, each with the next bar 30 minutes on (no weekend between); v50: on its
     // 1-hour grid again (each with the next bar an hour on, held above with the pairs')
     for (const i of [G_SELL, G_BUY]) expect(ttimes[i + 1] - ttimes[i], `bar ${i}`).toBe(T30);
@@ -189,7 +204,7 @@ const RIDE_ID = /^(?:macdx|stockmacd)_.*_(?:touch|ride)(\d+)to(\d+)of120_(in|at|
 const FADE_ID = /^(?:macdx|stockmacd)_.*_fade(\d+)(?:tp[0-9a-z]+)?of120_in_/;
 
 describe("v43 the ids and the charts, per pair (spec 3.2 items 1 to 4, 3.6 and 3.7)", () => {
-  it("v49: the ids, built from the constants through macdhRuleId: one version, 15, and the 100% tag on every chart (the five pairs' 5-minute and EUR/JPY's 15-minute, gold's 30-minute, '1h' still built; v50: gold's '1h', '30min' still built); none is an id written up to v48 (v43's v13, v41's v12, v48's v14, v40's v11, all 96%)", () => {
+  it("v49: the ids, built from the constants through macdhRuleId: one version, 15, and the 100% tag on every chart (the five pairs' 5-minute and EUR/JPY's 15-minute, gold's 30-minute, '1h' still built; v50: gold's '1h', '30min' still built; v51: the five pairs' and gold's '1h', '5min', '15min' and '30min' still built); none is an id written up to v48 (v43's v13, v41's v12, v48's v14, v40's v11, all 96%)", () => {
     expect(MACDH_FADE_VERSION_OF).toEqual({ "5min": 15, "15min": 15, "30min": 15, "1h": 15 });
     expect(macdhRuleId("5min")).toBe(N5);
     expect(macdhRuleId("15min")).toBe(N15);
@@ -237,14 +252,16 @@ describe("v43 the ids and the charts, per pair (spec 3.2 items 1 to 4, 3.6 and 3
     expect(new Set([V13, V12, V14, V11]).size).toBe(4);
   });
 
-  it("the per-pair map (spec 3.2 item 1; v43): the five pairs on '5min', gold on '1h' (v46: EUR/JPY on '15min'; v48: gold on '30min'; v50: gold on '1h' again); each pair offered and judged on its own chart only; MACDH_INTERVALS the column list", () => {
-    expect(MACDH_INTERVAL_OF).toEqual({ "USD/JPY": "5min", "AUD/USD": "5min", "EUR/JPY": "15min", "AUD/JPY": "5min", "EUR/USD": "5min", "XAU/USD": "1h" });
-    expect([...MACDH_INTERVALS]).toEqual(["5min", "15min", "1h"]);
+  it("the per-pair map (spec 3.2 item 1; v43): the five pairs on '5min', gold on '1h' (v46: EUR/JPY on '15min'; v48: gold on '30min'; v50: gold on '1h' again; v51: the five pairs on '1h' too, every 'macdx' chart '1h'); each pair offered and judged on its own chart only; MACDH_INTERVALS the column list (v51: ['1h'])", () => {
+    expect(MACDH_INTERVAL_OF).toEqual({ "USD/JPY": "1h", "AUD/USD": "1h", "EUR/JPY": "1h", "AUD/JPY": "1h", "EUR/USD": "1h", "XAU/USD": "1h" });
+    expect([...MACDH_INTERVALS]).toEqual(["1h"]);
     expect([...MACDH_PAIRS]).toEqual(["USD/JPY", "EUR/JPY", "AUD/JPY", "EUR/USD", "AUD/USD", "XAU/USD"]);
     for (const p of MACDH_PAIRS) {
       const own = MACDH_INTERVAL_OF[p];
+      expect(own, p).toBe("1h");
       expect(isMacdhChart(p, own), p).toBe(true);
       expect(isIndicatorChartFor("macdx", p, own), p).toBe(true);
+      // (v51: '5min', the four pairs' chart v43 to v50, and '15min', EUR/JPY's v46 to v50, among them)
       for (const iv of ["1min", "5min", "15min", "30min", "1h", "4h", "1day"].filter((x) => x !== own)) {
         expect(isMacdhChart(p, iv), `${p} ${iv}`).toBe(false);
         expect(isIndicatorChartFor("macdx", p, iv), `${p} ${iv}`).toBe(false);
@@ -252,28 +269,85 @@ describe("v43 the ids and the charts, per pair (spec 3.2 items 1 to 4, 3.6 and 3
     }
   });
 
-  it("v43: the five pairs' 5-minute chart is read as every GMO 5-minute chart is: at +0, +1 and +3 minutes after each 5-minute close (gmoIntervalsDue), fresh 10 minutes (freshFor), the 601 bars a read needs preloaded from 6 days of kept files (klinePreloadDays); gold's 1-hour chart as before (fresh 30 minutes; v48: its 30-minute chart, fresh 20 minutes; v50: its 1-hour chart again, fresh 30 minutes); v46: EUR/JPY's 15-minute chart as v41 and v42 read USD/JPY's (+0, +1 and +3 minutes after each quarter-hour close, fresh 20 minutes)", () => {
-    for (const p of ["USD/JPY", "AUD/USD", "AUD/JPY", "EUR/USD"]) expect(MACDH_INTERVAL_OF[p], p).toBe("5min");
-    expect(MACDH_INTERVAL_OF["EUR/JPY"]).toBe("15min");
+  it("v51: the five pairs' 1-hour chart is read as v40 to v42 read EUR/JPY's, AUD/JPY's and EUR/USD's: at +0, +3 and +5 minutes after each hourly close (gmoIntervalsDue), fresh 30 minutes (freshFor('1h'), gold's too), the 601 bars a read needs preloaded from 40 days of kept files (klinePreloadDays('1h')); the 5-minute and 15-minute charts (v43 to v50's of the pairs) keep their reads, which no pair's fade takes now", () => {
+    for (const p of ["USD/JPY", "EUR/JPY", "AUD/JPY", "EUR/USD", "AUD/USD"]) expect(MACDH_INTERVAL_OF[p], p).toBe("1h");
+    expect(freshFor("1h")).toBe(30 * MIN);
+    expect(freshFor(MACDH_INTERVAL_OF["XAU/USD"])).toBe(30 * MIN);
+    for (let m = 0; m < 60; m++) expect(gmoIntervalsDue(Date.UTC(2026, 7, 21, 6, m, 1)).includes("1h"), `1h :${m}`).toBe([0, 3, 5].includes(m));
+    // the sweep's preload (index.ts preload, HISTORY_BARS + 1 bars by default): 601 1-hour bars are some 25.0 open days
+    // (24 a day), so 26 open days, padded for weekends (seven days in five) and three days more: 40 days of files
+    expect(HISTORY_BARS + 1).toBe(601);
+    expect(klinePreloadDays("1h", HISTORY_BARS + 1)).toBe(40);
+    expect(klinePreloadDays("1h", HISTORY_BARS + 1)).toBe(Math.ceil((Math.ceil((HISTORY_BARS + 1) / 24) * 7) / 5) + 3);
+    // (the 5-minute and 15-minute charts, read for other rules, as before: v43's 6 days and 13 days of files)
     expect(freshFor("15min")).toBe(20 * MIN);
     for (let m = 0; m < 60; m++) expect(gmoIntervalsDue(Date.UTC(2026, 6, 6, 3, m, 1)).includes("15min"), `15min :${m}`).toBe([0, 1, 3].includes(m % 15));
     expect(freshFor("5min")).toBe(10 * MIN);
-    expect(freshFor(MACDH_INTERVAL_OF["XAU/USD"])).toBe(30 * MIN);
     for (let m = 0; m < 60; m++) expect(gmoIntervalsDue(Date.UTC(2026, 6, 6, 3, m, 1)).includes("5min"), `:${m}`).toBe([0, 1, 3].includes(m % 5));
-    // the sweep's preload (index.ts preload, HISTORY_BARS + 1 bars by default): 601 5-minute bars are some 2.1 open days
-    // (288 a day), so 3 open days, two days for a weekend, and a day more: 6 days of files (v43; the rule of the other
-    // charts would give 8). The 15-minute and 1-hour charts keep theirs (13 and 40 days)
-    expect(HISTORY_BARS + 1).toBe(601);
     expect(klinePreloadDays("5min", HISTORY_BARS + 1)).toBe(6);
-    expect(klinePreloadDays("5min", HISTORY_BARS + 1)).toBeGreaterThanOrEqual(Math.ceil((HISTORY_BARS + 1) / 288) + 2);
     expect(klinePreloadDays("15min", HISTORY_BARS + 1)).toBe(13);
-    expect(klinePreloadDays("1h", HISTORY_BARS + 1)).toBe(40);
   });
+
+  // v51: the pairs' 1-hour chart's preload, as the 5-minute one's below (v43's A-load): the walk (analyze/price-source.ts
+  // fetchRecentQuotes) stops once it holds 601 bars, so the preload needs only the ended files it may ask for. Made-up
+  // GMO day files (prices made up) of 1-hour bars, filed from GMO's roll at 06:00 JST or at 07:00 JST, with bars while
+  // the market is open
+  it("v51: every ended 1-hour file the walk asks for is inside the 40 days the preload reads, under either roll, every hour of two weeks, and with a weekday holiday too", async () => {
+    const DAY = 24 * H;
+    const keyMs = (k: string) => Date.UTC(+k.slice(0, 4), +k.slice(4, 6) - 1, +k.slice(6, 8)) - 9 * H;
+    const days = klinePreloadDays("1h", HISTORY_BARS + 1);
+    expect(days).toBe(40);
+    for (const holiday of ["", "20261111"]) {
+      for (const roll of [6, 7]) {
+        const closeH = roll === 6 ? 21 : 22;
+        const open = (t: number) => {
+          const d = new Date(t);
+          const wd = d.getUTCDay();
+          const h = d.getUTCHours();
+          return !(wd === 6 || (wd === 5 && h >= closeH) || (wd === 0 && h < closeH));
+        };
+        let worst = 0;
+        for (let now = Date.UTC(2026, 10, 2); now < Date.UTC(2026, 10, 16); now += H) {
+          const asked: string[] = [];
+          const fetcher = async (url: string) => {
+            const u = new URL(url);
+            expect(u.searchParams.get("interval")).toBe("1hour");
+            const k = u.searchParams.get("date")!;
+            const side = u.searchParams.get("priceType")!;
+            if (side === "BID") asked.push(k);
+            const from = keyMs(k) + roll * H;
+            if (now < from) return { status: 5, messages: [{ message_code: "ERR-5207" }] };
+            if (k === holiday) return { status: 0, data: [] };
+            const data = [];
+            for (let t = from; t < from + DAY && t <= now; t += H) {
+              if (!open(t)) continue;
+              const c = side === "BID" ? "1.0000" : "1.0002";
+              data.push({ openTime: String(t), open: c, high: c, low: c, close: c });
+            }
+            return { status: 0, data };
+          };
+          const got = await fetchRecentQuotes("USD/JPY", "1h", HISTORY_BARS + 1, now, Number.POSITIVE_INFINITY, fetcher);
+          expect(got?.bars.length, new Date(now).toISOString()).toBe(HISTORY_BARS + 1);
+          // index.ts preload: the kept files with date_key >= jstDayKey(now - days a day)
+          const since = jstDayKey(now - days * DAY);
+          for (const k of asked.filter((x) => klineFileEnded(x, now))) {
+            expect(k >= since, `${new Date(now).toISOString()} roll ${roll} holiday ${holiday}: ${k} < ${since}`).toBe(true);
+            worst = Math.max(worst, Math.round((keyMs(jstDayKey(now)) - keyMs(k)) / DAY));
+          }
+        }
+        // the walk reaches back some five weeks: inside the 40 days, with days to spare
+        expect(worst, `roll ${roll} holiday ${holiday}`).toBeLessThanOrEqual(days);
+        expect(worst, `roll ${roll} holiday ${holiday}`).toBeGreaterThan(30);
+      }
+    }
+  }, 120_000);
 
   // A-load (v43's review): each run on a new instance reads the 5-minute chart's kept files again, 36 runs an hour.
   // The walk (analyze/price-source.ts fetchRecentQuotes) stops once it holds 601 bars, so the preload needs only the
   // ended files it may ask for. Made-up GMO day files (prices made up), filed from GMO's roll at 06:00 JST or at
-  // 07:00 JST (quotes.ts jstDayKey: which one GMO follows in winter is not known), with bars while the market is open
+  // 07:00 JST (quotes.ts jstDayKey: which one GMO follows in winter is not known), with bars while the market is open.
+  // (v51: no pair's fade is on the 5-minute chart; its preload of 6 days holds for any 5-minute chart still read, the
+  // other rules' on GMO's pairs, INDICATOR_INTERVALS)
   it("v43: every ended 5-minute file the walk asks for is inside the 6 days the preload reads, under either roll, every hour of two weeks (the walk reaches furthest at 00:00 JST), and with a weekday holiday too; and the preload reads fewer kept files than the 8 days did", async () => {
     const H = 60 * MIN;
     const DAY = 24 * H;
@@ -341,13 +415,14 @@ describe("v43 the ids and the charts, per pair (spec 3.2 items 1 to 4, 3.6 and 3
   }, 60_000);
 
   it("the rule is named 「MACD の逆張り」 / \"MACD fade\" in the test email too (the subscription's rule stays 'macdx'; the shares keep 「株の MACD」); each row with its own timeframe (spec 3.6: the function lists only the rows it mails, below)", () => {
-    // (v48: gold's row on its 30-minute chart; v50: on its 1-hour chart again)
-    const ja = renderTestMail([{ pair: "USD/JPY", interval: "5min", rule: "macdx" }, { pair: "XAU/USD", interval: "1h", rule: "macdx" }, { pair: "AAPL", interval: "15min", rule: "stockmacd" }], "ja").text;
-    expect(ja).toContain("登録中のチャート: ドル/円 5分足（MACD の逆張り）、金 1時間足（MACD の逆張り）、AAPL 15分足（株の MACD）");
+    // (v48: gold's row on its 30-minute chart; v50: on its 1-hour chart again; v51: USD/JPY's on its 1-hour chart, v43
+    // to v50's '5min')
+    const ja = renderTestMail([{ pair: "USD/JPY", interval: "1h", rule: "macdx" }, { pair: "XAU/USD", interval: "1h", rule: "macdx" }, { pair: "AAPL", interval: "15min", rule: "stockmacd" }], "ja").text;
+    expect(ja).toContain("登録中のチャート: ドル/円 1時間足（MACD の逆張り）、金 1時間足（MACD の逆張り）、AAPL 15分足（株の MACD）");
     expect(ja).toContain("（RSI＋パラボリックSAR、GA型、Q-Trend、ULTRA、MACD の逆張り、流動性狩り＋EMAクロス、AMD Po3、EMAクロス＋リターンムーブ）");
     expect(ja).not.toContain("MACD の流れ");
-    const en = renderTestMail([{ pair: "USD/JPY", interval: "5min", rule: "macdx" }, { pair: "XAU/USD", interval: "1h", rule: "macdx" }], "en").text;
-    expect(en).toContain("Charts you follow: USD/JPY 5-minute (MACD fade), XAU/USD 1-hour (MACD fade)");
+    const en = renderTestMail([{ pair: "USD/JPY", interval: "1h", rule: "macdx" }, { pair: "XAU/USD", interval: "1h", rule: "macdx" }], "en").text;
+    expect(en).toContain("Charts you follow: USD/JPY 1-hour (MACD fade), XAU/USD 1-hour (MACD fade)");
     expect(en).toContain("(RSI + Parabolic SAR, the GA-style rule, Q-Trend, ULTRA, MACD fade, Liquidity sweep + EMA cross, AMD Po3 or EMA cross + return move)");
     expect(en).not.toContain("MACD ride");
   });
@@ -371,11 +446,13 @@ describe("v43 the price in, the signal and its row (spec 2.3 and 3.4)", () => {
     expect(ridePaidAt("SELL", raw)).toBe(150.1184);
   });
 
-  it("the signal on each pair's own chart: the bar's open and close (the open plus the chart's bar), its close as drawn, the price in, the line and the pane's edges, no stop, no target, the interval; its row under the chart's id (v49: v15 on every chart, the 100% tag; up to v48: v13 on '5min', v12 on '15min', gold's v11 on '1h' and v14 on '30min')", () => {
+  it("the signal on each pair's own chart: the bar's open and close (the open plus the chart's bar), its close as drawn, the price in, the line and the pane's edges, no stop, no target, the interval; its row under the chart's id (v49: v15 on every chart, the 100% tag; up to v48: v13 on '5min', v12 on '15min', gold's v11 on '1h' and v14 on '30min'; v51: every pair on '1h', under gold's '1h' id)", () => {
     const e = entryAt(I_SELL)!;
     const price = bid(closes[I_SELL]);
-    // (v46: EUR/JPY on '15min'; v49: both under v15)
-    for (const [pair, iv, id] of [["USD/JPY", "5min", N5], ["EUR/JPY", "15min", N15]] as const) {
+    // (v46: EUR/JPY on '15min'; v49: both under v15; v51: both on '1h', under the '1h' id, as AUD/JPY and EUR/USD
+    // below)
+    for (const [pair, iv, id] of [["USD/JPY", "1h", N1H], ["EUR/JPY", "1h", N1H]] as const) {
+      expect(MACDH_INTERVAL_OF[pair]).toBe(iv);
       const t = TIMES_OF[iv][I_SELL];
       const sig = fadeSignal("macdx", pair, iv, e, { openMs: t, closeMs: t + STEP_OF[iv], close: closes[I_SELL], price });
       expect(sig).toEqual({
@@ -414,16 +491,21 @@ describe("v43 the price in, the signal and its row (spec 2.3 and 3.4)", () => {
     expect(signalRow(goldSig(G_SELL))).toMatchObject({ bar_time: iso(htimes[G_SELL]), closed_at: iso(htimes[G_SELL] + H) });
     expect(signalRuleId({ rule: "macdx", interval: "30min" })).toBe(N30);
     expect(signalRuleId({ rule: "macdx", interval: "15min" })).toBe(N15);
+    // (v51: the '5min' id still built, for the pairs' rows of v49 and v50)
+    expect(signalRuleId({ rule: "macdx", interval: "5min" })).toBe(N5);
     const b = entryAt(I_BUY)!;
-    const buy = fadeSignal("macdx", "USD/JPY", "5min", b, { openMs: times[I_BUY], closeMs: times[I_BUY] + STEP, close: closes[I_BUY], price: ask(closes[I_BUY]) });
+    const buy = fadeSignal("macdx", "USD/JPY", "1h", b, { openMs: htimes[I_BUY], closeMs: htimes[I_BUY] + H, close: closes[I_BUY], price: ask(closes[I_BUY]) });
     expect(buy).toMatchObject({ side: "BUY", fade: { zside: "bottom", price: ask(closes[I_BUY]) } });
-    expect(signalRow(buy)).toMatchObject({ side: "BUY", entry: ask(closes[I_BUY]), stop: null, target: null, rule: N5 });
+    expect(signalRow(buy)).toMatchObject({ side: "BUY", entry: ask(closes[I_BUY]), stop: null, target: null, rule: N1H });
+    expect(signalRow(buy)).toMatchObject({ bar_time: iso(htimes[I_BUY]), closed_at: iso(htimes[I_BUY] + H) });
     expect(rideSignalTag(buy)).toBe("macdx:BUY");
+    // (v51: a pair's row and gold's share the id; the row's pair tells them apart)
+    expect(signalRow(buy).rule).toBe(signalRow(goldSig(G_BUY)).rule);
   });
 
   it("a rule that is no fade keeps its row as it was (the stop, the first target, its own id)", () => {
     const e = entryAt(I_SELL)!;
-    const sig = fadeSignal("macdx", "USD/JPY", "5min", e, { openMs: times[I_SELL], closeMs: times[I_SELL] + STEP, close: closes[I_SELL], price: 1 });
+    const sig = fadeSignal("macdx", "USD/JPY", "1h", e, { openMs: htimes[I_SELL], closeMs: htimes[I_SELL] + H, close: closes[I_SELL], price: 1 });
     const ultra: IndicatorSignal = { ...sig, rule: "ultra", fade: undefined, sl: 150.5, tps: [149.9, 149.8, 149.7] };
     expect(signalRow(ultra)).toEqual({ bar_time: sig.barTime, closed_at: sig.closedAt, side: "SELL", entry: closes[I_SELL], stop: 150.5, target: 149.9, rule: ULTRA_RULE_ID });
     expect(rideSignalTag(ultra)).toBe("ultra:SELL");
@@ -452,22 +534,30 @@ const num = (v: number, d: number) => `${v < 0 ? "−" : ""}${Math.abs(v).toFixe
 // window (1 to 20 minutes, freshFor("30min")), item 10's chart and the bars' sentence its own (Twelve Data's 30-minute
 // series; the chart's 30-minute gold made of its 15-minute bars, the same bars expected, not checked). v50: gold's on
 // its 1-hour chart again, v40's words (at v49's 100%): item 8's window 1 to 30 minutes, item 10's 1-hour chart, v40's
-// bars' sentence
+// bars' sentence. v51: a pair's mail on its 1-hour chart (v49's pair mail with item 8 the 1-hour reads, right after the
+// close and 3 and 5 minutes after, as v40 to v42's 1-hour pairs' mails said, and item 10 the 1-hour pane, 120 × 60
+// minutes = 120 hours); no pair's mail on the 5-minute or 15-minute chart (their items 8 and 10 kept below, to show that
+// no mail carries them)
 const TF_JA: Record<string, string> = { "5min": "5分足", "15min": "15分足", "30min": "30分足", "1h": "1時間足" };
 const TF_EN: Record<string, string> = { "5min": "5-minute", "15min": "15-minute", "30min": "30-minute", "1h": "1-hour" };
-const subjectJa = (pairJa: string, side: "SELL" | "BUY", iv = "5min") =>
+// (v51: every pair's and gold's chart '1h', the default; v43 to v50's '5min')
+const subjectJa = (pairJa: string, side: "SELL" | "BUY", iv = "1h") =>
   side === "SELL"
     ? `【Sextant】${pairJa} ${TF_JA[iv]} 売り（SELL）: 青い線が上の端の100%で確定（MACD の逆張り）`
     : `【Sextant】${pairJa} ${TF_JA[iv]} 買い（BUY）: 青い線が下の端の100%で確定（MACD の逆張り）`;
-const subjectEn = (pair: string, side: "SELL" | "BUY", iv = "5min") =>
+const subjectEn = (pair: string, side: "SELL" | "BUY", iv = "1h") =>
   side === "SELL"
     ? `[Sextant] ${pair} ${TF_EN[iv]} SELL: the MACD line closed at 100% of the top (MACD fade)`
     : `[Sextant] ${pair} ${TF_EN[iv]} BUY: the MACD line closed at 100% of the bottom (MACD fade)`;
 const ITEM6_JA = "利確の値段も損切りの値段もありません。これはこの決まりの作りで、損切りをしないことを勧めるものではありません。";
 const ITEM7_JA = "メールはこの1通だけです。このあと、この合図について知らせは送りません。同じチャート・同じ向きに前の合図があっても、次の合図は送ります。";
 // item 8: the pairs' on 5 minutes (v43: the words of v41's 15-minute item, GMO's 5-minute reads at 0, 1 and 3 minutes
-// after the close, gmoIntervalsDue) and gold's (v40's; v48: 1 to 20 minutes, where v40's said 30; v50: 30 again)
+// after the close, gmoIntervalsDue; v43 to v50's, and EUR/JPY's 15-minute mail's v46 to v50; no mail's from v51) and
+// gold's (v40's; v48: 1 to 20 minutes, where v40's said 30; v50: 30 again)
 const ITEM8_PAIR5_JA = "このメールは、足の確定の直後・1分後・3分後の読み込みで判定して送ります（実際に何分で届くかは測っていません）。";
+// v51: the pairs' on 1 hour (GMO's 1-hour reads right after the close and 3 and 5 minutes after, gmoIntervalsDue; v40 to
+// v42's words for the pairs then on '1h')
+const ITEM8_PAIR1H_JA = "このメールは、足の確定の直後・3分後・5分後の読み込みで判定して送ります（実際に何分で届くかは測っていません）。";
 const ITEM8_GOLD_JA = "このメールは、足の確定の1分後から30分後までの間に判定して送ります（実際に何分で届くかは測っていません）。";
 const ITEM8_BOTH_JA = "届いた時の値段は、上の終値と違うことがあります（その差は測っていません）。週末の止まっている時間（日本時間 土曜6:00〜月曜7:00）に確定した足は判定しません。";
 // item 9 (v49): a pair's, every pair's (EUR/JPY's 15-minute mail included; the measured module's FADE_NOT_MEASURED,
@@ -476,10 +566,14 @@ const ITEM8_BOTH_JA = "届いた時の値段は、上の終値と違うことが
 const PAIR9_JA = "この決まり（100%）は、まだ測っていません（数字はありません）。アプリの設定の注にある数字は、前の96%の決まりを15分足と1時間足で測ったもので、この決まりの数字ではありません。";
 const GOLD9_JA = "金では測っていません（足は Twelve Data のもので、売値・買値の別はありません）。この決まり（100%）は、ほかのペアでもまだ測っていません。アプリの設定の注にある数字は、前の96%の決まりを5ペアで測ったもので、この決まりの数字ではありません。";
 // item 10: the pairs' on 5 minutes (v43: judging the email on 5-minute bars the owner's choice; the pane the newest 120
-// 5-minute bars, 10 hours, as a fact, not as the owner's choice) and gold's (v40's)
+// 5-minute bars, 10 hours, as a fact, not as the owner's choice; no mail's from v51) and gold's (v40's)
 const ITEM10_5_JA = "この決まりは Sextant 独自のもので、公開されているインジケーターではありません。100%・足の確定で判定すること・メールを5分足で判定すること・逆張りの向き・利確と損切りの値段を書かないことは、アプリのオーナーが決めたものです。MACD の枠は5分足の新しい120本（120本 × 5分 = 10時間）で、アプリの5分足のチャートの枠と同じです。";
-// v46: EUR/JPY's on 15 minutes (the 5-minute item with the 15-minute chart: 120 × 15 minutes = 30 hours)
+// v46: EUR/JPY's on 15 minutes (the 5-minute item with the 15-minute chart: 120 × 15 minutes = 30 hours; no mail's from
+// v51)
 const ITEM10_15_JA = "この決まりは Sextant 独自のもので、公開されているインジケーターではありません。100%・足の確定で判定すること・メールを15分足で判定すること・逆張りの向き・利確と損切りの値段を書かないことは、アプリのオーナーが決めたものです。MACD の枠は15分足の新しい120本（120本 × 15分 = 30時間）で、アプリの15分足のチャートの枠と同じです。";
+// v51: the pairs' on 1 hour (the 5-minute item with the 1-hour chart: 120 × 60 minutes = 120 hours; not gold's words,
+// ITEM10_1H below)
+const ITEM10_P1H_JA = "この決まりは Sextant 独自のもので、公開されているインジケーターではありません。100%・足の確定で判定すること・メールを1時間足で判定すること・逆張りの向き・利確と損切りの値段を書かないことは、アプリのオーナーが決めたものです。MACD の枠は1時間足の新しい120本（120本 × 60分 = 120時間）で、アプリの1時間足のチャートの枠と同じです。";
 // gold's (v40's on its 1-hour chart; v48: the same words on its 30-minute chart; v50: on its 1-hour chart again)
 const ITEM10_1H_JA = "この決まりは Sextant 独自のもので、公開されているインジケーターではありません。100%・足の確定で判定すること・メールを1時間足で判定すること・逆張りの向き・利確と損切りの値段を書かないことは、アプリのオーナーが決めたものです。MACD の枠（新しい120本）は、アプリの1時間足のチャートの枠と同じです。";
 const sourcePairJa = (iv: string) => `足は GMOコインの公開レート（買値と売値の中間）で、アプリのチャートと同じです。上の値段は、同じ${TF_JA[iv]}の売値・買値の終値です。`;
@@ -491,12 +585,14 @@ const STOP_JA = "この通知を止めるには、アプリの「設定」→「
 const ITEM6_EN = "There is no take-profit price and no stop price. That is how this rule is built; it is not advice to hold without a stop.";
 const ITEM7_EN = "This is the only email: nothing more is sent about this signal. A later signal on the same chart and side is sent too, whatever came before it.";
 const ITEM8_PAIR5_EN = "This email is judged and sent at the reads right after the bar closes and 1 and 3 minutes after (how long it takes to arrive has not been measured).";
+const ITEM8_PAIR1H_EN = "This email is judged and sent at the reads right after the bar closes and 3 and 5 minutes after (how long it takes to arrive has not been measured).";
 const ITEM8_GOLD_EN = "This email is judged and sent between 1 and 30 minutes after the bar closes (how long it takes to arrive has not been measured).";
 const ITEM8_BOTH_EN = "The price when it arrives may differ from the close above (the difference has not been measured). Bars that close in the weekend pause (Friday 21:00 to Sunday 22:00 UTC) are not judged.";
 const PAIR9_EN = "This rule (100%) has not been measured (there are no numbers for it). The numbers in the app's settings notes were measured on the earlier 96% rule, on 15-minute and 1-hour bars; they are not this rule's numbers.";
 const GOLD9_EN = "Not measured on gold (its bars are Twelve Data's, with no separate bid and ask). This rule (100%) has not been measured on any pair either; the numbers in the app's settings notes were measured on the earlier 96% rule on the five pairs, and are not this rule's numbers.";
 const ITEM10_5_EN = "This rule is Sextant's own, not a published indicator. 100%, judging at the bar's close, judging the email on 5-minute bars, the fade side and stating no take-profit or stop price are the app owner's choices. The MACD pane is the newest 120 bars of the 5-minute chart (120 × 5 minutes = 10 hours), the same as the app's 5-minute chart's pane.";
 const ITEM10_15_EN = "This rule is Sextant's own, not a published indicator. 100%, judging at the bar's close, judging the email on 15-minute bars, the fade side and stating no take-profit or stop price are the app owner's choices. The MACD pane is the newest 120 bars of the 15-minute chart (120 × 15 minutes = 30 hours), the same as the app's 15-minute chart's pane.";
+const ITEM10_P1H_EN = "This rule is Sextant's own, not a published indicator. 100%, judging at the bar's close, judging the email on 1-hour bars, the fade side and stating no take-profit or stop price are the app owner's choices. The MACD pane is the newest 120 bars of the 1-hour chart (120 × 60 minutes = 120 hours), the same as the app's 1-hour chart's pane.";
 const ITEM10_1H_EN = "This rule is Sextant's own, not a published indicator. 100%, judging at the bar's close, judging the email on 1-hour bars, the fade side and stating no take-profit or stop price are the app owner's choices. The MACD pane (the newest 120 bars) is the same as the app's 1-hour chart's.";
 const sourcePairEn = (iv: string) => `The bars are the mid of GMO Coin's public bid and ask, as the app's chart draws them; the price above is the same ${TF_EN[iv]} bar's bid or ask close.`;
 // (v48's: "The bars are Twelve Data's 30-minute bars (GMO Coin does not carry XAU/USD). The app's 30-minute gold chart is
@@ -514,11 +610,14 @@ const STOP_EN = "To stop these emails, open Settings → Email alerts in the app
 // its run's values (src/test/macd-fade.test.ts holds the module's paragraphs to the spec file's text and the ledger
 // copies, word for word). v43: no mail carries them (a pair's 5-minute mail says it is not measured there); they are held
 // here so that the 5-minute pairs' mails can be shown to hold none of them (v46: EUR/JPY's 15-minute mail carries its
-// own pair's paragraph of the 15-minute run)
+// own pair's paragraph of the 15-minute run). v51: with v51's 〔mailedOn〕 (the measured module's FADE_MAILED_TF_OF:
+// all five pairs' emails judged on 1-hour bars; the 15-minute run's numbers measured on 15-minute bars, not on 1-hour
+// bars; the 1-hour run's on 1-hour bars, at the earlier 96% rule), still in no mail: the pairs' 1-hour mails are shown
+// below to hold none of them, the 1-hour run's included (its numbers are the 96% rule's, not the 100% rule's)
 const MEASURED_USDJPY_JA =
   "測った数字（5ペア、2024年1月1日 0:00（UTC）以後、2026年11月10日 21:00（UTC）より前に確定した15分足、スプレッド込み、docs §8.156）。" +
-  "この5ペアのメールは、今はドル/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルが5分足、ユーロ/円が15分足で、青い線が端の100%に届いた足で判定しています。" +
-  "この段落の数字は、どのペアの分も、すべて前の96%の決まりを15分足で測ったもので、5分足で測ったものではありません。100%の決まりは、まだ測っていません。" +
+  "この5ペアのメールは、今はドル/円・ユーロ/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルが1時間足で、青い線が端の100%に届いた足で判定しています。" +
+  "この段落の数字は、どのペアの分も、すべて前の96%の決まりを15分足で測ったもので、1時間足で測ったものではありません。100%の決まりは、まだ測っていません。" +
   "過去の GMO の足を読み直して測ったもので、メールの読み込みが失敗した時などは入っていません（その回数は測っていません）。" +
   "前の96%の決まりで足の終値で入り、+10 pips で利確・損切りなしで持ったとして測りました（オーナーの持ち方です。" +
   "メールには利確の値段を書いていません）: 合図は6,006回、うち5,926回が+10 pips に届きました。" +
@@ -540,8 +639,8 @@ const MEASURED_USDJPY_JA =
   "ほかに3回、週末の止まっている時間に確定した足に合図がありましたが、その足はどのペアのメールでも判定しないので、上の数字に入れていません。";
 const MEASURED_USDJPY_EN = [
   "Measured (five pairs, 15-minute bars that closed from 1 January 2024, 00:00 UTC up to, not including, 10 November 2026, 21:00 UTC, spread paid, docs §8.156).",
-  "The emails of USD/JPY, AUD/JPY, EUR/USD and AUD/USD are now judged on 5-minute bars, and those of EUR/JPY on 15-minute bars, each at the close where the MACD line reaches 100% of the pane's edge.",
-  "Every number in this paragraph, for every pair, was measured on the earlier 96% rule on 15-minute bars, not on 5-minute bars.",
+  "The emails of USD/JPY, EUR/JPY, AUD/JPY, EUR/USD and AUD/USD are now judged on 1-hour bars, each at the close where the MACD line reaches 100% of the pane's edge.",
+  "Every number in this paragraph, for every pair, was measured on the earlier 96% rule on 15-minute bars, not on 1-hour bars.",
   "The 100% rule has not been measured yet.",
   "The measurement re-reads GMO's past bars; times this email's reads failed and the like are not in it (how often: not measured).",
   "Entered by the earlier 96% rule at the bar's close and held with a take profit of +10 pips and no stop (the owner's way of holding; this email states no take-profit price): 6,006 signals, of which 5,926 reached +10 pips.",
@@ -563,8 +662,8 @@ const MEASURED_USDJPY_EN = [
 ].join(" ");
 const MEASURED_EURJPY_JA =
   "測った数字（5ペア、2024年1月1日 0:00（UTC）以後、2026年11月10日 21:00（UTC）より前に確定した1時間足、スプレッド込み、docs §8.156）。" +
-  "この5ペアのメールは、今はドル/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルが5分足、ユーロ/円が15分足で、青い線が端の100%に届いた足で判定しています。" +
-  "この段落の数字は、どのペアの分も、すべて前の96%の決まりを1時間足で測ったもので、5分足・15分足で測ったものではありません。100%の決まりは、まだ測っていません。" +
+  "この5ペアのメールは、今はドル/円・ユーロ/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルが1時間足で、青い線が端の100%に届いた足で判定しています。" +
+  "この段落の数字は、どのペアの分も、すべて前の96%の決まりを1時間足で測ったものです。100%の決まりは、まだ測っていません。" +
   "過去の GMO の足を読み直して測ったもので、メールの読み込みが失敗した時などは入っていません（その回数は測っていません）。" +
   "前の96%の決まりで足の終値で入り、+10 pips で利確・損切りなしで持ったとして測りました（オーナーの持ち方です。" +
   "メールには利確の値段を書いていません）: 合図は1,490回、うち1,468回が+10 pips に届きました。" +
@@ -584,8 +683,8 @@ const MEASURED_EURJPY_JA =
   "ほかに11回、週末の止まっている時間に確定した足に合図がありましたが、その足はどのペアのメールでも判定しないので、上の数字に入れていません。";
 const MEASURED_EURJPY_EN = [
   "Measured (five pairs, 1-hour bars that closed from 1 January 2024, 00:00 UTC up to, not including, 10 November 2026, 21:00 UTC, spread paid, docs §8.156).",
-  "The emails of USD/JPY, AUD/JPY, EUR/USD and AUD/USD are now judged on 5-minute bars, and those of EUR/JPY on 15-minute bars, each at the close where the MACD line reaches 100% of the pane's edge.",
-  "Every number in this paragraph, for every pair, was measured on the earlier 96% rule on 1-hour bars, not on 5-minute or 15-minute bars.",
+  "The emails of USD/JPY, EUR/JPY, AUD/JPY, EUR/USD and AUD/USD are now judged on 1-hour bars, each at the close where the MACD line reaches 100% of the pane's edge.",
+  "Every number in this paragraph, for every pair, was measured on the earlier 96% rule on 1-hour bars.",
   "The 100% rule has not been measured yet.",
   "The measurement re-reads GMO's past bars; times this email's reads failed and the like are not in it (how often: not measured).",
   "Entered by the earlier 96% rule at the bar's close and held with a take profit of +10 pips and no stop (the owner's way of holding; this email states no take-profit price): 1,490 signals, of which 1,468 reached +10 pips.",
@@ -603,7 +702,13 @@ const MEASURED_EURJPY_EN = [
   "Besides these, 11 signals fell on bars that closed in the weekend pause; no pair's email judges those bars, so they are not in the numbers above.",
 ].join(" ");
 
-// a mail as the spec words it, on the signal's own chart (its interval: '5min' for a pair, '1h' for gold; v48: '30min')
+// a mail as the spec words it, on the signal's own chart (its interval: '5min' for a pair, '1h' for gold; v48: '30min';
+// v51: '1h' for every pair too, items 8 and 10 the 1-hour chart's; the 5- and 15-minute pair items kept as v43 to v50's
+// words, which renderFadeMail no longer writes, as it refuses a pair off '1h')
+const item8Ja = (gold: boolean, iv: string) => (gold ? ITEM8_GOLD_JA : iv === "1h" ? ITEM8_PAIR1H_JA : ITEM8_PAIR5_JA);
+const item8En = (gold: boolean, iv: string) => (gold ? ITEM8_GOLD_EN : iv === "1h" ? ITEM8_PAIR1H_EN : ITEM8_PAIR5_EN);
+const item10Ja = (gold: boolean, iv: string) => (gold ? ITEM10_1H_JA : iv === "1h" ? ITEM10_P1H_JA : iv === "15min" ? ITEM10_15_JA : ITEM10_5_JA);
+const item10En = (gold: boolean, iv: string) => (gold ? ITEM10_1H_EN : iv === "1h" ? ITEM10_P1H_EN : iv === "15min" ? ITEM10_15_EN : ITEM10_5_EN);
 const textJa = (s: IndicatorSignal, pairJa: string, d: number, md: number) => {
   const f = s.fade!;
   const sell = s.side === "SELL";
@@ -629,10 +734,10 @@ const textJa = (s: IndicatorSignal, pairJa: string, d: number, md: number) => {
     ].join("\n"),
     ITEM6_JA,
     ITEM7_JA,
-    (gold ? ITEM8_GOLD_JA : ITEM8_PAIR5_JA) + ITEM8_BOTH_JA,
+    item8Ja(gold, iv) + ITEM8_BOTH_JA,
     // v49: every pair's the not-measured sentence (v46 to v48: EUR/JPY's 15-minute mail the 15-minute run's paragraph)
     gold ? GOLD9_JA : PAIR9_JA,
-    gold ? ITEM10_1H_JA : iv === "15min" ? ITEM10_15_JA : ITEM10_5_JA,
+    item10Ja(gold, iv),
     `${gold ? SOURCE_GOLD_JA : sourcePairJa(iv)}注文の前にアプリで最新の状態を確認してください。\n${APP_URL}`,
     STOP_JA,
   ].join("\n\n");
@@ -658,9 +763,9 @@ const textEn = (s: IndicatorSignal, d: number, md: number) => {
     ].join("\n"),
     ITEM6_EN,
     ITEM7_EN,
-    `${gold ? ITEM8_GOLD_EN : ITEM8_PAIR5_EN} ${ITEM8_BOTH_EN}`,
+    `${item8En(gold, iv)} ${ITEM8_BOTH_EN}`,
     gold ? GOLD9_EN : PAIR9_EN,
-    gold ? ITEM10_1H_EN : iv === "15min" ? ITEM10_15_EN : ITEM10_5_EN,
+    item10En(gold, iv),
     `${gold ? SOURCE_GOLD_EN : sourcePairEn(iv)} Check the latest state in the app before you place an order:\n${APP_URL}`,
     STOP_EN,
   ].join("\n\n");
@@ -675,8 +780,8 @@ const COME_BACK_EN =
 const FIVE_JA = /(?<!1)5分足/;
 const FIVE_EN = /(?<!1)5-minute/;
 
-describe("v43 the pairs' 5-minute email and gold's 1-hour email, word for word (spec 4.1 to 4.3; v43's items 8 to 10)", () => {
-  it("v49: item 9 of every pair's mail is the measured module's not-measured sentence (the 100% rule not measured; the notes' numbers the earlier 96% rule's), written out here; no run's paragraph is in any pair's mail, EUR/JPY's 15-minute mail included (v46 to v48 carried the 15-minute run's paragraph there); the runs' paragraphs, mail form, still build, with v49's 〔mailedOn〕", () => {
+describe("v51 the pairs' 1-hour email and gold's 1-hour email, word for word (spec 4.1 to 4.3; v43's items 8 to 10, v51's on the 1-hour chart; v43 to v50: the pairs' 5-minute email)", () => {
+  it("v49: item 9 of every pair's mail is the measured module's not-measured sentence (the 100% rule not measured; the notes' numbers the earlier 96% rule's), written out here; v51: every pair's mail on its 1-hour chart, and no run's paragraph in any of them, the 1-hour run's included (its numbers are the 96% rule's); the runs' paragraphs, mail form, still build, with v51's 〔mailedOn〕", () => {
     expect(FADE_NOT_MEASURED.ja).toBe(PAIR9_JA);
     expect(FADE_NOT_MEASURED.en).toBe(PAIR9_EN);
     expect(fadeMeasuredLine("ja", "USD/JPY", "15min")).toBe(MEASURED_USDJPY_JA);
@@ -686,7 +791,7 @@ describe("v43 the pairs' 5-minute email and gold's 1-hour email, word for word (
     for (const pair of ["USD/JPY", "EUR/JPY", "AUD/JPY", "EUR/USD", "AUD/USD"]) {
       for (const i of [I_SELL, I_BUY]) {
         const s = pairSig(i, pair);
-        expect(s.interval, pair).toBe(pair === "EUR/JPY" ? "15min" : "5min");
+        expect(s.interval, pair).toBe("1h");
         for (const lang of ["ja", "en"] as const) {
           const t = renderIndicatorMail(s, lang).text;
           expect(t, `${pair} ${lang}`).toContain(`\n\n${FADE_NOT_MEASURED[lang]}\n\n`);
@@ -699,23 +804,26 @@ describe("v43 the pairs' 5-minute email and gold's 1-hour email, word for word (
     }
   });
 
-  it("a pair's SELL in Japanese (USD/JPY, its 5-minute chart): the bar, the line at 100% of the TOP (v49) with the bar before not, the numbers, the bid close, no take-profit and no stop price, one email, when it is judged (0, 1 and 3 minutes), not measured on 5-minute bars, whose choices (judging on 5-minute bars the owner's; the pane 120 5-minute bars, 10 hours), the source, how to stop", () => {
+  it("a pair's SELL in Japanese (USD/JPY, its 1-hour chart; v43 to v50: its 5-minute chart): the bar, the line at 100% of the TOP (v49) with the bar before not, the numbers, the bid close, no take-profit and no stop price, one email, when it is judged (v51: 0, 3 and 5 minutes after the close), not measured, whose choices (judging on 1-hour bars the owner's; the pane 120 1-hour bars, 120 hours), the source, how to stop", () => {
     const s = pairSig(I_SELL);
-    expect(s.interval).toBe("5min");
+    expect(s.interval).toBe("1h");
     expect(s.fade!.top).toBeGreaterThan(0.01);
     const mail = renderIndicatorMail(s, "ja");
     expect(mail.subject).toBe(subjectJa("ドル/円", "SELL"));
-    expect(mail.subject).toBe("【Sextant】ドル/円 5分足 売り（SELL）: 青い線が上の端の100%で確定（MACD の逆張り）");
+    expect(mail.subject).toBe("【Sextant】ドル/円 1時間足 売り（SELL）: 青い線が上の端の100%で確定（MACD の逆張り）");
     // v49: the line is the top itself, and the mark (100% of it) the top
     expect(s.fade!.m).toBe(s.fade!.top);
     expect(mail.text).toContain(`MACD = ${num(s.fade!.m, 3)}、枠の上の端 = ${num(s.fade!.top, 3)}（その100% = ${num(s.fade!.top, 3)}）`);
     expect(mail.text).toBe(textJa(s, "ドル/円", 3, 3));
     // the bid close of the bar, not the mid
     expect(mail.text).toContain(`\n売値（この足の終値の売値）: ${bid(closes[I_SELL]).toFixed(3)}\n`);
-    // the bar judged, in Japan time: the bar that opened 2026-07-06 02:50 UTC closed 11:55 JST
-    expect(mail.text).toContain("判定した足: 2026-07-06 11:55（日本時間）に確定した5分足\n");
-    expect(mail.text).toContain("新しい120本（5分足）の MACD の枠の上の端");
-    expect(mail.text).toContain(`\n\n${ITEM8_PAIR5_JA}${ITEM8_BOTH_JA}\n\n${PAIR9_JA}\n\n${ITEM10_5_JA}\n\n`);
+    // the bar judged, in Japan time: the bar that opened 2026-08-21 05:00 UTC closed 15:00 JST
+    expect(mail.text).toContain("判定した足: 2026-08-21 15:00（日本時間）に確定した1時間足\n");
+    expect(mail.text).toContain("新しい120本（1時間足）の MACD の枠の上の端");
+    expect(mail.text).toContain(`\n\n${ITEM8_PAIR1H_JA}${ITEM8_BOTH_JA}\n\n${PAIR9_JA}\n\n${ITEM10_P1H_JA}\n\n`);
+    // v51: nothing of v43 to v50's 5-minute mail (its reads 1 and 3 minutes after, its 10-hour pane)
+    for (const no of [ITEM8_PAIR5_JA, ITEM10_5_JA, ITEM10_15_JA, "1分後", "10時間", "30時間"]) expect(mail.text, no).not.toContain(no);
+    expect(mail.text).not.toMatch(FIVE_JA);
   });
 
   it("a pair's BUY in Japanese: the BOTTOM, the ask close, the chart's minus", () => {
@@ -728,9 +836,11 @@ describe("v43 the pairs' 5-minute email and gold's 1-hour email, word for word (
     // below zero the minus is the chart's (U+2212), not toFixed's hyphen
     expect(mail.text).toContain(`MACD = −${(-s.fade!.m).toFixed(3)}、枠の下の端 = −${(-s.fade!.bottom).toFixed(3)}`);
     expect(mail.text).not.toContain("= -");
+    // (v51: the 1-hour bar that opened 2026-08-26 00:00 UTC, closed 10:00 JST)
+    expect(mail.text).toContain("判定した足: 2026-08-26 10:00（日本時間）に確定した1時間足\n");
   });
 
-  it("a pair's SELL and BUY in English", () => {
+  it("a pair's SELL and BUY in English (v51: on its 1-hour chart)", () => {
     for (const i of [I_SELL, I_BUY]) {
       const s = pairSig(i);
       const mail = renderIndicatorMail(s, "en");
@@ -738,72 +848,79 @@ describe("v43 the pairs' 5-minute email and gold's 1-hour email, word for word (
       expect(mail.text).toBe(textEn(s, 3, 3));
     }
     const sell = renderIndicatorMail(pairSig(I_SELL), "en");
-    expect(sell.subject).toBe("[Sextant] USD/JPY 5-minute SELL: the MACD line closed at 100% of the top (MACD fade)");
+    expect(sell.subject).toBe("[Sextant] USD/JPY 1-hour SELL: the MACD line closed at 100% of the top (MACD fade)");
     expect(sell.text).toContain(`\nBid at this bar's close: ${bid(closes[I_SELL]).toFixed(3)}\n`);
-    expect(sell.text).toContain("Bar judged: the 5-minute bar that closed at 2026-07-06 02:55 UTC (2026-07-06 11:55 JST)\n");
-    expect(sell.text).toContain(`\n\n${ITEM8_PAIR5_EN} ${ITEM8_BOTH_EN}\n\n${PAIR9_EN}\n\n${ITEM10_5_EN}\n\n`);
+    expect(sell.text).toContain("Bar judged: the 1-hour bar that closed at 2026-08-21 06:00 UTC (2026-08-21 15:00 JST)\n");
+    expect(sell.text).toContain(`\n\n${ITEM8_PAIR1H_EN} ${ITEM8_BOTH_EN}\n\n${PAIR9_EN}\n\n${ITEM10_P1H_EN}\n\n`);
+    for (const no of [ITEM8_PAIR5_EN, ITEM10_5_EN, ITEM10_15_EN, "1 and 3 minutes", "10 hours", "30 hours"]) expect(sell.text, no).not.toContain(no);
+    expect(sell.text).not.toMatch(FIVE_EN);
     expect(renderIndicatorMail(pairSig(I_BUY), "en").text).toContain(`\nAsk at this bar's close: ${ask(closes[I_BUY]).toFixed(3)}\n`);
   });
 
-  it("AUD/JPY (v41's 1-hour pair) on its 5-minute chart, ja and en: the same mail as USD/JPY's but for its name; no 15-minute or 1-hour word but in item 9 (where the measured runs are named) (v46: AUD/JPY in EUR/JPY's place, EUR/JPY on 15 minutes below)", () => {
+  it("AUD/JPY (v41 and v42's 1-hour pair; v43 to v50 on 5 minutes) on its 1-hour chart again, ja and en: the same mail as USD/JPY's but for its name; no 5-minute word, and no 15-minute word but in item 9 (where the measured runs are named)", () => {
     for (const i of [I_SELL, I_BUY]) {
       const s = pairSig(i, "AUD/JPY");
-      expect(s.interval).toBe("5min");
+      expect(s.interval).toBe("1h");
       const ja = renderIndicatorMail(s, "ja");
       expect(ja.subject).toBe(subjectJa("豪ドル/円", s.side));
       expect(ja.text).toBe(textJa(s, "豪ドル/円", 3, 3));
       const en = renderIndicatorMail(s, "en");
       expect(en.subject).toBe(subjectEn("AUD/JPY", s.side));
       expect(en.text).toBe(textEn(s, 3, 3));
-      for (const no of ["15分足", "1時間足"]) expect(ja.text.replace(PAIR9_JA, ""), no).not.toContain(no);
-      for (const no of ["15-minute", "1-hour"]) expect(en.text.replace(PAIR9_EN, ""), no).not.toContain(no);
-      expect(ja.text).toMatch(FIVE_JA);
-      expect(en.text).toMatch(FIVE_EN);
+      expect(ja.text.replace(PAIR9_JA, "")).not.toContain("15分足");
+      expect(en.text.replace(PAIR9_EN, "")).not.toContain("15-minute");
+      expect(ja.text).not.toMatch(FIVE_JA);
+      expect(en.text).not.toMatch(FIVE_EN);
+      expect(ja.text.replace(PAIR9_JA, "")).toContain("1時間足");
+      expect(en.text.replace(PAIR9_EN, "")).toContain("1-hour");
     }
     const s = pairSig(I_SELL, "AUD/JPY");
-    expect(renderIndicatorMail(s, "ja").text).toContain(`判定した足: ${jst(times[I_SELL] + STEP)}（日本時間）に確定した5分足\n`);
+    expect(renderIndicatorMail(s, "ja").text).toContain(`判定した足: ${jst(htimes[I_SELL] + H)}（日本時間）に確定した1時間足\n`);
   });
 
-  it("v46 (the owner, 2026-11-30: 「ユーロ円は15分足」): EUR/JPY on its 15-minute chart, ja and en, word for word: the 15-minute bar, its bid / ask close, item 8 the same reads (0, 1 and 3 minutes after the close), item 9 (v49) the not-measured sentence as every pair's (v46 to v48: the 15-minute run's paragraph), item 10 the 15-minute pane (120 × 15 minutes = 30 hours); no 5-minute or 1-hour word, no measured number", () => {
+  it("v51: EUR/JPY on its 1-hour chart (v46 to v50: its 15-minute chart, the owner's 「ユーロ円は15分足」 of 2026-11-30), ja and en, word for word: the 1-hour bar, its bid / ask close, item 8 the 1-hour reads (right after the close, 3 and 5 minutes after), item 9 the not-measured sentence as every pair's, item 10 the 1-hour pane (120 × 60 minutes = 120 hours); no 5-minute word, no 15-minute word but in item 9, no measured number; nothing of its 15-minute mail", () => {
     for (const i of [I_SELL, I_BUY]) {
       const s = pairSig(i, "EUR/JPY");
-      expect(s.interval).toBe("15min");
-      expect(s.closedAt).toBe(iso(qtimes[i] + 15 * MIN));
+      expect(s.interval).toBe("1h");
+      expect(s.closedAt).toBe(iso(htimes[i] + H));
       const ja = renderIndicatorMail(s, "ja");
-      expect(ja.subject).toBe(subjectJa("ユーロ/円", s.side, "15min"));
+      expect(ja.subject).toBe(subjectJa("ユーロ/円", s.side));
       expect(ja.text).toBe(textJa(s, "ユーロ/円", 3, 3));
       const en = renderIndicatorMail(s, "en");
-      expect(en.subject).toBe(subjectEn("EUR/JPY", s.side, "15min"));
+      expect(en.subject).toBe(subjectEn("EUR/JPY", s.side));
       expect(en.text).toBe(textEn(s, 3, 3));
-      expect(ja.text).toContain(`\n\n${ITEM8_PAIR5_JA}${ITEM8_BOTH_JA}\n\n${PAIR9_JA}\n\n${ITEM10_15_JA}\n\n`);
-      expect(en.text).toContain(`\n\n${ITEM8_PAIR5_EN} ${ITEM8_BOTH_EN}\n\n${PAIR9_EN}\n\n${ITEM10_15_EN}\n\n`);
-      // v49: no run's paragraph and no measured number (the 15-minute run's was the 96% rule's)
+      expect(ja.text).toContain(`\n\n${ITEM8_PAIR1H_JA}${ITEM8_BOTH_JA}\n\n${PAIR9_JA}\n\n${ITEM10_P1H_JA}\n\n`);
+      expect(en.text).toContain(`\n\n${ITEM8_PAIR1H_EN} ${ITEM8_BOTH_EN}\n\n${PAIR9_EN}\n\n${ITEM10_P1H_EN}\n\n`);
+      // v51: nothing of its v46 to v50 15-minute mail (its reads 1 and 3 minutes after, its 30-hour pane)
+      for (const no of [ITEM8_PAIR5_JA, ITEM10_15_JA, "30時間"]) expect(ja.text, no).not.toContain(no);
+      for (const no of [ITEM8_PAIR5_EN, ITEM10_15_EN, "30 hours"]) expect(en.text, no).not.toContain(no);
+      // v49: no run's paragraph and no measured number (the 15-minute and 1-hour runs' were the 96% rule's)
       for (const tf of ["15min", "1h"] as const) {
         expect(ja.text.includes(fadeMeasuredLine("ja", "EUR/JPY", tf))).toBe(false);
         expect(en.text.includes(fadeMeasuredLine("en", "EUR/JPY", tf))).toBe(false);
       }
-      for (const n of ["6,006", "5,926", "2.41", "1.29", "8.156"]) {
+      for (const n of ["6,006", "5,926", "1,490", "1,468", "2.41", "1.29", "4.30", "8.156"]) {
         expect(ja.text, n).not.toContain(n);
         expect(en.text, n).not.toContain(n);
       }
-      // no 5-minute word; no 1-hour word but in item 9 (where the earlier rule's runs are named)
+      // no 5-minute word; no 15-minute word but in item 9 (where the earlier rule's runs are named)
       expect(ja.text).not.toMatch(FIVE_JA);
       expect(en.text).not.toMatch(FIVE_EN);
-      expect(ja.text.replace(PAIR9_JA, "")).not.toContain("1時間足");
-      expect(en.text.replace(PAIR9_EN, "")).not.toContain("1-hour");
+      expect(ja.text.replace(PAIR9_JA, "")).not.toContain("15分足");
+      expect(en.text.replace(PAIR9_EN, "")).not.toContain("15-minute");
     }
     const s = pairSig(I_SELL, "EUR/JPY");
-    expect(renderIndicatorMail(s, "ja").text).toContain(`判定した足: ${jst(qtimes[I_SELL] + 15 * MIN)}（日本時間）に確定した15分足\n`);
+    expect(renderIndicatorMail(s, "ja").text).toContain(`判定した足: ${jst(htimes[I_SELL] + H)}（日本時間）に確定した1時間足\n`);
     expect(renderIndicatorMail(s, "ja").text).toContain(`\n売値（この足の終値の売値）: ${bid(closes[I_SELL]).toFixed(3)}\n`);
     expect(renderIndicatorMail(pairSig(I_BUY, "EUR/JPY"), "en").text).toContain(`\nAsk at this bar's close: ${ask(closes[I_BUY]).toFixed(3)}\n`);
   });
 
-  it("each of the four pairs on its 5-minute chart (v46: EUR/JPY on 15 minutes, above): its name, its digits, its bid close, the not-measured sentence and no measured number", () => {
-    const want: Record<string, { d: number }> = { "USD/JPY": { d: 3 }, "AUD/JPY": { d: 3 }, "EUR/USD": { d: 5 }, "AUD/USD": { d: 5 } };
-    const names: Record<string, string> = { "USD/JPY": "ドル/円", "AUD/JPY": "豪ドル/円", "EUR/USD": "ユーロ/ドル", "AUD/USD": "豪ドル/ドル" };
-    expect(MACDH_PAIRS.filter((p) => p !== "XAU/USD" && p !== "EUR/JPY")).toEqual(Object.keys(want));
+  it("each of the five pairs on its 1-hour chart (v51; v43 to v50: four of them on 5 minutes, EUR/JPY on 15 minutes from v46): its name, its digits, its bid close, the not-measured sentence and no measured number", () => {
+    const want: Record<string, { d: number }> = { "USD/JPY": { d: 3 }, "EUR/JPY": { d: 3 }, "AUD/JPY": { d: 3 }, "EUR/USD": { d: 5 }, "AUD/USD": { d: 5 } };
+    const names: Record<string, string> = { "USD/JPY": "ドル/円", "EUR/JPY": "ユーロ/円", "AUD/JPY": "豪ドル/円", "EUR/USD": "ユーロ/ドル", "AUD/USD": "豪ドル/ドル" };
+    expect(MACDH_PAIRS.filter((p) => p !== "XAU/USD")).toEqual(Object.keys(want));
     for (const [pair, w] of Object.entries(want)) {
-      expect(MACDH_INTERVAL_OF[pair], pair).toBe("5min");
+      expect(MACDH_INTERVAL_OF[pair], pair).toBe("1h");
       const usd = pair.endsWith("/USD");
       const base = pairSig(I_SELL, pair);
       const s: IndicatorSignal = usd ? { ...base, fade: { ...base.fade!, top: 0.0021, m: 0.00205, bottom: -0.0009, price: 1.10123 } } : base;
@@ -816,11 +933,13 @@ describe("v43 the pairs' 5-minute email and gold's 1-hour email, word for word (
       if (usd) expect(ja.text).toContain("\n売値（この足の終値の売値）: 1.10123\n");
       expect(ja.text, pair).toContain(PAIR9_JA);
       expect(en.text, pair).toContain(PAIR9_EN);
+      expect(ja.text, pair).toContain(ITEM10_P1H_JA);
+      expect(en.text, pair).toContain(ITEM10_P1H_EN);
       for (const t of [ja.text, en.text]) expect(t, pair).not.toContain("pips");
     }
   });
 
-  it("gold's SELL and BUY on its 1-hour chart (v48: its 30-minute chart; v50: its 1-hour chart again), Japanese and English: v40's email word for word (the bar's close, its own timing 1 to 30 minutes (v48: 20), not measured on gold and no number, Twelve Data's source (v48: its 30-minute series, the chart's made of 15-minute bars, not checked; v50: v40's sentence again)); nothing of the pairs' 5-minute mail, nor of v48's 30-minute one", () => {
+  it("gold's SELL and BUY on its 1-hour chart (v48: its 30-minute chart; v50: its 1-hour chart again), Japanese and English: v40's email word for word (the bar's close, its own timing 1 to 30 minutes (v48: 20), not measured on gold and no number, Twelve Data's source (v48: its 30-minute series, the chart's made of 15-minute bars, not checked; v50: v40's sentence again)); nothing of the pairs' 5-minute mail, nor of v48's 30-minute one; v51: nor of the pairs' 1-hour mail (their reads 3 and 5 minutes after the close, their pane in hours)", () => {
     for (const i of [G_SELL, G_BUY]) {
       const s = goldSig(i);
       expect(Math.abs(s.side === "SELL" ? s.fade!.top : s.fade!.bottom)).toBeGreaterThan(1);
@@ -841,16 +960,16 @@ describe("v43 the pairs' 5-minute email and gold's 1-hour email, word for word (
       for (const no of ["30-minute", "20 minutes after", "two to a bar", "has not been checked. Check"]) expect(en.text, no).not.toContain(no);
       // no measured number on gold, nothing of GMO's bid and ask, not the pairs' read times, no 15-minute or 5-minute
       // word (v48 took the bars' sentence out first: its 30-minute gold made of 15-minute bars; v50: no need again),
-      // nothing of the pairs' 5-minute mail
+      // nothing of the pairs' 5-minute mail; v51: nor of their 1-hour mail
       for (const t of [ja.text, en.text]) {
-        for (const no of ["1,490", "1,468", "6,006", "5,926", "pips", "GMOコインの公開レート", "GMO Coin's public bid and ask", "docs §8.155", "docs §8.156", "3分後", "1 and 3 minutes", "15分足", "15-minute", "次の足が確定するまで", "until the next bar closes", PAIR9_JA, PAIR9_EN, "10時間", "10 hours"]) expect(t, no).not.toContain(no);
+        for (const no of ["1,490", "1,468", "6,006", "5,926", "pips", "GMOコインの公開レート", "GMO Coin's public bid and ask", "docs §8.155", "docs §8.156", "3分後", "1 and 3 minutes", "15分足", "15-minute", "次の足が確定するまで", "until the next bar closes", PAIR9_JA, PAIR9_EN, "10時間", "10 hours", ITEM8_PAIR1H_JA, ITEM8_PAIR1H_EN, ITEM10_P1H_JA, ITEM10_P1H_EN, "5分後", "3 and 5 minutes", "120時間", "120 hours"]) expect(t, no).not.toContain(no);
         expect(t).not.toMatch(FIVE_JA);
         expect(t).not.toMatch(FIVE_EN);
       }
     }
   });
 
-  it("renderFadeMail refuses a signal off its pair's chart (spec 3.2 item 7): gold on '5min' or '15min', a pair on '15min' or '1h' (v41's and v42's charts); v46: EUR/JPY on '5min' or '1h'; v48: gold on '1h' (v27 to v47's), a pair on '30min'; v50: gold on '30min' (v48 and v49's), not on '1h'", () => {
+  it("renderFadeMail refuses a signal off its pair's chart (spec 3.2 item 7): gold on '5min' or '15min', a pair on '15min' or '1h' (v41's and v42's charts); v46: EUR/JPY on '5min' or '1h'; v48: gold on '1h' (v27 to v47's), a pair on '30min'; v50: gold on '30min' (v48 and v49's), not on '1h'; v51: a pair on '5min' (v43 to v50's) or '15min' (EUR/JPY's v46 to v50), not on '1h'; every pair and gold written on '1h'", () => {
     const g = goldSig(G_SELL);
     const u = pairSig(I_SELL);
     const a = pairSig(I_SELL, "AUD/JPY");
@@ -859,32 +978,37 @@ describe("v43 the pairs' 5-minute email and gold's 1-hour email, word for word (
       { ...g, interval: "5min" },
       { ...g, interval: "15min" },
       { ...g, interval: "30min" },
-      { ...u, interval: "30min" },
-      { ...e, interval: "30min" },
-      { ...u, interval: "1h" },
+      { ...u, interval: "5min" },
       { ...u, interval: "15min" },
-      { ...a, interval: "15min" },
-      { ...a, interval: "1h" },
+      { ...u, interval: "30min" },
+      { ...e, interval: "15min" },
       { ...e, interval: "5min" },
-      { ...e, interval: "1h" },
-      { ...u, pair: "AUD/USD", interval: "15min" },
-      { ...u, pair: "EUR/USD", interval: "1h" },
+      { ...e, interval: "30min" },
+      { ...a, interval: "5min" },
+      { ...a, interval: "15min" },
+      { ...u, pair: "AUD/USD", interval: "5min" },
+      { ...u, pair: "EUR/USD", interval: "5min" },
+      { ...u, pair: "EUR/USD", interval: "4h" },
     ]) {
       for (const lang of ["ja", "en"] as const) expect(() => renderIndicatorMail(s, lang), `${s.pair} ${s.interval}`).toThrow(/is not judged on/);
     }
+    for (const s of [u, e, a, pairSig(I_SELL, "EUR/USD"), pairSig(I_SELL, "AUD/USD"), g]) {
+      expect(s.interval, s.pair).toBe("1h");
+      for (const lang of ["ja", "en"] as const) expect(renderIndicatorMail(s, lang).subject, `${s.pair} ${lang}`).toContain(lang === "ja" ? " 1時間足 " : " 1-hour ");
+    }
   });
 
-  it("each kind's timing sentence (item 8): a pair's reads at 0, 1 and 3 minutes after the 5-minute close (gmoIntervalsDue), gold's 1 to 30 minutes (v48: 1 to 20 minutes; v50: 1 to 30 again); how long the mail takes not measured; the arrival price; none says 「数分後」 / \"a few minutes\"; item 10 per chart", () => {
-    // the 5-minute chart's reads are those the pairs' item 8 names
-    const close = times[I_SELL] + STEP;
-    for (const m of [0, 1, 3]) expect(gmoIntervalsDue(close + m * MIN + 1_000), `+${m}`).toContain("5min");
-    for (const m of [2, 4]) expect(gmoIntervalsDue(close + m * MIN + 1_000), `+${m}`).not.toContain("5min");
+  it("each kind's timing sentence (item 8): a pair's reads at 0, 3 and 5 minutes after the 1-hour close (v51, gmoIntervalsDue; v43 to v50: 0, 1 and 3 minutes after the 5-minute or 15-minute close), gold's 1 to 30 minutes (v48: 1 to 20 minutes; v50: 1 to 30 again); how long the mail takes not measured; the arrival price; none says 「数分後」 / \"a few minutes\"; item 10 per chart (v51: a pair's the 1-hour pane, 120 hours)", () => {
+    // the 1-hour chart's reads are those the pairs' item 8 names
+    const close = htimes[I_SELL] + H;
+    for (const m of [0, 3, 5]) expect(gmoIntervalsDue(close + m * MIN + 1_000), `+${m}`).toContain("1h");
+    for (const m of [1, 2, 4, 6, 10, 30]) expect(gmoIntervalsDue(close + m * MIN + 1_000), `+${m}`).not.toContain("1h");
     const pj = renderIndicatorMail(pairSig(I_SELL), "ja").text;
     const pe = renderIndicatorMail(pairSig(I_SELL), "en").text;
     const gj = renderIndicatorMail(goldSig(G_SELL), "ja").text;
     const ge = renderIndicatorMail(goldSig(G_SELL), "en").text;
-    expect(pj).toContain(`\n\n${ITEM8_PAIR5_JA}${ITEM8_BOTH_JA}\n\n`);
-    expect(pe).toContain(`\n\n${ITEM8_PAIR5_EN} ${ITEM8_BOTH_EN}\n\n`);
+    expect(pj).toContain(`\n\n${ITEM8_PAIR1H_JA}${ITEM8_BOTH_JA}\n\n`);
+    expect(pe).toContain(`\n\n${ITEM8_PAIR1H_EN} ${ITEM8_BOTH_EN}\n\n`);
     expect(gj).toContain(`\n\n${ITEM8_GOLD_JA}${ITEM8_BOTH_JA}\n\n`);
     expect(ge).toContain(`\n\n${ITEM8_GOLD_EN} ${ITEM8_BOTH_EN}\n\n`);
     for (const t of [pj, gj]) {
@@ -895,38 +1019,45 @@ describe("v43 the pairs' 5-minute email and gold's 1-hour email, word for word (
       expect(t).toContain("how long it takes to arrive has not been measured");
       expect(t).not.toContain("a few minutes");
     }
-    // item 10 (v43): on 5 minutes, judging the email on 5-minute bars is named the owner's choice; the pane is stated as
-    // 120 5-minute bars, 10 hours, not as a choice of the owner's; gold keeps v40's sentence (v48: on its 30-minute chart; v50: its 1-hour chart again)
-    expect(pj).toContain(ITEM10_5_JA);
-    expect(pe).toContain(ITEM10_5_EN);
+    // item 10 (v43; v51 on the 1-hour chart): judging the email on 1-hour bars is named the owner's choice; the pane is
+    // stated as 120 1-hour bars, 120 hours, not as a choice of the owner's; gold keeps v40's sentence (v48: on its
+    // 30-minute chart; v50: its 1-hour chart again)
+    expect(pj).toContain(ITEM10_P1H_JA);
+    expect(pe).toContain(ITEM10_P1H_EN);
     expect(gj).toContain(ITEM10_1H_JA);
     expect(ge).toContain(ITEM10_1H_EN);
-    const [choicesJa, paneJa] = ITEM10_5_JA.split("アプリのオーナーが決めたものです。");
-    expect(choicesJa).toContain("・メールを5分足で判定すること・");
+    const [choicesJa, paneJa] = ITEM10_P1H_JA.split("アプリのオーナーが決めたものです。");
+    expect(choicesJa).toContain("・メールを1時間足で判定すること・");
     expect(choicesJa).not.toContain("枠");
-    expect(choicesJa).not.toContain("10時間");
-    expect(paneJa).toBe("MACD の枠は5分足の新しい120本（120本 × 5分 = 10時間）で、アプリの5分足のチャートの枠と同じです。");
-    const [choicesEn, paneEn] = ITEM10_5_EN.split("are the app owner's choices.");
-    expect(choicesEn).toContain(", judging the email on 5-minute bars,");
+    expect(choicesJa).not.toContain("120時間");
+    expect(paneJa).toBe("MACD の枠は1時間足の新しい120本（120本 × 60分 = 120時間）で、アプリの1時間足のチャートの枠と同じです。");
+    const [choicesEn, paneEn] = ITEM10_P1H_EN.split("are the app owner's choices.");
+    expect(choicesEn).toContain(", judging the email on 1-hour bars,");
     expect(choicesEn).not.toContain("pane");
-    expect(choicesEn).not.toContain("10 hours");
-    expect(paneEn).toBe(" The MACD pane is the newest 120 bars of the 5-minute chart (120 × 5 minutes = 10 hours), the same as the app's 5-minute chart's pane.");
-    // a pair's mail names its 5-minute chart only, but in item 9 (the measured runs); gold's its 1-hour chart only (v48:
-    // its 30-minute chart; v50: its 1-hour chart again, held above)
-    for (const no of ["1時間足", "15分足"]) expect(pj.replace(PAIR9_JA, ""), no).not.toContain(no);
-    for (const no of ["1-hour", "15-minute"]) expect(pe.replace(PAIR9_EN, ""), no).not.toContain(no);
-    // v46: EUR/JPY's 15-minute chart is read at 0, 1 and 3 minutes after each quarter-hour close too (its item 8 the
-    // same words); its item 10 names 15-minute bars and the 30-hour pane
-    const qclose = qtimes[I_SELL] + 15 * MIN;
-    for (const m of [0, 1, 3]) expect(gmoIntervalsDue(qclose + m * MIN + 1_000), `15min +${m}`).toContain("15min");
-    for (const m of [2, 4, 5, 10]) expect(gmoIntervalsDue(qclose + m * MIN + 1_000), `15min +${m}`).not.toContain("15min");
+    expect(choicesEn).not.toContain("120 hours");
+    expect(paneEn).toBe(" The MACD pane is the newest 120 bars of the 1-hour chart (120 × 60 minutes = 120 hours), the same as the app's 1-hour chart's pane.");
+    // a pair's mail names its 1-hour chart only, but in item 9 (the measured runs' 15-minute bars); gold's its 1-hour
+    // chart only (held above)
+    expect(pj).not.toMatch(FIVE_JA);
+    expect(pe).not.toMatch(FIVE_EN);
+    expect(pj.replace(PAIR9_JA, "")).not.toContain("15分足");
+    expect(pe.replace(PAIR9_EN, "")).not.toContain("15-minute");
+    // v51: EUR/JPY's mail the same reads and pane as every pair's (v46 to v50: its 15-minute chart's, read 0, 1 and 3
+    // minutes after each quarter-hour close, the 30-hour pane); no pair's mail carries v43 to v50's items 8 and 10
     const ej = renderIndicatorMail(pairSig(I_SELL, "EUR/JPY"), "ja").text;
     const ee = renderIndicatorMail(pairSig(I_SELL, "EUR/JPY"), "en").text;
-    expect(ej).toContain(`\n\n${ITEM8_PAIR5_JA}${ITEM8_BOTH_JA}\n\n`);
-    expect(ee).toContain(`\n\n${ITEM8_PAIR5_EN} ${ITEM8_BOTH_EN}\n\n`);
-    expect(ej).toContain(ITEM10_15_JA);
-    expect(ee).toContain(ITEM10_15_EN);
-    expect(ITEM10_15_JA.split("アプリのオーナーが決めたものです。")[1]).toBe("MACD の枠は15分足の新しい120本（120本 × 15分 = 30時間）で、アプリの15分足のチャートの枠と同じです。");
+    expect(ej).toContain(`\n\n${ITEM8_PAIR1H_JA}${ITEM8_BOTH_JA}\n\n`);
+    expect(ee).toContain(`\n\n${ITEM8_PAIR1H_EN} ${ITEM8_BOTH_EN}\n\n`);
+    expect(ej).toContain(ITEM10_P1H_JA);
+    expect(ee).toContain(ITEM10_P1H_EN);
+    for (const pair of ["USD/JPY", "EUR/JPY", "AUD/JPY", "EUR/USD", "AUD/USD"]) {
+      for (const i of [I_SELL, I_BUY]) {
+        const ja = renderIndicatorMail(pairSig(i, pair), "ja").text;
+        const en = renderIndicatorMail(pairSig(i, pair), "en").text;
+        for (const old of [ITEM8_PAIR5_JA, ITEM10_5_JA, ITEM10_15_JA]) expect(ja.includes(old), `${pair} ${old.slice(0, 20)}`).toBe(false);
+        for (const old of [ITEM8_PAIR5_EN, ITEM10_5_EN, ITEM10_15_EN]) expect(en.includes(old), `${pair} ${old.slice(0, 20)}`).toBe(false);
+      }
+    }
   });
 
   it("4.1's guards: 「利確」 / \"take profit\" only in the sentences that say there is no take-profit price and in item 10; 「利確の目安」, \"take-profit level\" never; no price labelled a target or a stop; no text says a price will come back; no text puts the five pairs and gold on one chart", () => {
@@ -935,8 +1066,10 @@ describe("v43 the pairs' 5-minute email and gold's 1-hour email, word for word (
     const spec96 = readFileSync("research/macdfade96-spec.md", "utf8");
     expect(spec96).toContain(`\`/${COME_BACK_JA.source}/\``);
     expect(spec96).toContain(`\`/${COME_BACK_EN.source}/i\``);
-    const variants = [pairSig(I_SELL), pairSig(I_BUY), pairSig(I_SELL, "AUD/JPY"), pairSig(I_BUY, "AUD/JPY"), pairSig(I_SELL, "EUR/JPY"), pairSig(I_BUY, "EUR/JPY"), pairSig(I_SELL, "AUD/USD"), goldSig(G_SELL), goldSig(G_BUY)];
+    // (v51: every pair's variant on its 1-hour chart)
+    const variants = [pairSig(I_SELL), pairSig(I_BUY), pairSig(I_SELL, "AUD/JPY"), pairSig(I_BUY, "AUD/JPY"), pairSig(I_SELL, "EUR/JPY"), pairSig(I_BUY, "EUR/JPY"), pairSig(I_SELL, "EUR/USD"), pairSig(I_SELL, "AUD/USD"), goldSig(G_SELL), goldSig(G_BUY)];
     for (const s of variants) {
+      expect(s.interval).toBe("1h");
       const ja = renderIndicatorMail(s, "ja");
       const en = renderIndicatorMail(s, "en");
       // the whole mail first (subject too)
@@ -964,10 +1097,9 @@ describe("v43 the pairs' 5-minute email and gold's 1-hour email, word for word (
         }, t);
       const gold = s.pair === "XAU/USD";
       // (v46 to v48: EUR/JPY's 15-minute mail's item 9, the 15-minute run's paragraph, was allowed too; v49: no mail
-      // carries it)
-      const q = s.interval === "15min";
-      const jaLeft = strip(ja.text, [ITEM6_JA, gold ? ITEM10_1H_JA : q ? ITEM10_15_JA : ITEM10_5_JA]);
-      const enLeft = strip(en.text, [ITEM6_EN, gold ? ITEM10_1H_EN : q ? ITEM10_15_EN : ITEM10_5_EN]);
+      // carries it; v51: a pair's item 10 the 1-hour one)
+      const jaLeft = strip(ja.text, [ITEM6_JA, item10Ja(gold, s.interval)]);
+      const enLeft = strip(en.text, [ITEM6_EN, item10En(gold, s.interval)]);
       expect(jaLeft).not.toContain("利確");
       expect(enLeft.toLowerCase()).not.toContain("take profit");
       expect(enLeft.toLowerCase()).not.toContain("take-profit");
@@ -1015,11 +1147,12 @@ const world = {
   unrouted: [] as string[],
   ids: 0,
   // v43 (kline-direct.ts): public.gmo_kline_index's answer made to fail (a status, or "throw": the request itself
-  // fails), rows answered in place of the table's (a malformed answer), the bodies it was called with; GMO's answer to
-  // a 5-minute file (`${date}|${side}`) made wrong: "null" (a 503, every time), "null_once" (a 503, once), "short"
-  // (its last bar cut), "close" (its last bar's close 2.000 higher), "maint" (down for maintenance, status 5); a delay
-  // (ms) GMO's next answer to an ended 5-minute file takes once; the query of every gmo_kline_files read; the bytes the
-  // database's answers to gmo_kline_files reads and to the index held
+  // fails), rows answered in place of the table's (a malformed answer), the bodies it was called with (v51: no chart
+  // asks for it; the fake answers as the migration would, to show that nothing calls it); GMO's answer to a file of the
+  // pairs' fade chart (FAULT_IV; v43 to v50: the 5-minute files; v51: the 1-hour ones) (`${date}|${side}`) made wrong:
+  // "null" (a 503, every time), "null_once" (a 503, once), "short" (its last bar cut), "close" (its last bar's close 2.000 higher), "maint" (down
+  // for maintenance, status 5); a delay (ms) GMO's next answer to an ended file of that chart takes once; the query of
+  // every gmo_kline_files read; the bytes the database's answers to gmo_kline_files reads and to the index held
   failIndex: null as null | number | "throw",
   indexRows: null as unknown,
   indexCalls: [] as Array<Record<string, unknown>>,
@@ -1027,12 +1160,9 @@ const world = {
   gmoDelayOnce: 0,
   klineGets: [] as string[],
   dbBytes: 0,
-  // (the fixer's) one kept 5-minute file's read alone (`${date}|${side}`, keptFile's select=body) made to fail: a
-  // status, or "throw" (the request itself fails); the preload's read answering 500; the time (ms) the index's answer
-  // takes; the clock and `${date}|${side}` of each GMO request for a 5-minute file
-  failKept: new Map<string, number | "throw">(),
+  // (the fixer's) the preload's read answering 500; the clock and `${date}|${side}` of each GMO request for a file of
+  // the pairs' fade chart
   failPreload: false,
-  indexDelay: 0,
   gmoAsked: [] as Array<[number, string]>,
 };
 const resetWorld = () => {
@@ -1041,13 +1171,12 @@ const resetWorld = () => {
     twelveKey: false, twelveUpTo: -1, twelveCalls: 0, twelveCredits: 0, twelveAsked: [], goldReadIntervals: [], goldPostIntervals: [],
     me: "userM", subPosts: [], subDeletes: [],
     failIndex: null, indexRows: null, indexCalls: [], gmoDelayOnce: 0, klineGets: [], dbBytes: 0,
-    failPreload: false, indexDelay: 0, gmoAsked: [],
+    failPreload: false, gmoAsked: [],
   });
   world.klineFiles.clear();
   world.failPlanFor.clear();
   world.failAuthFor.clear();
   world.gmoFault.clear();
-  world.failKept.clear();
 };
 let clock = 0;
 
@@ -1072,8 +1201,12 @@ const gmoFile = (iv: string, side: string, key: string) => {
   }
   return { status: 0, data, responsetime: iso(clock) };
 };
-// GMO's interval names (track-outcomes/quotes.ts GMO_INTERVALS) of the charts served here (v43: the pairs' 5-minute one)
+// GMO's interval names (track-outcomes/quotes.ts GMO_INTERVALS) of the charts served here (v43: the pairs' 5-minute one;
+// v51: their 1-hour one, "1hour")
 const GMO_IV: Record<string, string> = { "5min": "5min", "15min": "15min", "1hour": "1h" };
+// the chart whose files world.gmoFault makes wrong and world.gmoAsked records: the pairs' fade chart (v43 to v50: "5min",
+// kline-direct.ts's; v51: "1h", read through the preload and chartFetcher as v40 to v42)
+const FAULT_IV = "1h";
 // gold's 1-hour bars, the 700 ending at bar i, as Twelve Data gives them and the live chart keeps them. v48: its
 // 30-minute bars (the 30-minute grid), as Twelve Data's own 30-minute series gives them and the run keeps them. v50:
 // its 1-hour bars again (gold's grid, gtimes)
@@ -1149,18 +1282,21 @@ const fakeFetch = async (input: string | URL | Request, init?: RequestInit): Pro
   if (url.startsWith("https://forex-api.coin.z.com/public/v1/klines")) {
     world.gmoCalls++;
     const u = new URL(url);
-    // USD/JPY's, EUR/JPY's and (v46) AUD/JPY's 5-minute, 15-minute and 1-hour files (the same waves); any other: nothing
+    // USD/JPY's, EUR/JPY's and (v46) AUD/JPY's 5-minute, 15-minute and 1-hour files (the same waves); v51: and
+    // EUR/USD's and AUD/USD's (the same waves, at a yen pair's size: the five pairs' 1-hour charts read together below);
+    // any other: nothing
     const iv = GMO_IV[u.searchParams.get("interval") ?? ""];
-    if (!["USD_JPY", "EUR_JPY", "AUD_JPY"].includes(u.searchParams.get("symbol") ?? "") || iv === undefined) return reply({ status: 0, data: [], responsetime: iso(clock) });
+    if (!["USD_JPY", "EUR_JPY", "AUD_JPY", "EUR_USD", "AUD_USD"].includes(u.searchParams.get("symbol") ?? "") || iv === undefined) return reply({ status: 0, data: [], responsetime: iso(clock) });
     const date = u.searchParams.get("date")!;
     const side = u.searchParams.get("priceType")!;
-    if (iv === "5min") world.gmoAsked.push([clock, `${date}|${side}`]);
-    // v43: a slow answer, and the answers made wrong (world.gmoFault), on the 5-minute files only
-    if (iv === "5min" && world.gmoDelayOnce > 0 && klineFileEnded(date, clock)) {
+    if (iv === FAULT_IV) world.gmoAsked.push([clock, `${date}|${side}`]);
+    // v43: a slow answer, and the answers made wrong (world.gmoFault), on the pairs' fade chart's files only (v51: the
+    // 1-hour ones)
+    if (iv === FAULT_IV && world.gmoDelayOnce > 0 && klineFileEnded(date, clock)) {
       clock += world.gmoDelayOnce;
       world.gmoDelayOnce = 0;
     }
-    const fault = iv === "5min" ? world.gmoFault.get(`${date}|${side}`) : undefined;
+    const fault = iv === FAULT_IV ? world.gmoFault.get(`${date}|${side}`) : undefined;
     if (fault === "null_once") world.gmoFault.delete(`${date}|${side}`);
     if (fault === "null" || fault === "null_once") return reply({ status: 1, messages: [{ message_code: "ERR-503" }] }, 503);
     if (fault === "maint") return reply({ status: 5, messages: [{ message_code: "ERR-5201", message_string: "MAINTENANCE." }] });
@@ -1225,10 +1361,10 @@ const fakeFetch = async (input: string | URL | Request, init?: RequestInit): Pro
     const uid = u.searchParams.get("id")!.slice(3);
     return world.failPlanFor.has(uid) ? reply({ message: "boom" }, 503) : reply([{ plan: "light" }]);
   }
-  // v43: the index of the kept files (kline-direct.ts), as the migration's SQL gives it (keptIndexModel)
+  // v43: the index of the kept files (kline-direct.ts), as the migration's SQL gives it (keptIndexModel); v51: asked
+  // for by no chart (world.indexCalls stays empty)
   if (table === "rpc/gmo_kline_index" && method === "POST") {
     world.indexCalls.push(body);
-    clock += world.indexDelay;
     if (world.failIndex === "throw") throw new TypeError(`error sending request for url (${url})`);
     if (world.failIndex !== null) return reply({ code: "PGRST202", message: "Could not find the function" }, world.failIndex);
     const text = JSON.stringify(world.indexRows !== null ? world.indexRows : keptIndexModel(body));
@@ -1239,11 +1375,6 @@ const fakeFetch = async (input: string | URL | Request, init?: RequestInit): Pro
     if (method === "GET") {
       world.klineGets.push(u.search);
       if (world.failPreload && u.search.includes("select=price_type,date_key,body")) return reply({ message: "boom" }, 500);
-      if (u.search.endsWith("&select=body")) {
-        const fail = world.failKept.get(`${u.searchParams.get("date_key")!.slice(3)}|${u.searchParams.get("price_type")!.slice(3)}`);
-        if (fail === "throw") throw new TypeError(`error sending request for url (${url})`);
-        if (fail !== undefined) return reply({ message: "boom" }, fail);
-      }
       const text = JSON.stringify([...world.klineFiles.values()].filter(where).map((r) => pick(r, select)));
       world.dbBytes += text.length;
       return new Response(text, { status: 200, headers: { "Content-Type": "application/json" } });
@@ -1294,7 +1425,7 @@ type Summary = Record<string, unknown> & { reads?: Read[] };
 const INDEX = "../../supabase/functions/signal-alerts/index.ts";
 const INDICATORS = "../../supabase/functions/signal-alerts/indicators.ts";
 
-describe("v43 the fade in the function, each pair on its own chart (the five pairs' 5-minute, gold's 1-hour): the real index.ts over fake tables (spec 2.4, 2.5, 3.2, 3.4, 3.6 and 7.1)", () => {
+describe("v43 the fade in the function, each pair on its own chart (the five pairs' 5-minute, gold's 1-hour; v51: the five pairs' and gold's 1-hour): the real index.ts over fake tables (spec 2.4, 2.5, 3.2, 3.4, 3.6 and 7.1)", () => {
   let captured: Handler | null = null;
   const realSetTimeout = globalThis.setTimeout;
   beforeAll(() => {
@@ -1344,15 +1475,15 @@ describe("v43 the fade in the function, each pair on its own chart (the five pai
   };
   const fresh = async (at: number) => sweep(await instance(), at);
   // a second into minute `minute` after bar i's close on the chart `iv` (the cron's run reads its clock a second into
-  // the minute)
-  const at = (i: number, minute: number, iv = "5min") => TIMES_OF[iv][i] + STEP_OF[iv] + minute * MIN + 1_000;
-  const follow = (user: string, lang = "ja", pair = "USD/JPY", interval = "5min", rule = "macdx") => ({ user_id: user, pair, interval, lang, rule });
+  // the minute). v51: the pairs' chart, "1h", the default of these helpers (v43 to v50: "5min")
+  const at = (i: number, minute: number, iv = "1h") => TIMES_OF[iv][i] + STEP_OF[iv] + minute * MIN + 1_000;
+  const follow = (user: string, lang = "ja", pair = "USD/JPY", interval = "1h", rule = "macdx") => ({ user_id: user, pair, interval, lang, rule });
   // the judged chart's entry of a run's record, its signals the fade's alone
-  const judged = (s: Summary, pair = "USD/JPY", iv = "5min"): Read | undefined => {
+  const judged = (s: Summary, pair = "USD/JPY", iv = "1h"): Read | undefined => {
     const r = (s.reads ?? []).find((x) => x.pair === pair && x.interval === iv && typeof x.fade === "object" && x.fade !== null);
     return r ? { ...r, signals: (r.signals ?? []).filter((x) => x.startsWith("macdx")) } : undefined;
   };
-  const readOf = (s: Summary, pair = "USD/JPY", iv = "5min") => (s.reads ?? []).find((x) => x.pair === pair && x.interval === iv);
+  const readOf = (s: Summary, pair = "USD/JPY", iv = "1h") => (s.reads ?? []).find((x) => x.pair === pair && x.interval === iv);
   const mails = () => world.sent.map((m) => `${m.to.split("@")[0]}: ${m.subject}`);
   const alertsOf = (rule: string) => world.alerts.filter((r) => r.rule === rule);
   // nothing the function asked for went unanswered, no read took every column, the alerts were read by user and side
@@ -1367,13 +1498,13 @@ describe("v43 the fade in the function, each pair on its own chart (the five pai
     expect(world.requests.filter((r) => /macd_ride/.test(r))).toEqual([]);
   };
 
-  it("a pair's 5-minute close judged at minutes 0, 1 and 3 by fresh instances: one email a follower, the same price (the bar's 5-minute bid close for a SELL, from the run's own 5-minute read, fadeQuotes), the row of spec 3.4 under v15 (v49; v43 to v48: v13)", async () => {
+  it("v51: a pair's 1-hour close judged at minutes 0, 3 and 5 by fresh instances (v43 to v50: its 5-minute close at 0, 1 and 3): one email a follower, the same price (the bar's 1-hour bid close for a SELL, from the run's own 1-hour read, fadeQuotes), the row of spec 3.4 under the '1h' v15 id (gold's since v50; v49 and v50: the '5min' one; v43 to v48: v13)", async () => {
     world.subs = [follow("userA"), follow("userB"), follow("userC", "en")];
     const s0 = await fresh(at(I_SELL, 0));
     const want = pairSig(I_SELL);
-    expect(want.interval).toBe("5min");
+    expect(want.interval).toBe("1h");
     expect(judged(s0)).toMatchObject({
-      pair: "USD/JPY", interval: "5min", bars: 600, newest: iso(times[I_SELL]), signals: ["macdx:SELL"],
+      pair: "USD/JPY", interval: "1h", bars: 600, newest: iso(htimes[I_SELL]), signals: ["macdx:SELL"],
       fade: { fresh: true, entry: "SELL", price: bid(closes[I_SELL]) },
     });
     expect(Object.keys(judged(s0)!.fade!).sort()).toEqual(["entry", "fresh", "price"]);
@@ -1383,43 +1514,45 @@ describe("v43 the fade in the function, each pair on its own chart (the five pai
     expect(world.sent[0].text).toBe(textJa(want, "ドル/円", 3, 3));
     expect(world.sent[1].text).toBe(world.sent[0].text);
     expect(world.sent[2].text).toBe(textEn(want, 3, 3));
-    // the rows: the bar's open and close (the open plus 5 minutes), the price in, no stop and no target, the 5-minute
-    // chart, v43's id
-    expect(alertsOf(N5)).toHaveLength(3);
-    for (const r of alertsOf(N5)) {
+    // the rows: the bar's open and close (the open plus an hour), the price in, no stop and no target, the 1-hour
+    // chart, the '1h' id
+    expect(alertsOf(N1H)).toHaveLength(3);
+    for (const r of alertsOf(N1H)) {
       expect(r).toMatchObject({
-        kind: "signal", pair: "USD/JPY", interval: "5min", bar_time: iso(times[I_SELL]), closed_at: iso(times[I_SELL] + STEP), side: "SELL",
-        entry: bid(closes[I_SELL]), stop: null, target: null, rule: N5, status: "sent", event_id: null,
+        kind: "signal", pair: "USD/JPY", interval: "1h", bar_time: iso(htimes[I_SELL]), closed_at: iso(htimes[I_SELL] + H), side: "SELL",
+        entry: bid(closes[I_SELL]), stop: null, target: null, rule: N1H, status: "sent", event_id: null,
       });
     }
+    expect(alertsOf(N5)).toEqual([]);
     expect(alertsOf(N15)).toEqual([]);
     // nothing else was mailed or written (no other rule is followed here)
     expect(world.alerts).toHaveLength(3);
-    // minutes 1 and 3, fresh instances: the same bar judged again, the same decision and price, nobody mailed twice
-    for (const m of [1, 3]) {
+    // minutes 3 and 5, fresh instances: the same bar judged again, the same decision and price, nobody mailed twice
+    for (const m of [3, 5]) {
       const s = await fresh(at(I_SELL, m));
-      expect(judged(s), `minute ${m}`).toMatchObject({ newest: iso(times[I_SELL]), signals: ["macdx:SELL"], fade: { fresh: true, entry: "SELL", price: bid(closes[I_SELL]) } });
+      expect(judged(s), `minute ${m}`).toMatchObject({ newest: iso(htimes[I_SELL]), signals: ["macdx:SELL"], fade: { fresh: true, entry: "SELL", price: bid(closes[I_SELL]) } });
       expect(s.sent ?? 0).toBe(0);
     }
     expect(world.sent).toHaveLength(3);
     expect(world.alerts).toHaveLength(3);
-    // minutes 2 and 4: the 5-minute chart is not read (minute 5 is the next bar's close)
-    for (const m of [2, 4]) expect(readOf(await fresh(at(I_SELL, m))), `minute ${m}`).toBeUndefined();
-    // the price came from the 5-minute read: GMO's 5-minute files were read, never its 15-minute or 1-hour ones (the
-    // 1-hour reads, hourQuotes, are the sharp rise's; nobody follows another chart here)
+    // minutes 1, 2 and 4: the 1-hour chart is not read (v43 to v50's 5-minute chart was, at minute 1)
+    for (const m of [1, 2, 4]) expect(readOf(await fresh(at(I_SELL, m))), `minute ${m}`).toBeUndefined();
+    // the price came from the 1-hour read: GMO's 1-hour files were read and kept, never its 5-minute or 15-minute ones;
+    // the 5-minute direct way's index never asked for
     expect(world.gmoCalls).toBeGreaterThan(0);
-    expect([...world.klineFiles.values()].map((r) => r.interval).filter((v, k, a) => a.indexOf(v) === k)).toEqual(["5min"]);
+    expect([...world.klineFiles.values()].map((r) => r.interval).filter((v, k, a) => a.indexOf(v) === k)).toEqual(["1hour"]);
+    expect(world.indexCalls).toEqual([]);
     clean();
   });
 
-  it("a BUY: the ask close of the bar; the mail and the row say it", async () => {
+  it("a BUY: the ask close of the bar; the mail and the row say it (v51: on the 1-hour chart)", async () => {
     world.subs = [follow("userA"), follow("userC", "en")];
     const s0 = await fresh(at(I_BUY, 0));
-    expect(judged(s0)).toMatchObject({ signals: ["macdx:BUY"], fade: { fresh: true, entry: "BUY", price: ask(closes[I_BUY]) } });
+    expect(judged(s0)).toMatchObject({ newest: iso(htimes[I_BUY]), signals: ["macdx:BUY"], fade: { fresh: true, entry: "BUY", price: ask(closes[I_BUY]) } });
     expect(world.sent.map((m) => m.text)).toEqual([textJa(pairSig(I_BUY), "ドル/円", 3, 3), textEn(pairSig(I_BUY), 3, 3)]);
-    expect(alertsOf(N5).map((r) => [r.side, r.entry, r.stop, r.target, r.interval])).toEqual([
-      ["BUY", ask(closes[I_BUY]), null, null, "5min"],
-      ["BUY", ask(closes[I_BUY]), null, null, "5min"],
+    expect(alertsOf(N1H).map((r) => [r.side, r.entry, r.stop, r.target, r.interval, r.closed_at])).toEqual([
+      ["BUY", ask(closes[I_BUY]), null, null, "1h", iso(htimes[I_BUY] + H)],
+      ["BUY", ask(closes[I_BUY]), null, null, "1h", iso(htimes[I_BUY] + H)],
     ]);
     clean();
   });
@@ -1428,13 +1561,13 @@ describe("v43 the fade in the function, each pair on its own chart (the five pai
     world.subs = [follow("userA")];
     expect(entryAt(I_SELL + 1)).toBeNull();
     const s0 = await fresh(at(I_SELL + 1, 0));
-    expect(judged(s0)).toMatchObject({ newest: iso(times[I_SELL + 1]), signals: [], fade: { fresh: true, entry: null, price: null } });
+    expect(judged(s0)).toMatchObject({ newest: iso(htimes[I_SELL + 1]), signals: [], fade: { fresh: true, entry: null, price: null } });
     expect(world.sent).toEqual([]);
     expect(world.alerts).toEqual([]);
     clean();
   });
 
-  it("a follower whose address lookup failed gets no row and is mailed when the bar is judged again (minute 3, a fresh instance); the failure alone does not unsettle the bar on a warm instance", async () => {
+  it("a follower whose address lookup failed gets no row and is mailed when the bar is judged again (v51: minute 5, a fresh instance); the failure alone does not unsettle the bar on a warm instance (minute 3)", async () => {
     world.subs = [follow("userA"), follow("userB")];
     world.failAuthFor.set("userB", 503);
     const h = await instance();
@@ -1442,29 +1575,29 @@ describe("v43 the fade in the function, each pair on its own chart (the five pai
     expect(judged(s0)).toMatchObject({ signals: ["macdx:BUY"], fade: { fresh: true, entry: "BUY", unsent: ["lookup_failed"] } });
     expect(s0).toMatchObject({ sent: 1, lookup_failed: 1 });
     expect(mails()).toEqual([`userA: ${subjectJa("ドル/円", "BUY")}`]);
-    expect(alertsOf(N5).map((r) => r.user_id)).toEqual(["userA"]);
+    expect(alertsOf(N1H).map((r) => r.user_id)).toEqual(["userA"]);
     world.failAuthFor.delete("userB");
-    // the same instance at minute 1: the bar is held judged (a lookup that failed does not unsettle it)
-    const w1 = await sweep(h, at(I_BUY, 1));
-    expect(readOf(w1)).toMatchObject({ skipped: "judged" });
+    // the same instance at minute 3: the bar is held judged (a lookup that failed does not unsettle it)
+    const w3 = await sweep(h, at(I_BUY, 3));
+    expect(readOf(w3)).toMatchObject({ skipped: "judged" });
     expect(world.sent).toHaveLength(1);
-    // a fresh instance at minute 3 judges it again: the follower is mailed, the same mail
-    const s5 = await fresh(at(I_BUY, 3));
+    // a fresh instance at minute 5 judges it again: the follower is mailed, the same mail
+    const s5 = await fresh(at(I_BUY, 5));
     expect(judged(s5)).toMatchObject({ signals: ["macdx:BUY"], fade: { fresh: true, entry: "BUY" } });
     expect(judged(s5)!.fade).not.toHaveProperty("unsent");
     expect(s5).not.toHaveProperty("lookup_failed");
     expect(mails()).toEqual([`userA: ${subjectJa("ドル/円", "BUY")}`, `userB: ${subjectJa("ドル/円", "BUY")}`]);
     expect(world.sent[1].text).toBe(world.sent[0].text);
-    expect(alertsOf(N5).map((r) => r.user_id)).toEqual(["userA", "userB"]);
+    expect(alertsOf(N1H).map((r) => r.user_id)).toEqual(["userA", "userB"]);
     clean();
   });
 
-  it("one side a bar: a row of the other side at the bar under the fade's id — nothing mailed, the record says other_side, and the bar stays judged", async () => {
+  it("one side a bar: a row of the other side at the bar under the fade's id — nothing mailed, the record says other_side, and the bar stays judged; v51: a row of another id on the same 1-hour bar (v40's 96% one), or gold's row under the same '1h' id, is not the other side", async () => {
     world.subs = [follow("userA")];
     // a SELL row at the BUY bar (as a feed that changed the closed bars between two judgings could leave)
     world.alerts.push({
-      id: "alert-planted", user_id: "userZ", kind: "signal", pair: "USD/JPY", interval: "5min", bar_time: iso(times[I_BUY]), closed_at: iso(times[I_BUY] + STEP),
-      side: "SELL", entry: 150, stop: null, target: null, rule: N5, status: "sent",
+      id: "alert-planted", user_id: "userZ", kind: "signal", pair: "USD/JPY", interval: "1h", bar_time: iso(htimes[I_BUY]), closed_at: iso(htimes[I_BUY] + H),
+      side: "SELL", entry: 150, stop: null, target: null, rule: N1H, status: "sent",
     });
     const h = await instance();
     const s0 = await sweep(h, at(I_BUY, 0));
@@ -1474,27 +1607,32 @@ describe("v43 the fade in the function, each pair on its own chart (the five pai
     expect(world.alerts).toHaveLength(1);
     // (nobody was looked up)
     expect(world.requests.filter((r) => r === "GET profiles")).toEqual([]);
-    // held judged: the same instance does not judge it again at minute 1
-    const s3 = await sweep(h, at(I_BUY, 1));
+    // held judged: the same instance does not judge it again at minute 3
+    const s3 = await sweep(h, at(I_BUY, 3));
     expect(readOf(s3)).toMatchObject({ skipped: "judged" });
-    // a row of another rule's id on the same 5-minute bar (v23 and v24's 5-minute MACD email, macdx_..._n288_k4_2_v1,
-    // wrote its rows on this chart) is not the other side
+    // a row of another rule's id on the same 1-hour bar (v40 to v42's 96% fade on '1h', macdx_..._fade96of120_in_v11,
+    // wrote its rows on this chart), and gold's row of the bar under the '1h' id the pairs share with it from v51 (a
+    // row's pair tells them apart), are not the other side
     resetWorld();
     world.subs = [follow("userA")];
-    world.alerts.push({ id: "alert-other", user_id: "userZ", kind: "signal", pair: "USD/JPY", interval: "5min", bar_time: iso(times[I_BUY]), side: "SELL", rule: "macdx_12_26_9_w600_n288_k4_2_v1", status: "sent" });
+    world.alerts.push(
+      { id: "alert-other", user_id: "userZ", kind: "signal", pair: "USD/JPY", interval: "1h", bar_time: iso(htimes[I_BUY]), side: "SELL", rule: V11, status: "sent" },
+      { id: "alert-gold", user_id: "userZ", kind: "signal", pair: "XAU/USD", interval: "1h", bar_time: iso(htimes[I_BUY]), side: "SELL", rule: N1H, status: "sent" },
+    );
     const t0 = await fresh(at(I_BUY, 0));
     expect(judged(t0)).toMatchObject({ signals: ["macdx:BUY"], fade: { fresh: true, entry: "BUY" } });
     expect(judged(t0)!.fade).not.toHaveProperty("other_side");
     expect(mails()).toEqual([`userA: ${subjectJa("ドル/円", "BUY")}`]);
+    expect(alertsOf(N1H).map((r) => [r.pair, r.user_id, r.side])).toEqual([["XAU/USD", "userZ", "SELL"], ["USD/JPY", "userA", "BUY"]]);
     clean();
   });
 
-  it("one side a bar holds when the bar's rows cannot be read: nothing mailed, an error, the bar left unsettled; read again at the next read, other_side", async () => {
+  it("one side a bar holds when the bar's rows cannot be read: nothing mailed, an error, the bar left unsettled; read again at the next read (v51: minute 3), other_side", async () => {
     world.subs = [follow("userA")];
     // a SELL row at the BUY bar, and signal_alerts answering its read with a 503 (its inserts would still work)
     world.alerts.push({
-      id: "alert-planted", user_id: "userZ", kind: "signal", pair: "USD/JPY", interval: "5min", bar_time: iso(times[I_BUY]), closed_at: iso(times[I_BUY] + STEP),
-      side: "SELL", entry: 150, stop: null, target: null, rule: N5, status: "sent",
+      id: "alert-planted", user_id: "userZ", kind: "signal", pair: "USD/JPY", interval: "1h", bar_time: iso(htimes[I_BUY]), closed_at: iso(htimes[I_BUY] + H),
+      side: "SELL", entry: 150, stop: null, target: null, rule: N1H, status: "sent",
     });
     world.failAlertsRead = true;
     const h = await instance();
@@ -1505,17 +1643,17 @@ describe("v43 the fade in the function, each pair on its own chart (the five pai
     expect(world.sent).toEqual([]);
     expect(world.alerts.map((r) => r.side)).toEqual(["SELL"]);
     expect(world.requests.filter((r) => r === "GET profiles" || r === "POST signal_alerts")).toEqual([]);
-    // minute 1, the same instance, the table read again: the bar was left unsettled, so it is judged again, and the row
+    // minute 3, the same instance, the table read again: the bar was left unsettled, so it is judged again, and the row
     // of the other side is seen: nothing mailed, other_side, no error, and the bar held judged from then on
     world.failAlertsRead = false;
-    const s3 = await sweep(h, at(I_BUY, 1));
-    expect(judged(s3)).toMatchObject({ newest: iso(times[I_BUY]), signals: [], fade: { fresh: true, entry: "BUY", other_side: true } });
+    const s3 = await sweep(h, at(I_BUY, 3));
+    expect(judged(s3)).toMatchObject({ newest: iso(htimes[I_BUY]), signals: [], fade: { fresh: true, entry: "BUY", other_side: true } });
     expect(judged(s3)!.fade).not.toHaveProperty("error");
     expect(world.sent).toEqual([]);
-    const s5 = await sweep(h, at(I_BUY, 3));
+    const s5 = await sweep(h, at(I_BUY, 5));
     expect(readOf(s5)).toMatchObject({ skipped: "judged" });
     expect(world.alerts.map((r) => r.side)).toEqual(["SELL"]);
-    // with no row of the other side: the unread table at minute 0 mails nothing; minute 1 mails the follower once
+    // with no row of the other side: the unread table at minute 0 mails nothing; minute 3 mails the follower once
     resetWorld();
     world.subs = [follow("userA")];
     world.failAlertsRead = true;
@@ -1525,27 +1663,26 @@ describe("v43 the fade in the function, each pair on its own chart (the five pai
     expect(world.sent).toEqual([]);
     expect(world.alerts).toEqual([]);
     world.failAlertsRead = false;
-    const t3 = await sweep(g, at(I_BUY, 1));
+    const t3 = await sweep(g, at(I_BUY, 3));
     expect(judged(t3)).toMatchObject({ signals: ["macdx:BUY"], fade: { fresh: true, entry: "BUY", price: ask(closes[I_BUY]) } });
     expect(judged(t3)!.fade).not.toHaveProperty("error");
     expect(mails()).toEqual([`userA: ${subjectJa("ドル/円", "BUY")}`]);
-    expect(alertsOf(N5).map((r) => [r.user_id, r.side])).toEqual([["userA", "BUY"]]);
+    expect(alertsOf(N1H).map((r) => [r.user_id, r.side])).toEqual([["userA", "BUY"]]);
     clean();
   });
 
-  it("not fresh at 11 minutes: nothing (fade.fresh false); fresh at 9 minutes: mailed (freshFor('5min') is 10 minutes)", async () => {
-    expect(freshFor("5min")).toBe(10 * MIN);
+  it("v51: not fresh at 31 minutes: nothing (fade.fresh false); fresh at 29 minutes: mailed (freshFor('1h') is 30 minutes, as v40 to v42's 1-hour pairs'; v43 to v50: freshFor('5min'), 10 minutes)", async () => {
+    expect(freshFor("1h")).toBe(30 * MIN);
     world.subs = [follow("userA")];
-    // A run never judges a pair's 5-minute close more than about 3 minutes after it (GMO's chart is judged at minutes 0,
-    // 1 and 3 only; gold is on its 1-hour chart, judged from a minute after the close to :29, twelveCloseDue and
-    // freshFor('1h')), so the window is moved instead: freshFor as index.ts
-    // takes it gives `less` minutes less, so a judging a second after the close is held against the window as one
-    // `less` minutes after it
+    // A run never judges a pair's 1-hour close more than about 5 minutes after it (GMO's chart is judged at minutes 0,
+    // 3 and 5 only), so the window is moved instead: freshFor as index.ts takes it gives `less` minutes less, so a
+    // judging a second after the close is held against the window as one `less` minutes after it (gold, on '1h' too,
+    // is not followed here)
     const withWindowLess = async (less: number) => {
       vi.doMock(INDICATORS, async (importOriginal) => {
         const real = await importOriginal<Record<string, unknown>>();
         const realFresh = real.freshFor as (iv: string) => number;
-        return { ...real, freshFor: (iv: string) => (iv === "5min" ? realFresh(iv) - less * MIN : realFresh(iv)) };
+        return { ...real, freshFor: (iv: string) => (iv === "1h" ? realFresh(iv) - less * MIN : realFresh(iv)) };
       });
       try {
         return await fresh(at(I_SELL, 0));
@@ -1553,23 +1690,23 @@ describe("v43 the fade in the function, each pair on its own chart (the five pai
         vi.doUnmock(INDICATORS);
       }
     };
-    // 11 minutes: not fresh
-    const s11 = await withWindowLess(11);
-    expect(judged(s11)).toMatchObject({ signals: [], fade: { fresh: false, entry: null, price: null } });
+    // 31 minutes: not fresh
+    const s31 = await withWindowLess(31);
+    expect(judged(s31)).toMatchObject({ signals: [], fade: { fresh: false, entry: null, price: null } });
     expect(world.sent).toEqual([]);
     expect(world.alerts).toEqual([]);
-    // 9 minutes: fresh, mailed
-    const s9 = await withWindowLess(9);
-    expect(judged(s9)).toMatchObject({ signals: ["macdx:SELL"], fade: { fresh: true, entry: "SELL", price: bid(closes[I_SELL]) } });
+    // 29 minutes: fresh, mailed
+    const s29 = await withWindowLess(29);
+    expect(judged(s29)).toMatchObject({ signals: ["macdx:SELL"], fade: { fresh: true, entry: "SELL", price: bid(closes[I_SELL]) } });
     expect(world.sent).toHaveLength(1);
-    // the window as it is: the same close is fresh, and nobody is mailed twice
-    const s3 = await fresh(at(I_SELL, 3));
-    expect(judged(s3)).toMatchObject({ signals: ["macdx:SELL"], fade: { fresh: true } });
+    // the window as it is: the same close is fresh at minute 5, and nobody is mailed twice
+    const s5 = await fresh(at(I_SELL, 5));
+    expect(judged(s5)).toMatchObject({ signals: ["macdx:SELL"], fade: { fresh: true } });
     expect(world.sent).toHaveLength(1);
     clean();
   });
 
-  it("no price: nothing mailed, no_price, and the bar left unsettled, so the same instance judges it again at the next read and mails it", async () => {
+  it("no price: nothing mailed, no_price, and the bar left unsettled, so the same instance judges it again at the next read (v51: minute 3) and mails it", async () => {
     // GMO's bars come with both sides or not at all (parseKlines, mergeSides), so the bar's quote cannot go missing in
     // a read; the price is made to fail instead, until it is let through
     let broken = true;
@@ -1586,13 +1723,13 @@ describe("v43 the fade in the function, each pair on its own chart (the five pai
       expect(world.sent).toEqual([]);
       expect(world.alerts).toEqual([]);
       broken = false;
-      // minute 1, the same instance: not held judged, so read and judged again
-      const s3 = await sweep(h, at(I_SELL, 1));
-      expect(judged(s3)).toMatchObject({ newest: iso(times[I_SELL]), signals: ["macdx:SELL"], fade: { fresh: true, entry: "SELL", price: bid(closes[I_SELL]) } });
+      // minute 3, the same instance: not held judged, so read and judged again
+      const s3 = await sweep(h, at(I_SELL, 3));
+      expect(judged(s3)).toMatchObject({ newest: iso(htimes[I_SELL]), signals: ["macdx:SELL"], fade: { fresh: true, entry: "SELL", price: bid(closes[I_SELL]) } });
       expect(judged(s3)!.fade).not.toHaveProperty("error");
       expect(mails()).toEqual([`userA: ${subjectJa("ドル/円", "SELL")}`]);
-      // settled now: minute 3 skips it
-      const s5 = await sweep(h, at(I_SELL, 3));
+      // settled now: minute 5 skips it
+      const s5 = await sweep(h, at(I_SELL, 5));
       expect(readOf(s5)).toMatchObject({ skipped: "judged" });
       expect(world.sent).toHaveLength(1);
     } finally {
@@ -1602,27 +1739,29 @@ describe("v43 the fade in the function, each pair on its own chart (the five pai
   });
 
   it("nobody follows the chart under 'macdx' (another rule on the same chart): nothing of the fade is done or said", async () => {
-    world.subs = [{ user_id: "userA", pair: "USD/JPY", interval: "5min", lang: "ja", rule: "ultra" }];
+    world.subs = [{ user_id: "userA", pair: "USD/JPY", interval: "1h", lang: "ja", rule: "ultra" }];
     const s0 = await fresh(at(I_SELL, 0));
     const r = readOf(s0)!;
-    expect(r).toMatchObject({ pair: "USD/JPY", interval: "5min", newest: iso(times[I_SELL]) });
+    expect(r).toMatchObject({ pair: "USD/JPY", interval: "1h", newest: iso(htimes[I_SELL]) });
     expect(r).not.toHaveProperty("fade");
     expect((r.signals ?? []).filter((x) => x.startsWith("macdx"))).toEqual([]);
-    expect(alertsOf(N5)).toEqual([]);
+    expect(alertsOf(N1H)).toEqual([]);
     clean();
   });
 
-  it("a '5min' follower is mailed while the same pair's '15min' and '1h' followers (v41 and v42's rows, kept until the morning check has read the new form) are not: v43 reads USD/JPY's 'macdx' on its 5-minute chart only", async () => {
-    world.subs = [follow("userA"), follow("userB", "ja", "USD/JPY", "1h"), follow("userC", "ja", "USD/JPY", "15min")];
+  it("v51: a '1h' follower is mailed while the same pair's '5min' and '15min' followers (v43 to v50's rows, and v41 and v42's '15min') are not: USD/JPY's 'macdx' is read on its 1-hour chart only", async () => {
+    world.subs = [follow("userA"), follow("userB", "ja", "USD/JPY", "5min"), follow("userC", "ja", "USD/JPY", "15min")];
     const s0 = await fresh(at(I_SELL, 0));
     expect(s0.subscriptions).toBe(1);
     expect(judged(s0)).toMatchObject({ signals: ["macdx:SELL"], fade: { fresh: true, entry: "SELL" } });
+    expect((s0.reads ?? []).filter((r) => r.pair === "USD/JPY").map((r) => r.interval)).toEqual(["1h"]);
     expect(mails()).toEqual([`userA: ${subjectJa("ドル/円", "SELL")}`]);
-    expect(alertsOf(N5).map((r) => [r.user_id, r.interval])).toEqual([["userA", "5min"]]);
+    expect(alertsOf(N1H).map((r) => [r.user_id, r.interval])).toEqual([["userA", "1h"]]);
+    expect(alertsOf(N5)).toEqual([]);
     expect(alertsOf(N15)).toEqual([]);
     // the old rows alone: nobody is read as a follower, nothing is read or mailed
     resetWorld();
-    world.subs = [follow("userB", "ja", "USD/JPY", "1h"), follow("userC", "ja", "USD/JPY", "15min")];
+    world.subs = [follow("userB", "ja", "USD/JPY", "5min"), follow("userC", "ja", "USD/JPY", "15min")];
     const t0 = await fresh(at(I_SELL, 0));
     expect(t0.subscriptions).toBe(0);
     expect(world.gmoCalls).toBe(0);
@@ -1631,126 +1770,134 @@ describe("v43 the fade in the function, each pair on its own chart (the five pai
   });
 
   // ---- v41's 1-hour pairs (EUR/JPY, AUD/JPY, EUR/USD): from v43 on their 5-minute chart, as USD/JPY and AUD/USD, under
-  // v13; their '1h' rows (and the '15min' ones) make no follower. The price from the read of the pair's own chart
-  // (fadeQuotes under `AUD/JPY|5min`). v46: EUR/JPY on its 15-minute chart (its own tests below), so these stand on
-  // AUD/JPY (v41's 1-hour pair too, a yen pair of the same digits; the fake GMO gives it the same waves)
+  // v13; their '1h' rows (and the '15min' ones) made no follower. v46: EUR/JPY on its 15-minute chart. v51: every pair
+  // on its 1-hour chart again, as v40 to v42 read these three (the price from the read of the pair's own chart,
+  // fadeQuotes under `AUD/JPY|1h`), under the '1h' v15 id; their '5min' rows (and EUR/JPY's '15min' ones) make no
+  // follower. These stand on AUD/JPY (a yen pair of the same digits; the fake GMO gives it the same waves)
 
-  it("AUD/JPY (v41's 1-hour pair) on its 5-minute chart, judged at minutes 0, 1 and 3 by fresh instances under v15 (v49; v43 to v48: v13): one email a follower, the 5-minute bar's bid close; minutes 2 and 4 read nothing; GMO's 5-minute files only", async () => {
+  it("v51: AUD/JPY on its 1-hour chart (v41 and v42's; v43 to v50: its 5-minute chart), judged at minutes 0, 3 and 5 by fresh instances under the '1h' v15 id: one email a follower, the 1-hour bar's bid close; minutes 1, 2 and 4 read nothing; GMO's 1-hour files only", async () => {
     world.subs = [follow("userA", "ja", "AUD/JPY"), follow("userC", "en", "AUD/JPY")];
     const s0 = await fresh(at(I_SELL, 0));
     const want = pairSig(I_SELL, "AUD/JPY");
-    expect(want.interval).toBe("5min");
+    expect(want.interval).toBe("1h");
     expect(judged(s0, "AUD/JPY")).toMatchObject({
-      pair: "AUD/JPY", interval: "5min", bars: 600, newest: iso(times[I_SELL]), signals: ["macdx:SELL"],
+      pair: "AUD/JPY", interval: "1h", bars: 600, newest: iso(htimes[I_SELL]), signals: ["macdx:SELL"],
       fade: { fresh: true, entry: "SELL", price: bid(closes[I_SELL]) },
     });
     expect(mails()).toEqual([`userA: ${subjectJa("豪ドル/円", "SELL")}`, `userC: ${subjectEn("AUD/JPY", "SELL")}`]);
     expect(world.sent[0].text).toBe(textJa(want, "豪ドル/円", 3, 3));
     expect(world.sent[1].text).toBe(textEn(want, 3, 3));
-    // the rows: the bar's open and close (the open plus 5 minutes), '5min', v13; nothing under v40's v11 or v41's v12
-    expect(alertsOf(N5)).toHaveLength(2);
-    expect(alertsOf(N1H)).toEqual([]);
+    // the rows: the bar's open and close (the open plus an hour), '1h', the '1h' v15 id; nothing under the '5min' or
+    // '15min' one, nor under v40's v11
+    expect(alertsOf(N1H)).toHaveLength(2);
+    expect(alertsOf(N5)).toEqual([]);
     expect(alertsOf(N15)).toEqual([]);
-    for (const r of alertsOf(N5)) {
+    expect(alertsOf(V11)).toEqual([]);
+    for (const r of alertsOf(N1H)) {
       expect(r).toMatchObject({
-        kind: "signal", pair: "AUD/JPY", interval: "5min", bar_time: iso(times[I_SELL]), closed_at: iso(times[I_SELL] + STEP), side: "SELL",
-        entry: bid(closes[I_SELL]), stop: null, target: null, rule: N5, status: "sent",
+        kind: "signal", pair: "AUD/JPY", interval: "1h", bar_time: iso(htimes[I_SELL]), closed_at: iso(htimes[I_SELL] + H), side: "SELL",
+        entry: bid(closes[I_SELL]), stop: null, target: null, rule: N1H, status: "sent",
       });
     }
-    for (const m of [1, 3]) {
+    for (const m of [3, 5]) {
       const s = await fresh(at(I_SELL, m));
-      expect(judged(s, "AUD/JPY"), `minute ${m}`).toMatchObject({ newest: iso(times[I_SELL]), signals: ["macdx:SELL"], fade: { fresh: true, entry: "SELL", price: bid(closes[I_SELL]) } });
+      expect(judged(s, "AUD/JPY"), `minute ${m}`).toMatchObject({ newest: iso(htimes[I_SELL]), signals: ["macdx:SELL"], fade: { fresh: true, entry: "SELL", price: bid(closes[I_SELL]) } });
       expect(s.sent ?? 0).toBe(0);
     }
     expect(world.sent).toHaveLength(2);
-    for (const m of [2, 4]) expect(readOf(await fresh(at(I_SELL, m)), "AUD/JPY"), `minute ${m}`).toBeUndefined();
-    // GMO's 5-minute files were read, never its 1-hour or 15-minute ones
-    expect([...world.klineFiles.values()].map((r) => r.interval).filter((v, k, a) => a.indexOf(v) === k)).toEqual(["5min"]);
+    for (const m of [1, 2, 4]) expect(readOf(await fresh(at(I_SELL, m)), "AUD/JPY"), `minute ${m}`).toBeUndefined();
+    // GMO's 1-hour files were read, never its 5-minute or 15-minute ones
+    expect([...world.klineFiles.values()].map((r) => r.interval).filter((v, k, a) => a.indexOf(v) === k)).toEqual(["1hour"]);
+    expect(world.indexCalls).toEqual([]);
     clean();
   });
 
-  it("at the hour's close AUD/JPY's '1h' row (v41 and v42's) makes no follower and its 1-hour chart is not read for the fade; its '5min' follower is mailed from the 5-minute bar that closes on the hour", async () => {
-    // a SELL on the 5-minute grid whose bar closes on the hour (2026-07-10 13:00 UTC, a Friday), the next bar 5 minutes on
-    const j = 2159;
-    expect(iso(times[j] + STEP)).toBe("2026-07-10T13:00:00.000Z");
-    expect(entryAt(j)).toMatchObject({ zside: "top", side: "SELL" });
-    expect(times[j + 1] - times[j]).toBe(STEP);
-    expect(gmoIntervalsDue(at(j, 0))).toEqual(expect.arrayContaining(["5min", "15min", "1h"]));
-    // the '1h' row alone: no follower, nothing read
-    world.subs = [follow("userB", "ja", "AUD/JPY", "1h")];
-    const t0 = await fresh(at(j, 0));
+  it("v51: at the hour's close AUD/JPY's '5min' row (v43 to v50's) makes no follower and its 5-minute chart is not read for the fade; its '1h' follower is mailed from the 1-hour bar (v43 to v50: the other way round)", async () => {
+    // at the hour's close the 5-minute, 15-minute and 1-hour charts are all due
+    expect(gmoIntervalsDue(at(I_SELL, 0))).toEqual(expect.arrayContaining(["5min", "15min", "1h"]));
+    // the '5min' row alone: no follower, nothing read
+    world.subs = [follow("userB", "ja", "AUD/JPY", "5min")];
+    const t0 = await fresh(at(I_SELL, 0));
     expect(t0.subscriptions).toBe(0);
     expect(world.gmoCalls).toBe(0);
     expect(world.sent).toEqual([]);
-    // with the '5min' twin: the 5-minute chart alone is read and judged, the '1h' follower is not mailed
+    // with the '1h' twin: the 1-hour chart alone is read and judged, the '5min' follower is not mailed
     resetWorld();
-    world.subs = [follow("userB", "ja", "AUD/JPY", "1h"), follow("userA", "ja", "AUD/JPY")];
-    const s0 = await fresh(at(j, 0));
+    world.subs = [follow("userB", "ja", "AUD/JPY", "5min"), follow("userA", "ja", "AUD/JPY")];
+    const s0 = await fresh(at(I_SELL, 0));
     expect(s0.subscriptions).toBe(1);
-    expect((s0.reads ?? []).filter((r) => r.pair === "AUD/JPY").map((r) => r.interval)).toEqual(["5min"]);
-    expect(judged(s0, "AUD/JPY")).toMatchObject({ newest: iso(times[j]), signals: ["macdx:SELL"], fade: { fresh: true, entry: "SELL", price: bid(closes[j]) } });
+    expect((s0.reads ?? []).filter((r) => r.pair === "AUD/JPY").map((r) => r.interval)).toEqual(["1h"]);
+    expect(judged(s0, "AUD/JPY")).toMatchObject({ newest: iso(htimes[I_SELL]), signals: ["macdx:SELL"], fade: { fresh: true, entry: "SELL", price: bid(closes[I_SELL]) } });
     expect(mails()).toEqual([`userA: ${subjectJa("豪ドル/円", "SELL")}`]);
-    expect(alertsOf(N5).map((r) => [r.user_id, r.interval])).toEqual([["userA", "5min"]]);
-    expect(alertsOf(N1H)).toEqual([]);
-    expect([...world.klineFiles.values()].map((r) => r.interval).filter((v, k, a) => a.indexOf(v) === k)).toEqual(["5min"]);
+    expect(alertsOf(N1H).map((r) => [r.user_id, r.interval])).toEqual([["userA", "1h"]]);
+    expect(alertsOf(N5)).toEqual([]);
+    expect([...world.klineFiles.values()].map((r) => r.interval).filter((v, k, a) => a.indexOf(v) === k)).toEqual(["1hour"]);
     clean();
   });
 
-  it("a 15-minute read of AUD/JPY (followed under another rule, 'emarm') neither judges the fade nor prices it: its record has no fade, and the 5-minute chart's judging takes the 5-minute bar's price", async () => {
+  it("a 15-minute read of AUD/JPY (followed under another rule, 'emarm') neither judges the fade nor prices it: its record has no fade, and the 1-hour chart's judging takes the 1-hour bar's price (v51: as v42 held for EUR/JPY; v43 to v50: the 5-minute chart's)", async () => {
     expect(isMacdhChart("AUD/JPY", "15min")).toBe(false);
-    // a 5-minute entry whose bar closes on a quarter hour late enough in the grids for GMO's 15-minute file at its close
-    // to hold 600 closed bars (the 15-minute grid's bar 700 is the quarter closing with it): AUD/JPY's 5-minute bar
-    // opened 2026-07-10 08:10 UTC (a Friday), a BUY at the pane's bottom, the next bar 5 minutes on
-    const j = 2102;
-    expect(iso(times[j])).toBe("2026-07-10T08:10:00.000Z");
+    // the 1-hour bar judged here lies inside the 15-minute grid (2026-07-01 to 2026-08-07 06:45 UTC), so GMO's
+    // 15-minute file at its close holds 600 closed bars and the 15-minute read gets as far as the judging (I_SELL's
+    // 1-hour bar, 2026-08-21, is past that grid). It is the one 1-hour entry inside that grid late enough for the
+    // 1-hour read's 600 bars (v42's bar, a BUY at 100% too): AUD/JPY's bar opened 2026-08-07 05:00 UTC (a Friday), a
+    // BUY at the pane's bottom, the next bar an hour on
+    const j = 648;
+    expect(iso(htimes[j])).toBe("2026-08-07T05:00:00.000Z");
     expect(entryAt(j)).toMatchObject({ zside: "bottom", side: "BUY" });
-    expect(times[j + 1] - times[j]).toBe(STEP);
-    const k15 = indexOf["15min"].get(times[j] + STEP - 15 * MIN);
-    expect(k15).toBe(700);
+    expect(htimes[j + 1] - htimes[j]).toBe(H);
+    const k15 = indexOf["15min"].get(htimes[j]);
+    expect(k15).toBeDefined();
+    expect(qtimes[k15! + 4]).toBe(htimes[j] + H);
     world.subs = [follow("userE", "ja", "AUD/JPY", "15min", "emarm"), follow("userA", "ja", "AUD/JPY")];
-    // at the quarter both charts are read: the 15-minute read is a real read (600 closed bars, the newest the quarter
-    // closing then) and no fade chart; the 5-minute one is
+    // on the hour both charts are read: the 15-minute read is a real read (600 closed bars, the newest the quarter
+    // closing on the hour) and no fade chart; the 1-hour one is
     const s0 = await fresh(at(j, 0));
     const q = readOf(s0, "AUD/JPY", "15min")!;
-    expect(q).toMatchObject({ pair: "AUD/JPY", interval: "15min", bars: 600, newest: iso(qtimes[k15!]) });
+    expect(q).toMatchObject({ pair: "AUD/JPY", interval: "15min", bars: 600, newest: iso(qtimes[k15! + 3]) });
     expect(q).not.toHaveProperty("error");
     expect(q).not.toHaveProperty("fade");
-    expect(judged(s0, "AUD/JPY")).toMatchObject({ bars: 600, newest: iso(times[j]), signals: ["macdx:BUY"], fade: { fresh: true, entry: "BUY", price: ask(closes[j]) } });
-    // (the 15-minute bar closing with it has another close on its grid: had the 15-minute read priced the fade, the
-    // price would differ)
+    expect(judged(s0, "AUD/JPY")).toMatchObject({ bars: 600, newest: iso(htimes[j]), signals: ["macdx:BUY"], fade: { fresh: true, entry: "BUY", price: ask(closes[j]) } });
+    // (the 15-minute bars opened at the 1-hour bar's open and in its last quarter have other closes on this grid: had
+    // the 15-minute read priced the fade, the price would differ)
     expect(ask(closes[k15!])).not.toBe(ask(closes[j]));
+    expect(ask(closes[k15! + 3])).not.toBe(ask(closes[j]));
     expect(world.sent.filter((m) => m.subject.includes("MACD の逆張り")).map((m) => m.to.split("@")[0])).toEqual(["userA"]);
-    expect(alertsOf(N5).map((r) => [r.user_id, r.interval, r.entry])).toEqual([["userA", "5min", ask(closes[j])]]);
-    // 5 minutes on: only the 5-minute chart is due (the 15-minute one is not), its next bar judged, no entry there
+    expect(alertsOf(N1H).map((r) => [r.user_id, r.interval, r.entry])).toEqual([["userA", "1h", ask(closes[j])]]);
+    // a quarter past the hour: only the 15-minute chart is due, read whole; nothing of the fade
     resetWorld();
     world.subs = [follow("userE", "ja", "AUD/JPY", "15min", "emarm"), follow("userA", "ja", "AUD/JPY")];
-    expect(entryAt(j + 1)).toBeNull();
-    const s5 = await fresh(at(j + 1, 0));
-    expect((s5.reads ?? []).filter((r) => r.pair === "AUD/JPY").map((r) => r.interval)).toEqual(["5min"]);
-    expect(judged(s5, "AUD/JPY")).toMatchObject({ newest: iso(times[j + 1]), signals: [], fade: { fresh: true, entry: null, price: null } });
-    expect(world.sent).toEqual([]);
+    const s15 = await fresh(htimes[j] + H + 15 * MIN + 1_000);
+    expect((s15.reads ?? []).filter((r) => r.pair === "AUD/JPY").map((r) => r.interval)).toEqual(["15min"]);
+    const q15 = readOf(s15, "AUD/JPY", "15min")!;
+    expect(q15).toMatchObject({ bars: 600, newest: iso(qtimes[k15! + 4]) });
+    expect(q15).not.toHaveProperty("error");
+    expect((s15.reads ?? []).some((r) => typeof r.fade === "object")).toBe(false);
+    expect(alertsOf(N1H)).toEqual([]);
     clean();
   });
 
-  it("at the switch: rows written up to v42 for the same moment on the pair's old charts (v12 on '15min', v11 on '1h', either side) are other charts' rows and no other side; a follower with a row of the bar under the id in force (v49: v15) is not mailed again", async () => {
+  it("v51 at the switch: rows written up to v50 for the same moment on the pair's old charts (v49 and v50's v15 on '5min' and '15min', v43's v13 on '5min', either side), and gold's row of the bar under the same '1h' id, are other charts' rows and no other side; a follower with a row of the bar under the id in force (the '1h' v15) is not mailed again", async () => {
     world.subs = [follow("userA"), follow("userB")];
     world.alerts.push(
-      { id: "alert-v42-15", user_id: "userA", kind: "signal", pair: "USD/JPY", interval: "15min", bar_time: iso(times[I_SELL]), side: "BUY", entry: 150, stop: null, target: null, rule: V12, status: "sent" },
-      { id: "alert-v42-1h", user_id: "userA", kind: "signal", pair: "USD/JPY", interval: "1h", bar_time: iso(times[I_SELL]), side: "SELL", entry: 150, stop: null, target: null, rule: V11, status: "sent" },
-      { id: "alert-v49", user_id: "userB", kind: "signal", pair: "USD/JPY", interval: "5min", bar_time: iso(times[I_SELL]), closed_at: iso(times[I_SELL] + STEP), side: "SELL", entry: bid(closes[I_SELL]), stop: null, target: null, rule: N5, status: "sent" },
+      { id: "alert-v50-5", user_id: "userA", kind: "signal", pair: "USD/JPY", interval: "5min", bar_time: iso(htimes[I_SELL]), side: "BUY", entry: 150, stop: null, target: null, rule: N5, status: "sent" },
+      { id: "alert-v50-15", user_id: "userA", kind: "signal", pair: "USD/JPY", interval: "15min", bar_time: iso(htimes[I_SELL]), side: "BUY", entry: 150, stop: null, target: null, rule: N15, status: "sent" },
+      { id: "alert-v43", user_id: "userA", kind: "signal", pair: "USD/JPY", interval: "5min", bar_time: iso(htimes[I_SELL]), side: "BUY", entry: 150, stop: null, target: null, rule: V13, status: "sent" },
+      { id: "alert-gold", user_id: "userZ", kind: "signal", pair: "XAU/USD", interval: "1h", bar_time: iso(htimes[I_SELL]), side: "BUY", entry: 4150, stop: null, target: null, rule: N1H, status: "sent" },
+      { id: "alert-v51", user_id: "userB", kind: "signal", pair: "USD/JPY", interval: "1h", bar_time: iso(htimes[I_SELL]), closed_at: iso(htimes[I_SELL] + H), side: "SELL", entry: bid(closes[I_SELL]), stop: null, target: null, rule: N1H, status: "sent" },
     );
     const s0 = await fresh(at(I_SELL, 0));
     expect(judged(s0)).toMatchObject({ signals: ["macdx:SELL"], fade: { fresh: true, entry: "SELL" } });
     expect(judged(s0)!.fade).not.toHaveProperty("other_side");
     expect(mails()).toEqual([`userA: ${subjectJa("ドル/円", "SELL")}`]);
-    expect(alertsOf(N5).map((r) => r.user_id).sort()).toEqual(["userA", "userB"]);
+    expect(alertsOf(N1H).filter((r) => r.pair === "USD/JPY").map((r) => r.user_id).sort()).toEqual(["userA", "userB"]);
     // judged again at minute 3 by a fresh instance: nobody mailed twice
     await fresh(at(I_SELL, 3));
     expect(world.sent).toHaveLength(1);
     clean();
   });
 
-  it("AUD/JPY's follower whose address lookup failed is mailed at the next judging (minute 3, a fresh instance); a row of the other side under v15 (v49): nothing, other_side", async () => {
+  it("AUD/JPY's follower whose address lookup failed is mailed at the next judging (v51: minute 5, a fresh instance); a row of the other side under the '1h' v15: nothing, other_side", async () => {
     world.subs = [follow("userA", "ja", "AUD/JPY"), follow("userB", "ja", "AUD/JPY")];
     world.failAuthFor.set("userB", 503);
     const h = await instance();
@@ -1758,100 +1905,100 @@ describe("v43 the fade in the function, each pair on its own chart (the five pai
     expect(judged(s0, "AUD/JPY")).toMatchObject({ signals: ["macdx:BUY"], fade: { fresh: true, entry: "BUY", price: ask(closes[I_BUY]), unsent: ["lookup_failed"] } });
     expect(mails()).toEqual([`userA: ${subjectJa("豪ドル/円", "BUY")}`]);
     world.failAuthFor.delete("userB");
-    // the same instance at minute 1: held judged
-    expect(readOf(await sweep(h, at(I_BUY, 1)), "AUD/JPY")).toMatchObject({ skipped: "judged" });
-    const s3 = await fresh(at(I_BUY, 3));
-    expect(judged(s3, "AUD/JPY")).toMatchObject({ signals: ["macdx:BUY"], fade: { fresh: true, entry: "BUY" } });
+    // the same instance at minute 3: held judged
+    expect(readOf(await sweep(h, at(I_BUY, 3)), "AUD/JPY")).toMatchObject({ skipped: "judged" });
+    const s5 = await fresh(at(I_BUY, 5));
+    expect(judged(s5, "AUD/JPY")).toMatchObject({ signals: ["macdx:BUY"], fade: { fresh: true, entry: "BUY" } });
     expect(mails()).toEqual([`userA: ${subjectJa("豪ドル/円", "BUY")}`, `userB: ${subjectJa("豪ドル/円", "BUY")}`]);
-    // a row of the other side at the bar under v13: nothing mailed, other_side
+    // a row of the other side at the bar under the '1h' v15: nothing mailed, other_side
     resetWorld();
     world.subs = [follow("userA", "ja", "AUD/JPY")];
-    world.alerts.push({ id: "alert-planted", user_id: "userZ", kind: "signal", pair: "AUD/JPY", interval: "5min", bar_time: iso(times[I_BUY]), side: "SELL", rule: N5, status: "sent" });
+    world.alerts.push({ id: "alert-planted", user_id: "userZ", kind: "signal", pair: "AUD/JPY", interval: "1h", bar_time: iso(htimes[I_BUY]), side: "SELL", rule: N1H, status: "sent" });
     const t0 = await fresh(at(I_BUY, 0));
     expect(judged(t0, "AUD/JPY")).toMatchObject({ signals: [], fade: { fresh: true, entry: "BUY", other_side: true } });
     expect(world.sent).toEqual([]);
     clean();
   });
 
-  it("per pair, the followers: an AUD/JPY '5min' follower is mailed and its '15min' and '1h' rows are not (dropped by the run's filter)", async () => {
-    world.subs = [follow("userA", "ja", "AUD/JPY"), follow("userB", "ja", "AUD/JPY", "15min"), follow("userC", "ja", "AUD/JPY", "1h")];
+  it("per pair, the followers: an AUD/JPY '1h' follower is mailed and its '5min' and '15min' rows are not (dropped by the run's filter; v43 to v50: its '5min' follower, and its '15min' and '1h' rows dropped)", async () => {
+    world.subs = [follow("userA", "ja", "AUD/JPY"), follow("userB", "ja", "AUD/JPY", "5min"), follow("userC", "ja", "AUD/JPY", "15min")];
     const s0 = await fresh(at(I_SELL, 0));
     expect(s0.subscriptions).toBe(1);
     expect(mails()).toEqual([`userA: ${subjectJa("豪ドル/円", "SELL")}`]);
-    expect(alertsOf(N5).map((r) => [r.user_id, r.interval])).toEqual([["userA", "5min"]]);
-    expect(world.alerts.filter((r) => r.interval !== "5min")).toEqual([]);
+    expect(alertsOf(N1H).map((r) => [r.user_id, r.interval])).toEqual([["userA", "1h"]]);
+    expect(world.alerts.filter((r) => r.interval !== "1h")).toEqual([]);
     clean();
   });
 
-  // ---- gold: v40's chart, reads and id (Twelve Data's stored 1-hour bars, from a minute after the close to :29); v48:
-  // its 30-minute chart (Twelve Data's 30-minute series, from a minute after the close to 20 minutes after it), v14
-
   // ---- v46 (the owner, 2026-11-30: 「ユーロ円は15分足」): EUR/JPY on its 15-minute chart, read as v41 and v42 read
-  // USD/JPY's and AUD/USD's (GMO's bars right after each quarter-hour close and 1 and 3 minutes after; its kept files
-  // through the preload, not the 5-minute direct way), mailed under v41's v12 with the 15-minute run's paragraph
+  // USD/JPY's and AUD/USD's, under v41's v12 with the 15-minute run's paragraph (v49: under v15, the not-measured
+  // sentence). v51: EUR/JPY on its 1-hour chart, as every pair and as v40 to v42 (GMO's 1-hour bars right after each
+  // hourly close and 3 and 5 minutes after; its kept files through the preload), under the '1h' v15 id
 
-  it("v46: EUR/JPY on its 15-minute chart, judged at minutes 0, 1 and 3 after the quarter-hour close by fresh instances under v15 (v49; v46 to v48: v12): one email a follower, the 15-minute bar's bid close, the not-measured sentence in the mail (v46 to v48: the 15-minute run's paragraph); minutes 2 and 4 read nothing; GMO's 15-minute files only, the index never asked for", async () => {
-    // the bar: a weekday's (2026-07-14 07:30 UTC, a Tuesday), the next bar a quarter of an hour on
-    expect(qtimes[I_SELL + 1] - qtimes[I_SELL]).toBe(15 * MIN);
-    expect(iso(qtimes[I_SELL])).toBe("2026-07-14T07:30:00.000Z");
-    world.subs = [follow("userA", "ja", "EUR/JPY", "15min"), follow("userC", "en", "EUR/JPY", "15min")];
-    const s0 = await fresh(at(I_SELL, 0, "15min"));
+  it("v51: EUR/JPY on its 1-hour chart (v46 to v50: its 15-minute chart), judged at minutes 0, 3 and 5 after the hourly close by fresh instances under the '1h' v15 id: one email a follower, the 1-hour bar's bid close, the not-measured sentence in the mail; minutes 1, 2 and 4 read nothing; GMO's 1-hour files only, the index never asked for", async () => {
+    world.subs = [follow("userA", "ja", "EUR/JPY"), follow("userC", "en", "EUR/JPY")];
+    const s0 = await fresh(at(I_SELL, 0));
     const want = pairSig(I_SELL, "EUR/JPY");
-    expect(want.interval).toBe("15min");
-    expect(judged(s0, "EUR/JPY", "15min")).toMatchObject({
-      pair: "EUR/JPY", interval: "15min", bars: 600, newest: iso(qtimes[I_SELL]), signals: ["macdx:SELL"],
+    expect(want.interval).toBe("1h");
+    expect(judged(s0, "EUR/JPY")).toMatchObject({
+      pair: "EUR/JPY", interval: "1h", bars: 600, newest: iso(htimes[I_SELL]), signals: ["macdx:SELL"],
       fade: { fresh: true, entry: "SELL", price: bid(closes[I_SELL]) },
     });
-    expect(mails()).toEqual([`userA: ${subjectJa("ユーロ/円", "SELL", "15min")}`, `userC: ${subjectEn("EUR/JPY", "SELL", "15min")}`]);
+    expect(mails()).toEqual([`userA: ${subjectJa("ユーロ/円", "SELL")}`, `userC: ${subjectEn("EUR/JPY", "SELL")}`]);
     expect(world.sent[0].text).toBe(textJa(want, "ユーロ/円", 3, 3));
     expect(world.sent[1].text).toBe(textEn(want, 3, 3));
-    // v49: the not-measured sentence, not the 15-minute run's paragraph (v46 to v48's)
+    // v49: the not-measured sentence, not a run's paragraph (v46 to v48: the 15-minute run's)
     expect(world.sent[0].text).toContain(PAIR9_JA);
-    expect(world.sent[0].text).not.toContain(fadeMeasuredLine("ja", "EUR/JPY", "15min"));
-    // the rows: the bar's open and close (the open plus 15 minutes), '15min', v15 (v49); nothing under the 5-minute or 1-hour id
-    expect(alertsOf(N15)).toHaveLength(2);
+    for (const tf of ["15min", "1h"] as const) expect(world.sent[0].text).not.toContain(fadeMeasuredLine("ja", "EUR/JPY", tf));
+    // the rows: the bar's open and close (the open plus an hour), '1h', the '1h' v15; nothing under the 5-minute or
+    // 15-minute id
+    expect(alertsOf(N1H)).toHaveLength(2);
     expect(alertsOf(N5)).toEqual([]);
-    expect(alertsOf(N1H)).toEqual([]);
-    for (const r of alertsOf(N15)) {
+    expect(alertsOf(N15)).toEqual([]);
+    for (const r of alertsOf(N1H)) {
       expect(r).toMatchObject({
-        kind: "signal", pair: "EUR/JPY", interval: "15min", bar_time: iso(qtimes[I_SELL]), closed_at: iso(qtimes[I_SELL] + 15 * MIN), side: "SELL",
-        entry: bid(closes[I_SELL]), stop: null, target: null, rule: N15, status: "sent",
+        kind: "signal", pair: "EUR/JPY", interval: "1h", bar_time: iso(htimes[I_SELL]), closed_at: iso(htimes[I_SELL] + H), side: "SELL",
+        entry: bid(closes[I_SELL]), stop: null, target: null, rule: N1H, status: "sent",
       });
     }
-    for (const m of [1, 3]) {
-      const s = await fresh(at(I_SELL, m, "15min"));
-      expect(judged(s, "EUR/JPY", "15min"), `minute ${m}`).toMatchObject({ newest: iso(qtimes[I_SELL]), signals: ["macdx:SELL"], fade: { fresh: true, entry: "SELL", price: bid(closes[I_SELL]) } });
+    for (const m of [3, 5]) {
+      const s = await fresh(at(I_SELL, m));
+      expect(judged(s, "EUR/JPY"), `minute ${m}`).toMatchObject({ newest: iso(htimes[I_SELL]), signals: ["macdx:SELL"], fade: { fresh: true, entry: "SELL", price: bid(closes[I_SELL]) } });
       expect(s.sent ?? 0).toBe(0);
     }
     expect(world.sent).toHaveLength(2);
-    for (const m of [2, 4]) expect(readOf(await fresh(at(I_SELL, m, "15min")), "EUR/JPY", "15min"), `minute ${m}`).toBeUndefined();
-    // GMO's 15-minute files were read, never its 5-minute or 1-hour ones; the 5-minute direct way's index never asked for
-    expect([...world.klineFiles.values()].map((r) => r.interval).filter((v, k, a) => a.indexOf(v) === k)).toEqual(["15min"]);
+    for (const m of [1, 2, 4]) expect(readOf(await fresh(at(I_SELL, m)), "EUR/JPY"), `minute ${m}`).toBeUndefined();
+    // GMO's 1-hour files were read, never its 5-minute or 15-minute ones; the 5-minute direct way's index never asked for
+    expect([...world.klineFiles.values()].map((r) => r.interval).filter((v, k, a) => a.indexOf(v) === k)).toEqual(["1hour"]);
     expect(world.indexCalls).toEqual([]);
     clean();
   });
 
-  it("v46: EUR/JPY's '5min' row (v43 to v45's) and '1h' row (v41 and v42's) make no follower; its '15min' row is mailed, from the 15-minute chart alone (no 5-minute or 1-hour read of EUR/JPY for the fade)", async () => {
-    // the quarter-hour close of the BUY: 5-minute and 15-minute charts both due
-    const t = at(I_BUY, 0, "15min");
-    expect(gmoIntervalsDue(t)).toEqual(expect.arrayContaining(["5min", "15min"]));
-    world.subs = [follow("userB", "ja", "EUR/JPY", "5min"), follow("userC", "ja", "EUR/JPY", "1h"), follow("userA", "ja", "EUR/JPY", "15min")];
+  it("v51: EUR/JPY's '15min' row (v46 to v50's) and '5min' row (v43 to v45's) make no follower; its '1h' row is mailed, from the 1-hour chart alone (no 5-minute or 15-minute read of EUR/JPY for the fade)", async () => {
+    // the hour's close of the BUY: the 5-minute, 15-minute and 1-hour charts all due
+    const t = at(I_BUY, 0);
+    expect(gmoIntervalsDue(t)).toEqual(expect.arrayContaining(["5min", "15min", "1h"]));
+    world.subs = [follow("userB", "ja", "EUR/JPY", "5min"), follow("userC", "ja", "EUR/JPY", "15min"), follow("userA", "ja", "EUR/JPY")];
     const s0 = await fresh(t);
     expect(s0.subscriptions).toBe(1);
-    expect((s0.reads ?? []).filter((r) => r.pair === "EUR/JPY").map((r) => r.interval)).toEqual(["15min"]);
-    expect(judged(s0, "EUR/JPY", "15min")).toMatchObject({ newest: iso(qtimes[I_BUY]), signals: ["macdx:BUY"], fade: { fresh: true, entry: "BUY", price: ask(closes[I_BUY]) } });
-    expect(mails()).toEqual([`userA: ${subjectJa("ユーロ/円", "BUY", "15min")}`]);
-    expect(alertsOf(N15).map((r) => [r.user_id, r.interval])).toEqual([["userA", "15min"]]);
+    expect((s0.reads ?? []).filter((r) => r.pair === "EUR/JPY").map((r) => r.interval)).toEqual(["1h"]);
+    expect(judged(s0, "EUR/JPY")).toMatchObject({ newest: iso(htimes[I_BUY]), signals: ["macdx:BUY"], fade: { fresh: true, entry: "BUY", price: ask(closes[I_BUY]) } });
+    expect(mails()).toEqual([`userA: ${subjectJa("ユーロ/円", "BUY")}`]);
+    expect(alertsOf(N1H).map((r) => [r.user_id, r.interval])).toEqual([["userA", "1h"]]);
+    expect(alertsOf(N15)).toEqual([]);
     expect(alertsOf(N5)).toEqual([]);
     // the old rows alone: nobody is read as a follower, nothing is read or mailed
     resetWorld();
-    world.subs = [follow("userB", "ja", "EUR/JPY", "5min"), follow("userC", "ja", "EUR/JPY", "1h")];
+    world.subs = [follow("userB", "ja", "EUR/JPY", "5min"), follow("userC", "ja", "EUR/JPY", "15min")];
     const t0 = await fresh(t);
     expect(t0.subscriptions).toBe(0);
     expect(world.gmoCalls).toBe(0);
     expect(world.sent).toEqual([]);
     clean();
   });
+
+  // ---- gold: v40's chart, reads and id (Twelve Data's stored 1-hour bars, from a minute after the close to :29); v48:
+  // its 30-minute chart (Twelve Data's 30-minute series, from a minute after the close to 20 minutes after it), v14
 
   // v48 (the owner, 2026-12-02: 「金は30分足で判断して」): gold on its 30-minute chart, Twelve Data's own 30-minute
   // series (its '30min' row of live_chart_fallback, else read with interval=30min), judged from a minute after the
@@ -2011,73 +2158,74 @@ describe("v43 the fade in the function, each pair on its own chart (the five pai
     return { status: res.status, body: (await res.json()) as Record<string, unknown> & { indicator?: Record<string, Record<string, unknown>>; error?: string } };
   };
 
-  it("the status gives 'macdx' one chart a pair as `limited` (v43: the five pairs '5min', gold '1h'; v46: EUR/JPY '15min'; v48: gold '30min'; v50: gold '1h' again), the columns ['5min', '15min', '1h'] (v48 and v49: ['5min', '15min', '30min'])", async () => {
+  it("the status gives 'macdx' one chart a pair as `limited` (v43: the five pairs '5min', gold '1h'; v46: EUR/JPY '15min'; v48: gold '30min'; v50: gold '1h' again; v51: every pair '1h' too), the columns ['1h'] (v51; v46, v47 and v50: ['5min', '15min', '1h']; v48 and v49: ['5min', '15min', '30min'])", async () => {
     const h = await instance();
     const r = await call(h, { action: "status" });
     expect(r.status).toBe(200);
     const m = r.body.indicator!.macdx as { pairs: string[]; intervals: string[]; limited: Record<string, string[]> };
     expect(m.pairs).toEqual(["USD/JPY", "EUR/JPY", "AUD/JPY", "EUR/USD", "AUD/USD", "XAU/USD"]);
-    expect(m.intervals).toEqual(["5min", "15min", "1h"]);
-    expect(m.limited).toEqual({ "USD/JPY": ["5min"], "EUR/JPY": ["15min"], "AUD/JPY": ["5min"], "EUR/USD": ["5min"], "AUD/USD": ["5min"], "XAU/USD": ["1h"] });
+    expect(m.intervals).toEqual(["1h"]);
+    expect(m.limited).toEqual({ "USD/JPY": ["1h"], "EUR/JPY": ["1h"], "AUD/JPY": ["1h"], "EUR/USD": ["1h"], "AUD/USD": ["1h"], "XAU/USD": ["1h"] });
     // the same shape as the base block's per-pair `limited`
     expect(Object.values(r.body.indicator!.limited as Record<string, unknown>).every((v) => Array.isArray(v))).toBe(true);
   });
 
-  it("set refuses a pair on '15min' or '1h' (v41 and v42's charts) and gold on '5min' or '15min' (400), and takes each pair's '5min' and gold's '1h' (v46: EUR/JPY's '15min' and not its '5min' or '1h'; v48: gold's '30min' and not its '1h', nor a pair's '30min'; v50: gold's '1h' again and not its '30min'); its upsert holds created_at (the function's now) beside lang, with resolution=merge-duplicates", async () => {
+  it("set refuses a pair on '5min' (v43 to v50's chart of four of them) or '15min' (EUR/JPY's v46 to v50, and v41 and v42's of USD/JPY and AUD/USD) or '30min', and gold on '5min', '15min' or '30min' (400), and takes each pair's '1h' and gold's '1h' (v51; v43 to v50: the pairs' '5min', EUR/JPY's '15min' from v46); its upsert holds created_at (the function's now) beside lang, with resolution=merge-duplicates", async () => {
     const h = await instance();
-    for (const [pair, interval] of [["EUR/JPY", "5min"], ["EUR/JPY", "1h"], ["AUD/JPY", "15min"], ["AUD/JPY", "1h"], ["USD/JPY", "1h"], ["USD/JPY", "15min"], ["AUD/USD", "15min"], ["EUR/USD", "1h"], ["XAU/USD", "15min"], ["XAU/USD", "5min"], ["XAU/USD", "30min"], ["USD/JPY", "30min"], ["EUR/JPY", "30min"]]) {
+    for (const [pair, interval] of [["USD/JPY", "5min"], ["USD/JPY", "15min"], ["USD/JPY", "30min"], ["EUR/JPY", "15min"], ["EUR/JPY", "5min"], ["EUR/JPY", "30min"], ["AUD/JPY", "5min"], ["AUD/JPY", "15min"], ["EUR/USD", "5min"], ["AUD/USD", "5min"], ["AUD/USD", "15min"], ["XAU/USD", "15min"], ["XAU/USD", "5min"], ["XAU/USD", "30min"], ["USD/JPY", "4h"]]) {
       const r = await call(h, { action: "set", rule: "macdx", pair, interval, on: true, lang: "ja" });
       expect(r.status, `${pair} ${interval}`).toBe(400);
       expect(r.body.error).toBe("invalid_request");
     }
     expect(world.subPosts).toEqual([]);
     const at = Date.UTC(2026, 6, 15, 3, 7, 30);
-    for (const [pair, interval] of [["USD/JPY", "5min"], ["XAU/USD", "1h"], ["EUR/JPY", "15min"]]) {
-      const r = await call(h, { action: "set", rule: "macdx", pair, interval, on: true, lang: "en" }, at);
-      expect(r.status, `${pair} ${interval}`).toBe(200);
+    for (const pair of ["USD/JPY", "EUR/JPY", "AUD/JPY", "EUR/USD", "AUD/USD", "XAU/USD"]) {
+      const r = await call(h, { action: "set", rule: "macdx", pair, interval: "1h", on: true, lang: "en" }, at);
+      expect(r.status, `${pair} 1h`).toBe(200);
     }
-    expect(world.subPosts).toHaveLength(3);
+    expect(world.subPosts).toHaveLength(6);
     for (const p of world.subPosts) {
       expect(p.prefer).toContain("resolution=merge-duplicates");
       expect(p.url).toContain("on_conflict=user_id,pair,interval,rule");
-      expect(p.body).toMatchObject({ user_id: "userM", rule: "macdx", lang: "en", created_at: iso(at) });
+      expect(p.body).toMatchObject({ user_id: "userM", rule: "macdx", interval: "1h", lang: "en", created_at: iso(at) });
       expect(Object.keys(p.body as object)).toEqual(["user_id", "pair", "interval", "rule", "lang", "created_at"]);
     }
     // a tick of a row that is there (an old twin) brings its created_at to the tick's time (spec 3.6)
-    world.subs = [{ user_id: "userM", pair: "USD/JPY", interval: "5min", rule: "macdx", lang: "ja", created_at: "2026-07-01T00:00:00.000Z" }];
+    world.subs = [{ user_id: "userM", pair: "USD/JPY", interval: "1h", rule: "macdx", lang: "ja", created_at: "2026-07-01T00:00:00.000Z" }];
     const later = at + 5 * MIN;
-    await call(h, { action: "set", rule: "macdx", pair: "USD/JPY", interval: "5min", on: true, lang: "ja" }, later);
-    expect(world.subs).toEqual([{ user_id: "userM", pair: "USD/JPY", interval: "5min", rule: "macdx", lang: "ja", created_at: iso(later) }]);
+    await call(h, { action: "set", rule: "macdx", pair: "USD/JPY", interval: "1h", on: true, lang: "ja" }, later);
+    expect(world.subs).toEqual([{ user_id: "userM", pair: "USD/JPY", interval: "1h", rule: "macdx", lang: "ja", created_at: iso(later) }]);
     // every rule's rows alike
     await call(h, { action: "set", rule: "ultra", pair: "USD/JPY", interval: "1h", on: true, lang: "ja" }, later);
     expect(world.subPosts[world.subPosts.length - 1].body).toMatchObject({ rule: "ultra", created_at: iso(later) });
     // an untick is a delete of that interval only, plan or not
-    const off = await call(h, { action: "set", rule: "macdx", pair: "USD/JPY", interval: "5min", on: false }, later);
+    const off = await call(h, { action: "set", rule: "macdx", pair: "USD/JPY", interval: "1h", on: false }, later);
     expect(off.status).toBe(200);
-    expect(world.subDeletes.at(-1)).toContain("interval=eq.5min");
+    expect(world.subDeletes.at(-1)).toContain("interval=eq.1h");
   });
 
-  it("set_many refuses a batch with one chart not offered, and takes the 5分 column of the four pairs on it, the 15分 column of EUR/JPY (v46) and the 1時間 column of gold (v48 and v49: the 30分 column; v50: the 1時間 column again); every row of its upsert holds created_at beside lang", async () => {
+  it("set_many refuses a batch with one chart not offered, and takes the 1時間 column of the five pairs and gold (v51; v43 to v50: the 5分 column of the pairs on it, EUR/JPY's 15分 from v46, gold's 1時間 or, v48 and v49, its 30分); every row of its upsert holds created_at beside lang", async () => {
     const h = await instance();
-    const bad = await call(h, { action: "set_many", rule: "macdx", on: true, lang: "ja", charts: [{ pair: "USD/JPY", interval: "5min" }, { pair: "EUR/JPY", interval: "1h" }] });
+    // (v51: a pair's '5min', v43 to v50's chart, and EUR/JPY's '15min', v46 to v50's, are not offered)
+    const bad = await call(h, { action: "set_many", rule: "macdx", on: true, lang: "ja", charts: [{ pair: "USD/JPY", interval: "1h" }, { pair: "EUR/JPY", interval: "15min" }] });
     expect(bad.status).toBe(400);
-    // (v46: EUR/JPY's '5min', its v43 to v45 chart, is not offered either)
-    const bad4 = await call(h, { action: "set_many", rule: "macdx", on: true, lang: "ja", charts: [{ pair: "USD/JPY", interval: "5min" }, { pair: "EUR/JPY", interval: "5min" }] });
+    const bad4 = await call(h, { action: "set_many", rule: "macdx", on: true, lang: "ja", charts: [{ pair: "USD/JPY", interval: "1h" }, { pair: "AUD/JPY", interval: "5min" }] });
     expect(bad4.status).toBe(400);
-    const bad2 = await call(h, { action: "set_many", rule: "macdx", on: true, lang: "ja", charts: [{ pair: "XAU/USD", interval: "30min" }, { pair: "USD/JPY", interval: "15min" }] });
+    const bad2 = await call(h, { action: "set_many", rule: "macdx", on: true, lang: "ja", charts: [{ pair: "XAU/USD", interval: "1h" }, { pair: "USD/JPY", interval: "5min" }] });
     expect(bad2.status).toBe(400);
-    const bad3 = await call(h, { action: "set_many", rule: "macdx", on: true, lang: "ja", charts: [{ pair: "EUR/USD", interval: "5min" }, { pair: "XAU/USD", interval: "5min" }] });
+    const bad3 = await call(h, { action: "set_many", rule: "macdx", on: true, lang: "ja", charts: [{ pair: "EUR/USD", interval: "1h" }, { pair: "XAU/USD", interval: "5min" }] });
     expect(bad3.status).toBe(400);
     // v48: gold's '1h' (v27 to v47's chart) was not offered; v50: its '30min' (v48 and v49's chart) is not offered now
     const bad5 = await call(h, { action: "set_many", rule: "macdx", on: true, lang: "ja", charts: [{ pair: "XAU/USD", interval: "30min" }] });
     expect(bad5.status).toBe(400);
+    // (the four pairs' 5分 column of v43 to v50, alone: not offered)
+    const bad6 = await call(h, { action: "set_many", rule: "macdx", on: true, lang: "ja", charts: ["USD/JPY", "AUD/JPY", "EUR/USD", "AUD/USD"].map((pair) => ({ pair, interval: "5min" })) });
+    expect(bad6.status).toBe(400);
     expect(world.subPosts).toEqual([]);
     const at = Date.UTC(2026, 6, 15, 3, 9, 0);
-    const q = await call(h, { action: "set_many", rule: "macdx", on: true, lang: "ja", charts: ["USD/JPY", "EUR/JPY", "AUD/JPY", "EUR/USD", "AUD/USD"].map((pair) => ({ pair, interval: pair === "EUR/JPY" ? "15min" : "5min" })) }, at);
+    const q = await call(h, { action: "set_many", rule: "macdx", on: true, lang: "ja", charts: ["USD/JPY", "EUR/JPY", "AUD/JPY", "EUR/USD", "AUD/USD", "XAU/USD"].map((pair) => ({ pair, interval: "1h" })) }, at);
     expect(q.status).toBe(200);
-    const hr = await call(h, { action: "set_many", rule: "macdx", on: true, lang: "ja", charts: [{ pair: "XAU/USD", interval: "1h" }] }, at);
-    expect(hr.status).toBe(200);
-    expect(world.subPosts).toHaveLength(2);
+    expect(world.subPosts).toHaveLength(1);
     for (const p of world.subPosts) {
       expect(p.prefer).toContain("resolution=merge-duplicates");
       for (const row of p.body as Row[]) {
@@ -2085,11 +2233,10 @@ describe("v43 the fade in the function, each pair on its own chart (the five pai
         expect(Object.keys(row)).toEqual(["user_id", "pair", "interval", "rule", "lang", "created_at"]);
       }
     }
-    expect((world.subPosts[0].body as Row[]).map((r) => [r.pair, r.interval])).toEqual([["USD/JPY", "5min"], ["EUR/JPY", "15min"], ["AUD/JPY", "5min"], ["EUR/USD", "5min"], ["AUD/USD", "5min"]]);
-    expect((world.subPosts[1].body as Row[]).map((r) => [r.pair, r.interval])).toEqual([["XAU/USD", "1h"]]);
+    expect((world.subPosts[0].body as Row[]).map((r) => [r.pair, r.interval])).toEqual([["USD/JPY", "1h"], ["EUR/JPY", "1h"], ["AUD/JPY", "1h"], ["EUR/USD", "1h"], ["AUD/USD", "1h"], ["XAU/USD", "1h"]]);
   });
 
-  it("the test mail lists only the rows this version mails (spec 3.6; v43): of USD/JPY's 'macdx' rows on '1h', '15min' and '5min' only the '5min' one, of EUR/JPY's only the '15min' one (v46), gold's '1h' row and not its '15min' one (v48: gold's '30min' row, and not its '1h' or '15min' one; v50: its '1h' row again, and not its '30min' or '15min' one); of a share's two rows the '15min' one; an 'rsi_sar' row, an 'emarm' row on USD/JPY '15min' and a 'spike' row on USD/JPY '1h' as before", async () => {
+  it("the test mail lists only the rows this version mails (spec 3.6; v43; v51): of USD/JPY's 'macdx' rows on '1h', '15min' and '5min' only the '1h' one (v43 to v50: the '5min' one), of EUR/JPY's only the '1h' one (v46 to v50: the '15min' one), gold's '1h' row and not its '15min' or '30min' one (v48 and v49: its '30min' row); of a share's two rows the '15min' one; an 'rsi_sar' row, an 'emarm' row on USD/JPY '15min' and a 'spike' row on USD/JPY '1h' as before", async () => {
     world.subs = [
       { user_id: "userM", pair: "USD/JPY", interval: "1h", rule: "macdx", lang: "ja", created_at: "2026-07-01T00:00:00Z" },
       { user_id: "userM", pair: "USD/JPY", interval: "15min", rule: "macdx", lang: "ja", created_at: "2026-07-01T00:00:01Z" },
@@ -2112,9 +2259,9 @@ describe("v43 the fade in the function, each pair on its own chart (the five pai
     expect(world.sent).toHaveLength(1);
     const want = renderTestMail(
       [
-        { pair: "USD/JPY", interval: "5min", rule: "macdx" },
+        { pair: "USD/JPY", interval: "1h", rule: "macdx" },
         { pair: "AAPL", interval: "15min", rule: "stockmacd" },
-        { pair: "EUR/JPY", interval: "15min", rule: "macdx" },
+        { pair: "EUR/JPY", interval: "1h", rule: "macdx" },
         { pair: "XAU/USD", interval: "1h", rule: "macdx" },
         { pair: "USD/JPY", interval: "1h", rule: "rsi_sar" },
         { pair: "USD/JPY", interval: "15min", rule: "emarm" },
@@ -2123,25 +2270,34 @@ describe("v43 the fade in the function, each pair on its own chart (the five pai
       "ja",
     );
     expect(world.sent[0].text).toBe(want.text);
-    expect(world.sent[0].text).not.toContain("ドル/円 1時間足（MACD の逆張り）");
+    expect(world.sent[0].text).toContain("ドル/円 1時間足（MACD の逆張り）");
     expect(world.sent[0].text).not.toContain("ドル/円 15分足（MACD の逆張り）");
+    expect(world.sent[0].text).not.toContain("ドル/円 5分足（MACD の逆張り）");
     expect(world.sent[0].text).not.toContain("ユーロ/円 5分足（MACD の逆張り）");
-    expect(world.sent[0].text).not.toContain("ユーロ/円 1時間足（MACD の逆張り）");
-    expect(world.sent[0].text).toContain("ユーロ/円 15分足（MACD の逆張り）");
+    expect(world.sent[0].text).not.toContain("ユーロ/円 15分足（MACD の逆張り）");
+    expect(world.sent[0].text).toContain("ユーロ/円 1時間足（MACD の逆張り）");
     expect(world.sent[0].text).not.toContain("金 15分足（MACD の逆張り）");
-    expect(world.sent[0].text).toContain("ドル/円 5分足（MACD の逆張り）");
     expect(world.sent[0].text).toContain("金 1時間足（MACD の逆張り）");
     expect(world.sent[0].text).not.toContain("金 30分足（MACD の逆張り）");
     expect(world.sent[0].text).not.toContain("AAPL 1時間足");
   });
 
-  // ---- v43 (kline-direct.ts): the five pairs' 5-minute chart takes its ended files from GMO, each checked against the
+  // ---- v43 (kline-direct.ts): the five pairs' 5-minute chart took its ended files from GMO, each checked against the
   // kept copy's row in the index (public.gmo_kline_index, modelled by keptIndexModel), the kept copy read alone when
-  // GMO's answer is not it; every other chart, and a run whose index cannot be read, as before
+  // GMO's answer was not it. v51: no pair is on the 5-minute chart, so no chart reads that way (isKlineDirectChart is
+  // false for every chart; the code stays, src/test/kline-direct.test.ts holds it): the pairs' 1-hour chart reads as v40
+  // to v42 read EUR/JPY's, AUD/JPY's and EUR/USD's, and as every other GMO chart: its kept files from the table once an
+  // instance (index.ts preload, the 40 days of klinePreloadDays('1h')), the files the walk needs that are not kept from
+  // GMO (and kept), and the file still being written (the JST day's, "live") from GMO at each read. The scenarios below
+  // are v43's, read on the 1-hour chart. v43's hole is kept for this path too (v51, index.ts chartFetcher's `guard`):
+  // the direct way left a chart unjudged when a file its walk needed came from neither GMO nor the table, files.hole;
+  // from v51 a MACD fade chart read through chartFetcher does the same when an ended file is not kept and GMO does not
+  // give it (without the guard the walk skipped that day and read an older one in its place, and a test with a kept day
+  // gone and GMO's answer a 503 mailed a SELL the whole history does not hold: found 2026-12-08, the test below)
 
-  describe("v43 the five pairs' 5-minute chart: its ended files from GMO, each checked against the index of the kept copies", () => {
+  describe("v51 the five pairs' 1-hour chart: its kept files from the table (the preload) and GMO's newest, as v40 to v42; no chart reads the 5-minute direct way (v43 to v50: the five pairs' 5-minute chart, its ended files from GMO checked against the index of the kept copies)", () => {
     // a run and what it asked the database and GMO for: its index calls, its gmo_kline_files reads (the preloads, the
-    // one-file reads), its stores, the bytes the database sent for both, its GMO requests
+    // one-file reads of the direct way), its stores, the bytes the database sent for both, its GMO requests
     const run = async (h: Handler, t: number) => {
       const r0 = world.requests.length;
       const g0 = world.klineGets.length;
@@ -2156,71 +2312,83 @@ describe("v43 the fade in the function, each pair on its own chart (the five pai
         index: world.indexCalls.slice(i0),
         gets,
         preloads: gets.filter((q) => q.includes("select=price_type,date_key,body")),
-        one: gets.filter((q) => q.endsWith("&select=body")).map((q) => {
-          const p = new URLSearchParams(q);
-          return `${p.get("date_key")!.slice(3)}|${p.get("price_type")!.slice(3)}`;
-        }).sort(),
+        one: gets.filter((q) => q.endsWith("&select=body")),
         stores: world.requests.slice(r0).filter((r) => r === "POST gmo_kline_files").length,
         bytes: world.dbBytes - b0,
         gmo: world.gmoCalls - m0,
       };
     };
     const freshRun = async (t: number) => run(await instance(), t);
-    // the chart's record but for when it was judged (judged_after_ms: the GMO reads take longer this way)
+    // the chart's record but for when it was judged (judged_after_ms: the GMO reads take longer one way than another)
     const record = (s: Summary, pair = "USD/JPY") => {
       const r = readOf(s, pair);
       if (!r) return undefined;
       const { judged_after_ms: _after, ...rest } = r;
       return rest;
     };
-    // the preload's span (index.ts preload: klinePreloadDays of HISTORY_BARS + 1 bars), which the walk test above holds
-    // the walk's ended files to
-    const since = (t: number) => jstDayKey(t - klinePreloadDays("5min", HISTORY_BARS + 1) * 24 * H);
-    // the ended files the walk reads at the SELL bar's close (2026-07-06 02:55 UTC, a Monday): Thursday's and Friday's
-    // (JST days 20260702 and 20260703, 288 bars each) and Saturday's (20260704, no bar), both sides
-    const KEPT = ["20260702", "20260703", "20260704"].flatMap((d) => ["ASK", "BID"].map((p) => `USD_JPY|${p}|5min|${d}`)).sort();
+    // the preload's span (index.ts preload: klinePreloadDays of HISTORY_BARS + 1 bars), which the 1-hour walk test above
+    // holds the walk's ended files to
+    const since = (t: number) => jstDayKey(t - klinePreloadDays("1h", HISTORY_BARS + 1) * 24 * H);
+    // the ended files the walk reads at the SELL bar's close (2026-08-21 06:00 UTC, a Friday; its JST day 20260821 is
+    // the live file, 10 bars): back to Friday 2026-07-17 (JST days 20260717 to 20260820, 595 bars), both sides, but the
+    // JST Sundays (a whole JST day inside the weekend's pause, which the walk does not ask for): 30 days, 60 files
+    const KEPT_DAYS: string[] = [];
+    for (let t = Date.UTC(2026, 6, 17); t <= Date.UTC(2026, 7, 20); t += 24 * H) if (new Date(t).getUTCDay() !== 0) KEPT_DAYS.push(iso(t).slice(0, 10).replace(/-/g, ""));
+    const keptOf = (symbol: string) => KEPT_DAYS.flatMap((d) => ["ASK", "BID"].map((p) => `${symbol}|${p}|1hour|${d}`)).sort();
+    const KEPT = keptOf("USD_JPY");
+    // a run's files record with nothing of the 5-minute direct way (v51: the index never read, -1)
+    const FILES0 = { memory: 0, table: 0, ended: 0, live: 0, stale: 0, direct: 0, matched: 0, mismatch: 0, fallback: 0, hole: 0, indexed: -1, index_failed: 0 };
 
-    it("minute 0, a fresh instance, nothing kept: the index read (no row), then v43's way (the preload, GMO's ended files read and kept); minutes 1 and 3, fresh: one index call each, for USD_JPY over the preload's span, no 5-minute preload, every kept file GMO's answer equal to it, nothing stored, the same record, nobody mailed twice", async () => {
+    it("v51: minute 0, a fresh instance, nothing kept: no index call; one preload (the kept 1-hour files of the 40 days, none yet); GMO's live file and the 30 ended days the walk needs read, the ended ones kept; minutes 3 and 5, fresh: no index call, one preload each, holding those 60 files, GMO asked for the live file alone (both sides), nothing stored, the same record, nobody mailed twice", async () => {
+      expect(KEPT_DAYS).toHaveLength(30);
+      expect(KEPT_DAYS[0]).toBe("20260717");
+      expect(KEPT_DAYS.at(-1)).toBe("20260820");
       world.subs = [follow("userA"), follow("userC", "en")];
       const r0 = await freshRun(at(I_SELL, 0));
-      expect(judged(r0.s)).toMatchObject({ newest: iso(times[I_SELL]), bars: 600, signals: ["macdx:SELL"], fade: { fresh: true, entry: "SELL", price: bid(closes[I_SELL]) } });
-      expect(r0.index).toEqual([{ p_interval: "5min", p_symbols: ["USD_JPY"], p_since: since(at(I_SELL, 0)) }]);
-      expect(since(at(I_SELL, 0))).toBe("20260630");
-      expect(r0.files).toEqual({ memory: 0, table: 0, ended: 6, live: 2, stale: 0, direct: 0, matched: 0, mismatch: 0, fallback: 0, hole: 0, indexed: 0, index_failed: 0 });
-      expect(r0.preloads).toHaveLength(1);
-      expect(r0.stores).toBe(6);
+      expect(judged(r0.s)).toMatchObject({ newest: iso(htimes[I_SELL]), bars: 600, signals: ["macdx:SELL"], fade: { fresh: true, entry: "SELL", price: bid(closes[I_SELL]) } });
+      expect(r0.index).toEqual([]);
+      expect(r0.files).toEqual({ ...FILES0, ended: 60, live: 2 });
+      expect(since(at(I_SELL, 0))).toBe("20260712");
+      expect(r0.preloads).toEqual([`?symbol=eq.USD_JPY&interval=eq.1hour&date_key=gte.${since(at(I_SELL, 0))}&select=price_type,date_key,body`]);
+      expect(r0.one).toEqual([]);
+      expect(r0.stores).toBe(60);
+      expect(r0.gmo).toBe(62);
       expect([...world.klineFiles.keys()].sort()).toEqual(KEPT);
       expect(world.sent).toHaveLength(2);
-      for (const m of [1, 3]) {
+      for (const m of [3, 5]) {
+        world.gmoAsked = [];
         const r = await freshRun(at(I_SELL, m));
-        expect(r.index, `minute ${m}`).toEqual([{ p_interval: "5min", p_symbols: ["USD_JPY"], p_since: since(at(I_SELL, m)) }]);
-        expect(r.preloads, `minute ${m}`).toEqual([]);
+        expect(r.index, `minute ${m}`).toEqual([]);
+        expect(r.preloads, `minute ${m}`).toHaveLength(1);
         expect(r.one, `minute ${m}`).toEqual([]);
         expect(r.stores, `minute ${m}`).toBe(0);
-        expect(r.files, `minute ${m}`).toEqual({ memory: 0, table: 0, ended: 0, live: 2, stale: 0, direct: 6, matched: 6, mismatch: 0, fallback: 0, hole: 0, indexed: 6, index_failed: 0 });
+        // the kept files from the table (table), each used by the walk from the instance's memory (memory)
+        expect(r.files, `minute ${m}`).toEqual({ ...FILES0, memory: 60, table: 60, live: 2 });
+        expect(r.gmo, `minute ${m}`).toBe(2);
+        expect(world.gmoAsked.map(([, k]) => k).sort(), `minute ${m}`).toEqual(["20260821|ASK", "20260821|BID"]);
         expect(record(r.s), `minute ${m}`).toEqual(record(r0.s));
         expect(r.s.sent ?? 0).toBe(0);
-        // the index's answer is all the database sent for the chart: six short rows
-        expect(r.bytes, `minute ${m}`).toBeLessThan(800);
+        // the preload's answer is what the database sent for the chart: the 60 kept files
+        expect(r.bytes, `minute ${m}`).toBeGreaterThan(60 * 1_000);
       }
       expect(world.sent).toHaveLength(2);
       clean();
     });
 
-    it("the index not read: an answer of 404 (the migration not applied yet) or 500, a request that fails, rows not of its shape: index_failed 1, the run reads as v43 did (the preload, files.table), the same record; what is logged names no address", async () => {
+    it("v51: the index is never asked for, whatever it would answer (404, 500, a request that fails, rows not of its shape): the same files and record as with it working, no 'kline index failed' line; what is logged names no address", async () => {
       world.subs = [follow("userA")];
-      const r0 = await freshRun(at(I_SELL, 0));
-      const want = record(r0.s);
+      await freshRun(at(I_SELL, 0));
+      const base = await freshRun(at(I_SELL, 3));
+      expect(base.index).toEqual([]);
       const rows = () => keptIndexModel({ p_interval: "5min", p_symbols: ["USD_JPY"], p_since: "20260101" });
-      expect(rows()).toHaveLength(6);
+      // (no 5-minute file is kept: the index would hold no row of the pair at all)
+      expect(rows()).toEqual([]);
       const modes: Array<[string, () => void]> = [
         ["404", () => (world.failIndex = 404)],
         ["500", () => (world.failIndex = 500)],
         ["throw", () => (world.failIndex = "throw")],
-        ["no list", () => (world.indexRows = { rows: rows() })],
-        ["a date of 7 digits", () => (world.indexRows = [{ ...rows()[0], d: "2026070" }, ...rows().slice(1)])],
-        ["n a string", () => (world.indexRows = [{ ...rows()[0], n: String(rows()[0].n) }, ...rows().slice(1)])],
-        ["h in capitals", () => (world.indexRows = [...rows().slice(1), { ...rows()[0], h: String(rows()[0].h).toUpperCase() }])],
+        ["no list", () => (world.indexRows = { rows: [] })],
+        ["a date of 7 digits", () => (world.indexRows = [{ s: "USD_JPY", p: "ASK", d: "2026070", n: 1, h: "0000000000000000" }])],
       ];
       const errors = vi.spyOn(console, "error").mockImplementation(() => {});
       try {
@@ -2229,14 +2397,15 @@ describe("v43 the fade in the function, each pair on its own chart (the five pai
           world.indexRows = null;
           mode();
           errors.mockClear();
-          const r = await freshRun(at(I_SELL, 1));
-          expect(r.index, name).toHaveLength(1);
-          expect(r.files, name).toMatchObject({ index_failed: 1, indexed: -1, direct: 0, matched: 0, fallback: 0, table: 6, ended: 0 });
+          const r = await freshRun(at(I_SELL, 3));
+          expect(r.index, name).toEqual([]);
+          expect(r.files, name).toEqual(base.files);
+          expect(r.files, name).toMatchObject({ indexed: -1, index_failed: 0, direct: 0 });
           expect(r.preloads, name).toHaveLength(1);
           expect(r.stores, name).toBe(0);
-          expect(record(r.s), name).toEqual(want);
+          expect(record(r.s), name).toEqual(record(base.s));
           const said = errors.mock.calls.map((c) => c.map(String).join(" "));
-          expect(said.filter((x) => x.startsWith("kline index failed:")), name).toHaveLength(1);
+          expect(said.filter((x) => x.startsWith("kline index failed:")), name).toEqual([]);
           for (const x of said) expect(x, name).not.toMatch(/https?:|sb\.test|user|@/);
         }
       } finally {
@@ -2246,221 +2415,186 @@ describe("v43 the fade in the function, each pair on its own chart (the five pai
       clean();
     });
 
-    it("no index row of AUD_JPY: AUD/JPY's chart reads as v43 did (its preload, GMO's files read and kept), USD/JPY's from GMO checked; one index call for both", async () => {
+    it("v51: AUD/JPY's kept files gone: its preload finds none, and its ended files come from GMO and are kept again; USD/JPY's from its own preload; no index call (v43 to v50: no index row of AUD_JPY, its chart read as v43 did)", async () => {
       world.subs = [follow("userA"), follow("userB", "ja", "AUD/JPY")];
       const r0 = await freshRun(at(I_SELL, 0));
-      expect(r0.index).toEqual([{ p_interval: "5min", p_symbols: ["AUD_JPY", "USD_JPY"], p_since: since(at(I_SELL, 0)) }]);
-      expect(world.klineFiles.size).toBe(12);
+      expect(r0.index).toEqual([]);
+      expect([...world.klineFiles.keys()].sort()).toEqual([...keptOf("AUD_JPY"), ...KEPT].sort());
       for (const k of [...world.klineFiles.keys()]) if (k.startsWith("AUD_JPY|")) world.klineFiles.delete(k);
-      const r = await freshRun(at(I_SELL, 1));
-      expect(r.index).toHaveLength(1);
-      expect(r.files).toMatchObject({ indexed: 6, index_failed: 0, direct: 6, matched: 6, ended: 6, table: 0 });
-      expect(r.preloads).toHaveLength(1);
-      expect(r.preloads[0]).toContain("symbol=eq.AUD_JPY");
-      expect(r.stores).toBe(6);
-      expect(world.klineFiles.size).toBe(12);
+      const r = await freshRun(at(I_SELL, 3));
+      expect(r.index).toEqual([]);
+      expect(r.files).toEqual({ ...FILES0, table: 60, memory: 60, ended: 60, live: 4 });
+      expect(r.preloads).toHaveLength(2);
+      expect(r.preloads.filter((q) => q.includes("symbol=eq.AUD_JPY"))).toHaveLength(1);
+      expect(r.stores).toBe(60);
+      expect([...world.klineFiles.keys()].sort()).toEqual([...keptOf("AUD_JPY"), ...KEPT].sort());
       for (const p of ["USD/JPY", "AUD/JPY"]) expect(record(r.s, p), p).toEqual(record(r0.s, p));
       expect(record(r.s, "AUD/JPY")).toMatchObject({ signals: ["macdx:SELL"], fade: { entry: "SELL" } });
       clean();
     });
 
-    it("GMO's answer to a kept file cut short, or a close changed: mismatch, that file alone read from the table, the same record; a 503 twice: asked twice, then the kept copy; a 503 once: asked again a second later and matched, nothing read from the table", async () => {
+    it("v51: once a day's files are kept, GMO is not asked for them (the kept copies come from the preload, as v40 to v42): GMO's answer to a kept day's file made wrong (cut short, a close changed, a 503, down for maintenance) changes nothing; GMO is asked for the live file alone (v43 to v50: GMO's answer to a kept file asked for and checked, the kept copy read on a mismatch)", async () => {
       world.subs = [follow("userA")];
       const r0 = await freshRun(at(I_SELL, 0));
       const want = record(r0.s);
       expect(want).toMatchObject({ signals: ["macdx:SELL"], fade: { entry: "SELL" } });
-      const cases: Array<{ faults: Record<string, string>; files: Record<string, number>; one: string[] }> = [
-        { faults: { "20260703|BID": "short" }, files: { direct: 6, matched: 5, mismatch: 1, fallback: 1 }, one: ["20260703|BID"] },
-        { faults: { "20260703|BID": "close", "20260703|ASK": "close" }, files: { direct: 6, matched: 4, mismatch: 2, fallback: 2 }, one: ["20260703|ASK", "20260703|BID"] },
-        { faults: { "20260703|ASK": "null" }, files: { direct: 7, matched: 5, mismatch: 0, fallback: 1 }, one: ["20260703|ASK"] },
-        { faults: { "20260703|ASK": "null_once" }, files: { direct: 7, matched: 6, mismatch: 0, fallback: 0 }, one: [] },
-      ];
-      for (const c of cases) {
-        const name = JSON.stringify(c.faults);
+      for (const fault of ["short", "close", "null", "maint"]) {
         world.gmoFault.clear();
-        for (const [k, v] of Object.entries(c.faults)) world.gmoFault.set(k, v);
-        const r = await freshRun(at(I_SELL, 1));
-        expect(r.files, name).toMatchObject({ ...c.files, indexed: 6, table: 0, ended: 0, index_failed: 0 });
-        expect(r.one, name).toEqual(c.one);
-        expect(r.stores, name).toBe(0);
-        expect(record(r.s), name).toEqual(want);
+        for (const side of ["ASK", "BID"]) world.gmoFault.set(`20260820|${side}`, fault);
+        world.gmoAsked = [];
+        const r = await freshRun(at(I_SELL, 3));
+        expect(r.files, fault).toEqual({ ...FILES0, table: 60, memory: 60, live: 2 });
+        expect(world.gmoAsked.map(([, k]) => k).sort(), fault).toEqual(["20260821|ASK", "20260821|BID"]);
+        expect(r.stores, fault).toBe(0);
+        expect(record(r.s), fault).toEqual(want);
       }
       expect(world.sent).toHaveLength(1);
-      // the changed close bites: Friday's last bar (bar 827, 20:55 UTC) is in the pane of the 120 bars judged, and with
-      // its close 2.000 higher the bar would not be a SELL
-      const last = indexOf["5min"].get(Date.UTC(2026, 6, 3, 20, 55))!;
+      // the changed close would bite: the last bar of that day's file (the bar of 2026-08-20 20:00 UTC) is in the pane
+      // of the 120 bars judged, and with its close 2.000 higher the bar would not be a SELL
+      const last = indexOf["1h"].get(Date.UTC(2026, 7, 20, 20))!;
       expect(last).toBeGreaterThan(I_SELL - 120);
       const changed = closes.map((c, k) => (k === last ? Number((c + 2).toFixed(3)) : c));
       expect(fadeCloseEntryAt(changed.slice(I_SELL - 599, I_SELL + 1))?.side).not.toBe("SELL");
       clean();
     });
 
-    it("a warm instance keeps what it read (GMO's answers equal to the copies, and a kept copy read for an answer that differed): at the next close nothing of it is asked for again, from GMO or the table", async () => {
+    it("a warm instance keeps what it read: at the next hour's close nothing of the ended files is asked for again, from GMO or the table (v51: the 1-hour chart's preload is held for the instance)", async () => {
       world.subs = [follow("userA")];
       await freshRun(at(I_SELL, 0));
-      world.gmoFault.set("20260703|BID", "close");
       const h = await instance();
-      const r1 = await run(h, at(I_SELL, 1));
-      expect(r1.files).toMatchObject({ direct: 6, matched: 5, mismatch: 1, fallback: 1 });
-      // the next bar's close (the fault still on): the six ended files from this instance's memory
-      const r5 = await run(h, at(I_SELL + 1, 0));
-      expect(judged(r5.s)).toMatchObject({ newest: iso(times[I_SELL + 1]), bars: 600 });
-      expect(r5.files).toMatchObject({ memory: 6, direct: 0, matched: 0, mismatch: 0, fallback: 0, table: 0, ended: 0 });
-      expect(r5.one).toEqual([]);
-      expect(r5.stores).toBe(0);
+      const r3 = await run(h, at(I_SELL, 3));
+      expect(r3.files).toEqual({ ...FILES0, table: 60, memory: 60, live: 2 });
+      // the next hour's close: the 60 ended files from this instance's memory, the live file from GMO
+      const r6 = await run(h, at(I_SELL + 1, 0));
+      expect(judged(r6.s)).toMatchObject({ newest: iso(htimes[I_SELL + 1]), bars: 600 });
+      expect(r6.files).toEqual({ ...FILES0, memory: 60, live: 2 });
+      expect(r6.gets).toEqual([]);
+      expect(r6.stores).toBe(0);
+      expect(r6.gmo).toBe(2);
+      expect(r6.index).toEqual([]);
       clean();
     });
 
-    it("a file not kept: read from GMO and stored once (v43's way for it), the others checked; the next fresh run finds it in the index and stores nothing", async () => {
+    it("a file not kept: read from GMO and stored once (v40 to v42's way for it, as v43's), the others from the preload; the next fresh run finds it in its preload and stores nothing", async () => {
       world.subs = [follow("userA")];
       const r0 = await freshRun(at(I_SELL, 0));
-      world.klineFiles.delete("USD_JPY|ASK|5min|20260703");
-      const r1 = await freshRun(at(I_SELL, 1));
-      expect(r1.files).toMatchObject({ indexed: 5, direct: 5, matched: 5, ended: 1, fallback: 0, table: 0 });
-      expect(r1.stores).toBe(1);
-      expect([...world.klineFiles.keys()].sort()).toEqual(KEPT);
+      world.klineFiles.delete("USD_JPY|ASK|1hour|20260814");
+      world.gmoAsked = [];
       const r3 = await freshRun(at(I_SELL, 3));
-      expect(r3.files).toMatchObject({ indexed: 6, direct: 6, matched: 6, ended: 0 });
-      expect(r3.stores).toBe(0);
-      for (const r of [r1, r3]) expect(record(r.s)).toEqual(record(r0.s));
+      expect(r3.files).toEqual({ ...FILES0, table: 59, memory: 59, ended: 1, live: 2 });
+      expect(world.gmoAsked.map(([, k]) => k).sort()).toEqual(["20260814|ASK", "20260821|ASK", "20260821|BID"]);
+      expect(r3.stores).toBe(1);
+      expect([...world.klineFiles.keys()].sort()).toEqual(KEPT);
+      const r5 = await freshRun(at(I_SELL, 5));
+      expect(r5.files).toEqual({ ...FILES0, table: 60, memory: 60, live: 2 });
+      expect(r5.stores).toBe(0);
+      for (const r of [r3, r5]) expect(record(r.s)).toEqual(record(r0.s));
       clean();
     });
 
-    it("past the 30 s guard (GMO slow) or GMO down for maintenance partway: the kept files left come from the table, the same record", async () => {
+    it("v51: a file not kept that GMO does not give (a 503 every time): a hole (files.hole), the chart not judged this run (unavailable), nobody mailed, nothing kept for that file; GMO giving it at the next due minute, a fresh instance judges as a clean run (without the guard the walk read an older day in its place)", async () => {
       world.subs = [follow("userA")];
       const r0 = await freshRun(at(I_SELL, 0));
-      // GMO's answer to the first ended file comes 31 s late: that day's two files were asked for before it came (and
-      // are GMO's), the four after it are the table's
-      world.gmoDelayOnce = KLINE_DIRECT_BUDGET_MS + 1_000;
-      const slow = await freshRun(at(I_SELL, 1));
-      expect(slow.files).toMatchObject({ direct: 2, matched: 2, mismatch: 0, fallback: 4, indexed: 6 });
-      expect(slow.one).toEqual(["20260702|ASK", "20260702|BID", "20260703|ASK", "20260703|BID"]);
-      expect(record(slow.s)).toEqual(record(r0.s));
-      // down for maintenance at the first ended file (its other side already asked for): the rest from the table
-      world.gmoFault.set("20260704|BID", "maint");
-      const maint = await freshRun(at(I_SELL, 3));
-      expect(maint.files).toMatchObject({ direct: 2, matched: 1, mismatch: 0, fallback: 5 });
-      expect(maint.one).toEqual(["20260702|ASK", "20260702|BID", "20260703|ASK", "20260703|BID", "20260704|BID"]);
-      expect(record(maint.s)).toEqual(record(r0.s));
-      clean();
-    });
-
-    // ---- (the fixer's) the faults the scenarios above leave out: a kept file's read alone failing, the index's failure
-    // kept for the run, the time between GMO's two tries, the run's deadline
-
-    // USD/JPY's kept 5-minute files of the eight days before `t`, both sides, as the runs of those days kept them
-    const seed = (t: number) => {
-      clock = t;
-      for (let d = 1; d <= 8; d++) {
-        const key = jstDayKey(t - d * 24 * H);
-        if (!klineFileEnded(key, t)) continue;
-        for (const side of ["BID", "ASK"]) world.klineFiles.set(`USD_JPY|${side}|5min|${key}`, { symbol: "USD_JPY", price_type: side, interval: "5min", date_key: key, body: gmoFile("5min", side, key) });
-      }
-    };
-    // two closes on Thursday 2026-07-09 that Wednesday's file (JST 20260708: 2026-07-07 21:00 to 07-08 21:00 UTC) left
-    // out of the read would change: at 00:35 UTC a SELL, none without that day; at 00:25 none, a SELL without it (v49,
-    // at 100%; up to v48, at 96%, the bar at 00:20)
-    const I35 = indexOf["5min"].get(Date.UTC(2026, 6, 9, 0, 35))!;
-    const I20 = indexOf["5min"].get(Date.UTC(2026, 6, 9, 0, 25))!;
-    const withoutWednesday = (i: number) => {
-      const lo = Date.UTC(2026, 6, 7, 21);
-      const hi = Date.UTC(2026, 6, 8, 21);
-      return fadeCloseEntryAt(closes.filter((_, k) => k <= i && !(times[k] >= lo && times[k] < hi)).slice(-600))?.side ?? null;
-    };
-
-    it("a kept file that neither GMO nor the table gave (GMO a 503 twice, down for maintenance from its answer on, or not asked past the 30 s guard; and its read alone failing, a 500 or the request): the chart is not judged and nobody is mailed (the walk would go on to an older day and judge 600 bars with a day left out); the next due minute, fresh and nothing failing, judges and mails as a clean run", async () => {
-      expect([entryAt(I35)?.side ?? null, withoutWednesday(I35)]).toEqual(["SELL", null]);
-      expect([entryAt(I20)?.side ?? null, withoutWednesday(I20)]).toEqual([null, "SELL"]);
-      const cases: Array<{ name: string; set: () => void; error: string }> = [
-        { name: "a 503 twice, its read a 500", set: () => (world.gmoFault.set("20260708|ASK", "null"), world.failKept.set("20260708|ASK", 500)), error: "unavailable" },
-        { name: "a 503 twice, its read failing", set: () => (world.gmoFault.set("20260708|ASK", "null"), world.failKept.set("20260708|ASK", "throw")), error: "unavailable" },
-        { name: "maintenance from its answer on, its read a 500", set: () => (world.gmoFault.set("20260708|ASK", "maint"), world.failKept.set("20260708|ASK", 500)), error: "maintenance" },
-        // (Wednesday's two files were asked for before GMO's slow answer came, Tuesday's after it: not asked)
-        { name: "past the 30 s guard, its read a 500", set: () => ((world.gmoDelayOnce = KLINE_DIRECT_BUDGET_MS + 1_000), world.failKept.set("20260707|ASK", 500)), error: "unavailable" },
-      ];
+      world.sent.length = 0;
+      world.klineFiles.delete("USD_JPY|ASK|1hour|20260814");
+      world.klineFiles.delete("USD_JPY|BID|1hour|20260814");
+      world.gmoFault.set("20260814|ASK", "null");
+      world.gmoFault.set("20260814|BID", "null");
       const errors = vi.spyOn(console, "error").mockImplementation(() => {});
       try {
-        for (const i of [I35, I20]) {
-          resetWorld();
-          world.subs = [follow("userA")];
-          seed(at(i, 3));
-          const want = await freshRun(at(i, 3));
-          expect(judged(want.s)?.signals, iso(times[i])).toEqual(entryAt(i)?.side === "SELL" ? ["macdx:SELL"] : []);
-          expect(want.files).toMatchObject({ hole: 0, fallback: 0, mismatch: 0 });
-          const wantMails = mails();
-          for (const c of cases) {
-            const name = `${iso(times[i])} ${c.name}`;
-            resetWorld();
-            world.subs = [follow("userA")];
-            seed(at(i, 1));
-            c.set();
-            errors.mockClear();
-            const r1 = await freshRun(at(i, 1));
-            expect(readOf(r1.s), name).toEqual({ pair: "USD/JPY", interval: "5min", error: c.error });
-            expect(r1.files.hole, name).toBe(1);
-            expect(r1.stores, name).toBe(0);
-            expect(world.sent, name).toEqual([]);
-            for (const x of errors.mock.calls.map((m) => m.map(String).join(" "))) expect(x, name).not.toMatch(/https?:|sb\.test|user|@/);
-            world.gmoFault.clear();
-            world.failKept.clear();
-            world.gmoDelayOnce = 0;
-            const r3 = await freshRun(at(i, 3));
-            expect(r3.files, name).toMatchObject({ hole: 0, fallback: 0 });
-            expect(record(r3.s), name).toEqual(record(want.s));
-            expect(mails(), name).toEqual(wantMails);
-          }
-        }
+        const r3 = await freshRun(at(I_SELL, 3));
+        expect(r3.files.hole).toBeGreaterThan(0);
+        const read = (r3.s.reads as Array<Record<string, unknown>>).find((x) => x.pair === "USD/JPY" && x.interval === "1h");
+        expect(read).toMatchObject({ pair: "USD/JPY", interval: "1h", error: "unavailable" });
+        expect(read).not.toHaveProperty("fade");
+        expect(world.sent).toHaveLength(0);
+        expect(world.klineFiles.has("USD_JPY|ASK|1hour|20260814")).toBe(false);
+        expect(world.klineFiles.has("USD_JPY|BID|1hour|20260814")).toBe(false);
       } finally {
         errors.mockRestore();
       }
+      world.gmoFault.clear();
+      const r5 = await freshRun(at(I_SELL, 5));
+      expect(r5.files.hole).toBe(0);
+      expect(record(r5.s)).toEqual(record(r0.s));
+      expect(world.sent).toHaveLength(0);
       clean();
     });
 
-    it("GMO's answer to a kept file differing (a close changed) and that file's read alone failing (a 500, or the request): GMO's answer is judged, not stored, as v43 judged GMO's answers when its preload failed (the same record), no hole", async () => {
+    it("the preload's read failing (a 500): every ended file the walk needs is read from GMO (and kept again), the same record; what is logged names no address", async () => {
+      world.subs = [follow("userA")];
+      const r0 = await freshRun(at(I_SELL, 0));
+      world.failPreload = true;
       const errors = vi.spyOn(console, "error").mockImplementation(() => {});
       try {
-        for (const fail of [500, "throw"] as const) {
-          // v43's way: the index failing (404), the preload's read failing too, every ended file GMO's (and kept)
-          resetWorld();
-          world.subs = [follow("userA")];
-          seed(at(I35, 1));
-          world.gmoFault.set("20260708|ASK", "close");
-          world.failIndex = 404;
-          world.failPreload = true;
-          const v43 = await freshRun(at(I35, 1));
-          expect(v43.files).toMatchObject({ index_failed: 1, table: 0, direct: 0 });
-          expect(judged(v43.s)).toMatchObject({ bars: 600 });
-          // the direct way
-          resetWorld();
-          world.subs = [follow("userA")];
-          seed(at(I35, 1));
-          world.gmoFault.set("20260708|ASK", "close");
-          world.failKept.set("20260708|ASK", fail);
-          const r = await freshRun(at(I35, 1));
-          expect(r.files, String(fail)).toMatchObject({ mismatch: 1, fallback: 0, hole: 0, index_failed: 0 });
-          expect(r.one, String(fail)).toEqual(["20260708|ASK"]);
-          expect(r.stores, String(fail)).toBe(0);
-          expect(record(r.s), String(fail)).toEqual(record(v43.s));
-        }
+        const r = await freshRun(at(I_SELL, 3));
+        expect(r.preloads).toHaveLength(1);
+        expect(r.files).toEqual({ ...FILES0, ended: 60, live: 2 });
+        expect(r.stores).toBe(60);
+        expect(r.gmo).toBe(62);
+        expect(record(r.s)).toEqual(record(r0.s));
+        const said = errors.mock.calls.map((c) => c.map(String).join(" "));
+        expect(said).toContain("read failed: gmo_kline_files 500");
+        for (const x of said) expect(x).not.toMatch(/https?:|sb\.test|user|@/);
       } finally {
         errors.mockRestore();
       }
+      expect([...world.klineFiles.keys()].sort()).toEqual(KEPT);
+      expect(world.sent).toHaveLength(1);
       clean();
     });
 
-    it("the index not read, two of the five pairs' charts followed: it is asked for once a run (its failure kept for the run as its rows are), and each chart reads as v43 did", async () => {
+    it("GMO down for maintenance at the first read of the hour (nothing kept): the chart is not judged (maintenance), nothing kept, nobody mailed; the next due minute, a fresh instance with GMO up, judges and mails as a clean run (v43 to v50: maintenance partway through the direct way's files)", async () => {
+      world.subs = [follow("userA")];
+      for (const side of ["ASK", "BID"]) world.gmoFault.set(`20260821|${side}`, "maint");
+      const r0 = await freshRun(at(I_SELL, 0));
+      expect(readOf(r0.s)).toEqual({ pair: "USD/JPY", interval: "1h", error: "maintenance" });
+      expect(r0.stores).toBe(0);
+      expect(world.sent).toEqual([]);
+      expect(world.alerts).toEqual([]);
+      world.gmoFault.clear();
+      const r3 = await freshRun(at(I_SELL, 3));
+      expect(judged(r3.s)).toMatchObject({ newest: iso(htimes[I_SELL]), bars: 600, signals: ["macdx:SELL"], fade: { fresh: true, entry: "SELL", price: bid(closes[I_SELL]) } });
+      expect(r3.files).toEqual({ ...FILES0, ended: 60, live: 2 });
+      expect(mails()).toEqual([`userA: ${subjectJa("ドル/円", "SELL")}`]);
+      clean();
+    });
+
+    it("GMO's 503 on the live file (the hour's newest bars): the read lacks them, so its newest bar is not the hour's close and the chart is not judged (not_yet), nobody mailed; the next due minute, a fresh instance, judges and mails (v43 to v50: GMO's 503 on a kept 5-minute file, tried again a second later)", async () => {
+      world.subs = [follow("userA")];
+      // the hour before (05:00 UTC's close, no entry): the ended files kept, as the runs of the day keep them
+      expect(entryAt(I_SELL - 1)).toBeNull();
+      await freshRun(at(I_SELL - 1, 0));
+      expect([...world.klineFiles.keys()].sort()).toEqual(KEPT);
+      for (const side of ["ASK", "BID"]) world.gmoFault.set(`20260821|${side}`, "null");
+      const r0 = await freshRun(at(I_SELL, 0));
+      // (the walk went one JST day further back, Thursday 2026-07-16's, read from GMO and kept)
+      expect(readOf(r0.s)).toEqual({ pair: "USD/JPY", interval: "1h", skipped: "not_yet", newest: "2026-08-20T20:00:00.000Z" });
+      expect(world.sent).toEqual([]);
+      expect(world.alerts).toEqual([]);
+      world.gmoFault.clear();
+      const r3 = await freshRun(at(I_SELL, 3));
+      expect(judged(r3.s)).toMatchObject({ newest: iso(htimes[I_SELL]), bars: 600, signals: ["macdx:SELL"], fade: { fresh: true, entry: "SELL", price: bid(closes[I_SELL]) } });
+      expect(mails()).toEqual([`userA: ${subjectJa("ドル/円", "SELL")}`]);
+      clean();
+    });
+
+    it("the index made to fail, two of the five pairs' charts followed: it is not asked for (v43 to v50: asked once a run, its failure kept for the run, each chart then read as v43's first build did); each chart reads its own preload, the same records", async () => {
       world.subs = [follow("userA"), follow("userB", "ja", "AUD/JPY")];
       const r0 = await freshRun(at(I_SELL, 0));
+      expect(r0.files).toEqual({ ...FILES0, ended: 120, live: 4 });
       const errors = vi.spyOn(console, "error").mockImplementation(() => {});
       try {
         for (const mode of [404, 500, "throw", "rows"] as const) {
           world.failIndex = mode === "rows" ? null : mode;
           world.indexRows = mode === "rows" ? { rows: [] } : null;
-          const r = await freshRun(at(I_SELL, 1));
-          expect(r.index, String(mode)).toHaveLength(1);
-          expect(r.files, String(mode)).toMatchObject({ index_failed: 1, indexed: -1, direct: 0, table: 12 });
+          errors.mockClear();
+          const r = await freshRun(at(I_SELL, 3));
+          expect(r.index, String(mode)).toEqual([]);
+          expect(r.files, String(mode)).toEqual({ ...FILES0, table: 120, memory: 120, live: 4 });
           expect(r.preloads, String(mode)).toHaveLength(2);
           for (const p of ["USD/JPY", "AUD/JPY"]) expect(record(r.s, p), `${mode} ${p}`).toEqual(record(r0.s, p));
+          expect(errors.mock.calls.map((c) => c.map(String).join(" ")).filter((x) => x.startsWith("kline index failed:")), String(mode)).toEqual([]);
         }
       } finally {
         errors.mockRestore();
@@ -2468,46 +2602,36 @@ describe("v43 the fade in the function, each pair on its own chart (the five pai
       clean();
     });
 
-    it("GMO's 503 once: the second try a second (STALE_RETRY_MS) after the first, not at once", async () => {
-      world.subs = [follow("userA")];
-      await freshRun(at(I_SELL, 0));
-      world.gmoFault.set("20260703|ASK", "null_once");
-      world.gmoAsked = [];
-      const r = await freshRun(at(I_SELL, 1));
-      expect(r.files).toMatchObject({ direct: 7, matched: 6, fallback: 0 });
-      const tries = world.gmoAsked.filter(([, k]) => k === "20260703|ASK").map(([t]) => t);
-      expect(tries).toHaveLength(2);
-      expect(tries[1] - tries[0]).toBeGreaterThanOrEqual(STALE_RETRY_MS);
-      clean();
-    });
-
-    it("the index read late in a slow run (at some 89 s of the 90 s budget, FETCH_BUDGET_MS) and GMO a 503 on the first kept day: no try of a kept file past the run's deadline (the 30 s guard ends there too), its kept copies from the table, the chart judged as a clean run", async () => {
+    it("GMO slow (its answer to the first ended file some 89 s late) runs the read into the run's 90 s budget (FETCH_BUDGET_MS): no GMO request begun past it, the chart not judged, nobody mailed, the files read before it kept; the next due minute, a fresh instance, judges and mails as a clean run (v43 to v50: the index read late in a slow run, the direct way's tries stopped at the deadline)", async () => {
       const BUDGET = 90_000;
       expect(readFileSync("supabase/functions/signal-alerts/index.ts", "utf8")).toContain("const FETCH_BUDGET_MS = 90_000;");
       world.subs = [follow("userA")];
-      const r0 = await freshRun(at(I_SELL, 0));
-      const start = at(I_SELL, 1);
-      world.indexDelay = BUDGET - 1_000;
-      for (const side of ["ASK", "BID"]) world.gmoFault.set(`20260704|${side}`, "null");
-      world.gmoAsked = [];
-      const r = await freshRun(start);
-      const kept = new Set(KEPT.map((k) => `${k.split("|")[3]}|${k.split("|")[1]}`));
-      const asked = world.gmoAsked.filter(([, k]) => kept.has(k));
-      expect(asked.length).toBeGreaterThan(0);
-      // (past it as the code says it, Date.now() > deadline; a try begun before it may wait its turn, GMO_GAP_MS, to it)
-      for (const [t, k] of asked) expect(t - start, k).toBeLessThanOrEqual(BUDGET);
-      // the 503's files not asked again (their second tries would come past the deadline) but read from the table;
-      // Friday's asked for at the deadline, GMO's; Thursday's, at it, not asked: the table's
-      expect(asked.filter(([, k]) => k.startsWith("20260704|"))).toHaveLength(2);
-      expect(asked.filter(([, k]) => k.startsWith("20260702|"))).toEqual([]);
-      expect(r.files).toMatchObject({ direct: 4, matched: 2, fallback: 4, hole: 0 });
-      expect(r.one).toEqual(["20260702|ASK", "20260702|BID", "20260704|ASK", "20260704|BID"]);
-      expect(record(r.s)).toEqual(record(r0.s));
+      world.gmoDelayOnce = BUDGET - 1_000;
+      const start = at(I_SELL, 0);
+      const r0 = await freshRun(start);
+      expect(readOf(r0.s)).toEqual({ pair: "USD/JPY", interval: "1h", error: "unavailable" });
+      // the walk (fetchRecentQuotes) checks the deadline once a JST day, and GMO's pacing (GMO_GAP_MS) may hold the two
+      // requests of a day begun before it up to two gaps past it (v43's direct way checked each try against it); no day
+      // is begun after it: the live day, then Thursday's to Tuesday's (2026-08-20 to 08-18), and no older one
+      expect(readFileSync("supabase/functions/signal-alerts/index.ts", "utf8")).toContain("const GMO_GAP_MS = 200;");
+      for (const [t, k] of world.gmoAsked) expect(t - start, k).toBeLessThanOrEqual(BUDGET + 2 * 200);
+      expect([...new Set(world.gmoAsked.map(([, k]) => k.split("|")[0]))]).toEqual(["20260821", "20260820", "20260819", "20260818"]);
+      expect(world.sent).toEqual([]);
+      expect(world.alerts).toEqual([]);
+      // (the three ended days read before it, both sides, kept)
+      expect(r0.stores).toBe(6);
+      const r3 = await freshRun(at(I_SELL, 3));
+      expect(judged(r3.s)).toMatchObject({ newest: iso(htimes[I_SELL]), bars: 600, signals: ["macdx:SELL"], fade: { fresh: true, entry: "SELL", price: bid(closes[I_SELL]) } });
+      expect(mails()).toEqual([`userA: ${subjectJa("ドル/円", "SELL")}`]);
       clean();
     });
 
-    it("the 1-hour charts, the sharp rise and a 15-minute chart never ask for the index (they read as v43 did); at minutes 2 and 4 nothing is asked for", async () => {
+    it("no chart asks for the index: the pairs' 1-hour fade (v51), the 1-hour ULTRA, the sharp rise and a 15-minute chart (they read as v43 did, the preload); isKlineDirectChart is false for every pair and chart; at minutes 1, 2 and 4 after the hour, the pairs' 1-hour charts followed, nothing is asked for", async () => {
+      for (const p of [...MACDH_PAIRS, "GBP/JPY"]) {
+        for (const iv of ["1min", "5min", "15min", "30min", "1h", "4h", "1day"]) expect(isKlineDirectChart(p, iv), `${p} ${iv}`).toBe(false);
+      }
       world.subs = [
+        follow("userD"),
         { user_id: "userA", pair: "USD/JPY", interval: "1h", lang: "ja", rule: "ultra" },
         { user_id: "userB", pair: "USD/JPY", interval: "1h", lang: "ja", rule: "spike" },
         { user_id: "userC", pair: "AUD/JPY", interval: "15min", lang: "ja", rule: "emarm" },
@@ -2516,6 +2640,7 @@ describe("v43 the fade in the function, each pair on its own chart (the five pai
       expect(gmoIntervalsDue(t)).toEqual(expect.arrayContaining(["5min", "15min", "1h"]));
       const r = await freshRun(t);
       expect(readOf(r.s, "USD/JPY", "1h")).toMatchObject({ bars: 600 });
+      expect(judged(r.s)).toMatchObject({ newest: iso(htimes[G_SELL]), fade: { fresh: true } });
       expect(readOf(r.s, "AUD/JPY", "15min")).toBeDefined();
       expect((r.s.reads ?? []).some((x) => x.spike === true)).toBe(true);
       expect(world.indexCalls).toEqual([]);
@@ -2523,10 +2648,10 @@ describe("v43 the fade in the function, each pair on its own chart (the five pai
       expect(r.preloads.length).toBeGreaterThan(0);
       // (the sharp rise's own table, public.spike_ranges, is not faked here)
       expect(world.unrouted.every((x) => x.includes("spike_ranges"))).toBe(true);
-      // minutes 2 and 4 after a 5-minute close, the five pairs' chart followed: nothing asked for
+      // minutes 1, 2 and 4 after an hourly close, two of the pairs' 1-hour charts followed: nothing asked for
       resetWorld();
       world.subs = [follow("userA"), follow("userB", "ja", "AUD/JPY")];
-      for (const m of [2, 4]) {
+      for (const m of [1, 2, 4]) {
         const q = await freshRun(at(I_SELL, m));
         expect(q.index, `minute ${m}`).toEqual([]);
         expect(q.gets, `minute ${m}`).toEqual([]);
@@ -2535,57 +2660,75 @@ describe("v43 the fade in the function, each pair on its own chart (the five pai
       clean();
     });
 
-    it("the egress guard: over the 36 due minutes of an hour, each on a fresh instance, the 5-minute charts of the four pairs on them followed (v46: EUR/JPY on 15 minutes), the database sends at most some 6 KB a run for them (the index and any kept copy) after the first; v43's way (the index failing) some 100 KB or more", async () => {
-      const five = ["USD/JPY", "AUD/USD", "AUD/JPY", "EUR/USD"];
-      const hour = Array.from({ length: 60 }, (_, m) => Date.UTC(2026, 6, 6, 3, m, 1)).filter((t) => [0, 1, 3].includes(new Date(t).getUTCMinutes() % 5));
-      expect(hour).toHaveLength(36);
-      const bytesOf = async (failIndex: number | null) => {
-        resetWorld();
-        world.subs = five.map((p) => follow("userA", "ja", p));
-        world.failIndex = failIndex;
-        const out: number[] = [];
-        for (const t of hour) out.push((await freshRun(t)).bytes);
-        return out;
-      };
-      const direct = await bytesOf(null);
-      expect(Math.max(...direct.slice(1))).toBeLessThanOrEqual(6_000);
-      // (the index holds the four symbols' kept files: USD/JPY's and AUD/JPY's, and the others' empty ones here)
-      expect(Math.min(...direct.slice(1))).toBeGreaterThan(1_000);
-      const v43 = await bytesOf(404);
-      expect(Math.min(...v43.slice(1))).toBeGreaterThan(100_000);
+    it("v51, the reads of an hour: each minute on a fresh instance, the five pairs' 1-hour charts followed (their files kept by the hour before): the charts are read at minutes 0, 3 and 5 only (v43 to v50: the five pairs' 5-minute charts at 36 minutes an hour), each of the three reading every pair's kept files once (five preloads, the same files) and GMO's live files; the other 57 minutes ask the database and GMO for nothing of them; no run asks for the index", async () => {
+      const five = ["USD/JPY", "EUR/JPY", "AUD/JPY", "EUR/USD", "AUD/USD"];
+      world.subs = five.map((p) => follow("userA", "ja", p));
+      // the hour before (05:00 UTC's close, no entry on any of the five here: the same waves): the ended files kept
+      await freshRun(at(I_SELL - 1, 0));
+      expect(world.klineFiles.size).toBe(5 * 60);
+      const out: Array<Awaited<ReturnType<typeof run>>> = [];
+      for (let m = 0; m < 60; m++) out.push(await freshRun(at(I_SELL, m)));
+      const read = out.flatMap((r, m) => (r.gets.length > 0 || r.gmo > 0 ? [m] : []));
+      expect(read).toEqual([0, 3, 5]);
+      for (const r of out) expect(r.index).toEqual([]);
+      for (const m of [0, 3, 5]) {
+        expect(out[m].preloads, `minute ${m}`).toHaveLength(5);
+        expect(out[m].one, `minute ${m}`).toEqual([]);
+        expect(out[m].files, `minute ${m}`).toEqual({ ...FILES0, table: 5 * 60, memory: 5 * 60, live: 5 * 2 });
+        expect(out[m].gmo, `minute ${m}`).toBe(5 * 2);
+        expect(out[m].stores, `minute ${m}`).toBe(0);
+        expect(out[m].bytes, `minute ${m}`).toBe(out[0].bytes);
+        for (const p of five) expect(judged(out[m].s, p), `minute ${m} ${p}`).toMatchObject({ newest: iso(htimes[I_SELL]), bars: 600, signals: ["macdx:SELL"] });
+      }
+      // (the database's answers to the three reads: the kept files of the five pairs' preloads, made-up bars here)
+      expect(out[0].bytes).toBeGreaterThan(5 * 60 * 1_000);
+      for (const m of [1, 2, 4, ...Array.from({ length: 54 }, (_, k) => k + 6)]) expect(out[m].bytes, `minute ${m}`).toBe(0);
+      // each pair's SELL mailed once
+      expect(world.sent).toHaveLength(5);
       clean();
     }, 120_000);
 
-    it("A/B over a trading day: every due minute from Tuesday 12:00 UTC to Wednesday 12:00 UTC (across GMO's roll at 21:00 UTC and 00:00 UTC, when a day's file ends), every run on a fresh instance, USD/JPY's and AUD/JPY's 5-minute charts followed: the index failing (v43's way) and read (the direct way) give the same records (bars, newest, signals, fade), the same mails and the same kept files", async () => {
-      const from = Date.UTC(2026, 6, 7, 12, 0);
+    it("v51, a trading day of the 1-hour charts: every due minute from Tuesday 2026-08-25 12:00 UTC to Wednesday 12:00 UTC (across GMO's roll at 21:00 UTC and 00:00 UTC, when a day's file ends), every run on a fresh instance, USD/JPY's and AUD/JPY's 1-hour charts followed: the index failing or not gives the same records, mails and kept files (it is never asked for); each run reads its kept files from the table and GMO's newest; the day that ended at 00:00 UTC read from GMO once and kept (4 files); every close judged at its three reads; the two BUYs of the day (01:00 and 07:00 UTC) mailed once to each follower (v43 to v50: A/B of the 5-minute direct way against v43's preload)", async () => {
+      const from = Date.UTC(2026, 7, 25, 12, 0);
       const minutes: number[] = [];
-      for (let t = from; t < from + 24 * H; t += MIN) if ([0, 1, 3].includes(new Date(t).getUTCMinutes() % 5)) minutes.push(t + 1_000);
-      expect(minutes).toHaveLength(864);
+      for (let t = from; t < from + 24 * H; t += MIN) if ([0, 3, 5].includes(new Date(t).getUTCMinutes())) minutes.push(t + 1_000);
+      expect(minutes).toHaveLength(72);
+      // the BUYs of the day: the 1-hour bars opened 2026-08-26 00:00 and 06:00 UTC
+      expect(entryAt(I_BUY)?.side).toBe("BUY");
+      expect(entryAt(958)?.side).toBe("BUY");
+      expect([iso(htimes[I_BUY]), iso(htimes[958])]).toEqual(["2026-08-26T00:00:00.000Z", "2026-08-26T06:00:00.000Z"]);
       const sequence = async (failIndex: number | null) => {
         resetWorld();
         world.subs = [follow("userA"), follow("userC", "en", "AUD/JPY")];
-        // the files kept by then: every ended file of the eight days before
+        // the files kept by then: every ended 1-hour file of the 40 days before
         clock = from;
-        for (let d = 1; d <= 8; d++) {
+        for (let d = 1; d <= 40; d++) {
           const key = jstDayKey(from - d * 24 * H);
           if (!klineFileEnded(key, from)) continue;
           for (const symbol of ["USD_JPY", "AUD_JPY"]) {
-            for (const side of ["BID", "ASK"]) world.klineFiles.set(`${symbol}|${side}|5min|${key}`, { symbol, price_type: side, interval: "5min", date_key: key, body: gmoFile("5min", side, key) });
+            for (const side of ["BID", "ASK"]) world.klineFiles.set(`${symbol}|${side}|1hour|${key}`, { symbol, price_type: side, interval: "1hour", date_key: key, body: gmoFile("1h", side, key) });
           }
         }
         world.failIndex = failIndex;
         const records: unknown[] = [];
-        const sums: Record<string, number> = { direct: 0, matched: 0, table: 0, ended: 0, fallback: 0, mismatch: 0, index_failed: 0 };
+        const sums: Record<string, number> = { direct: 0, matched: 0, table: 0, ended: 0, fallback: 0, mismatch: 0, index_failed: 0, hole: 0 };
+        let indexed = 0;
         for (const t of minutes) {
           const s = await fresh(t);
           records.push(["USD/JPY", "AUD/JPY"].map((p) => record(s, p) ?? null));
-          for (const k of Object.keys(sums)) sums[k] += (s.files as Record<string, number>)[k];
+          const f = s.files as Record<string, number>;
+          for (const k of Object.keys(sums)) sums[k] += f[k];
+          if (f.indexed !== -1) indexed++;
+          // every run read its kept files from the table
+          expect(f.table, new Date(t).toISOString()).toBeGreaterThan(0);
         }
         return {
           records,
           sums,
+          indexed,
           mails: world.sent.map((m) => [m.to, m.subject, m.text]),
           kept: [...world.klineFiles.entries()].map(([k, v]) => [k, JSON.stringify((v.body as Row).data)]).sort(),
+          indexCalls: world.indexCalls.length,
         };
       };
       const a = await sequence(404);
@@ -2593,18 +2736,22 @@ describe("v43 the fade in the function, each pair on its own chart (the five pai
       expect(b.records).toEqual(a.records);
       expect(b.mails).toEqual(a.mails);
       expect(b.kept).toEqual(a.kept);
-      // each way was the one meant: v43's read its kept files from the table every run, the direct one from GMO, and
-      // both read the day that ended at 00:00 UTC from GMO once and kept it (4 files)
-      expect(a.sums).toMatchObject({ direct: 0, matched: 0, index_failed: 864, ended: 4 });
-      expect(a.sums.table).toBeGreaterThan(864 * 8);
-      expect(b.sums).toMatchObject({ table: 0, mismatch: 0, fallback: 0, index_failed: 0, ended: 4 });
-      expect(b.sums.matched).toBe(b.sums.direct);
-      expect(b.sums.direct).toBeGreaterThan(864 * 4);
-      // the day held judgments (both charts at each 5-minute close's three reads) and emails to compare
+      for (const x of [a, b]) {
+        expect(x.indexCalls).toBe(0);
+        expect(x.indexed).toBe(0);
+        // nothing of the direct way; the day that ended at 00:00 UTC read from GMO once and kept (both sides, two pairs)
+        expect(x.sums).toMatchObject({ direct: 0, matched: 0, mismatch: 0, fallback: 0, hole: 0, index_failed: 0, ended: 4 });
+        expect(x.sums.table).toBeGreaterThan(72 * 2 * 50);
+      }
+      // the day held judgments (both charts at each hourly close's three reads) and emails to compare
       const judgedReads = (a.records as Array<Array<Read | null>>).flat().filter((r) => r !== null && typeof r.fade === "object");
-      expect(judgedReads.length).toBe(2 * 864);
-      expect(a.mails.length).toBeGreaterThan(0);
-      expect(new Set(a.mails.map((m) => m[0])).size).toBe(2);
+      expect(judgedReads.length).toBe(2 * 72);
+      expect(a.mails.map((m) => [m[0], m[1]])).toEqual([
+        ["userA@example.test", subjectJa("ドル/円", "BUY")],
+        ["userC@example.test", subjectEn("AUD/JPY", "BUY")],
+        ["userA@example.test", subjectJa("ドル/円", "BUY")],
+        ["userC@example.test", subjectEn("AUD/JPY", "BUY")],
+      ]);
       clean();
     }, 600_000);
   });
@@ -2659,9 +2806,10 @@ describe("v43 the function's code, read as text", () => {
   // v43: the five pairs' fade on 5-minute bars, gold's kept on 1-hour bars; v44 changed one share's chart only, 7267.T's
   // 5-minute bars, stocks.ts; the date is set again at the release)
   // v46: EUR/JPY's fade on its 15-minute chart; v47 changed the shares' due closes only (stocks.ts US_EARLY_CLOSES);
-  // v48 gold on its 30-minute chart; v49 every fade at 100%; v50 gold on its 1-hour chart again
-  it("is v50 (the pairs' fade as v46 at v49's 100%; gold on its 1-hour chart again, as up to v47)", () => {
-    expect(fn).toContain('const FUNCTION_VERSION = "signal-alerts-v50-2026-12-07";');
+  // v48 gold on its 30-minute chart; v49 every fade at 100%; v50 gold on its 1-hour chart again; v51 the five pairs' fade
+  // on their 1-hour chart too
+  it("is v51 (the five pairs' fade on their 1-hour chart, at v49's 100%; gold on its 1-hour chart as v50)", () => {
+    expect(fn).toContain('const FUNCTION_VERSION = "signal-alerts-v51-2026-12-08";');
   });
 
   it("the fade is judged in its own try / catch after the other rules' mails; its price from the run's own read of the pair's own chart (fadeQuotes keyed by pair and chart, spec 3.2 item 5); unsettled only on an error; one side a bar", () => {
@@ -2786,7 +2934,13 @@ describe("v43 the function's code, read as text", () => {
     expect(importers).toEqual([]);
   });
 
-  it("v43 (kline-direct.ts): the index is asked for in keptIndex only, over the preload's own span; the preload is skipped only for a 5-minute chart of the five pairs whose index was read and holds its symbol; directFetcher stores nothing; the new error lines name no id or address; the migration's function reads only, in an empty search path, for the service role only", () => {
+  it("v43 (kline-direct.ts): the index is asked for in keptIndex only, over the preload's own span; the preload is skipped only for a 5-minute chart of the five pairs whose index was read and holds its symbol; directFetcher stores nothing; the new error lines name no id or address; the migration's function reads only, in an empty search path, for the service role only; v51: the code stays, and no chart is read that way (isKlineDirectChart, a 5-minute MACD fade chart, is false for every chart, every pair's fade chart being '1h')", () => {
+    // v51: kline-direct.ts's test of a chart, unchanged, now true of none
+    expect(readFileSync("supabase/functions/signal-alerts/kline-direct.ts", "utf8")).toContain('  interval === "5min" && isMacdhChart(pair, interval);');
+    for (const p of MACDH_PAIRS) {
+      expect(MACDH_INTERVAL_OF[p], p).toBe("1h");
+      for (const iv of ["5min", "15min", "1h"]) expect(isKlineDirectChart(p, iv), `${p} ${iv}`).toBe(false);
+    }
     const code = codeOf(fn);
     // one call of the index, in keptIndex, and the name nowhere else in the code
     expect(firstArgs(fn, "rest").filter((c) => c.includes("gmo_kline_index"))).toEqual(['"rpc/gmo_kline_index"']);
@@ -2805,7 +2959,11 @@ describe("v43 the function's code, read as text", () => {
     expect(fn).toContain("const index = direct ? await keptIndex() : null;");
     expect(fn).toContain("const usable = index !== null && symbolsOf(index).has(GMO_SYMBOLS[c.pair]);");
     expect(fn).toContain("if (!usable) await preload(c.pair, c.interval);");
-    expect(fn).toContain("const fetcher = usable ? directFetcher(latestCloseMs(c.interval, nowMs), step, index) : chartFetcher(latestCloseMs(c.interval, nowMs), step);");
+    // (v51: chartFetcher's guard on a MACD fade chart, its hole as directFetcher's)
+    expect(fn).toContain("? directFetcher(latestCloseMs(c.interval, nowMs), step, index)");
+    expect(fn).toContain(": chartFetcher(latestCloseMs(c.interval, nowMs), step, isMacdhChart(c.pair, c.interval));");
+    expect(fn).toContain("const chartFetcher = (closeMs: number, stepMs: number, guard = false): Fetcher => async (url) => {");
+    expect(fn).toContain("} else if (guard) {\n          files.hole++;\n        }");
     // every preload( call: that one, and the sharp rise's 1-hour one (as before)
     expect(firstArgs(code, "preload")).toEqual(["c.pair", "pair"]);
     expect(code).toContain('await preload(pair, "1h", SPIKE.bars + 3);');

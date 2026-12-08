@@ -23,6 +23,7 @@ import {
   SWEEPX_INTERVALS,
   SWEEPX_PAIRS,
   SWEEPX_RULE_ID,
+  gmoIntervalsDue,
   indicatorIntervalsFor,
 } from "../../supabase/functions/signal-alerts/indicators";
 import { FADE_MEASURED_NOTES } from "../../supabase/functions/_shared/macd-fade-measured";
@@ -65,7 +66,8 @@ const FORBIDDEN_NUMBERS = [
 // holds v43's screen texts: each text that named the fade's charts is v41's (research/macdfade15min-prod-spec.md section
 // 5) with the swaps below, [v41's words, v43's words], each found once; put back (back43), the text is v41's again,
 // which the describe at the end holds against the spec file word for word. macdxNotes [0] is rewritten whole (V43_NOTE0,
-// v46's since then: V48_NOTE0; v50's now: V50_NOTE0)
+// v46's since then: V48_NOTE0; v50's: V50_NOTE0; v51's now: V51_NOTE0). v51: the v43 sides below stay v50's words (the
+// record); the screen's texts are v51's, and V51's swaps (below V50_NOTE0) are put back first
 type Swap = readonly [string, string];
 const back43 = (t: string, swaps: readonly Swap[]): string =>
   swaps.reduce((x, [v41, v43]) => {
@@ -360,6 +362,125 @@ const V50_NOTE0 = {
     V49_NOTE0_ADD.en +
     V50_NOTE0_ADD.en,
 };
+// v51 (signal-alerts v51; the owner, 2026-12-08: 「FX の通貨の判断を全部1時間足に変更して」, not measured first, as
+// CLAUDE.md says for a change of the emails' timeframe): the five pairs' MACD fade on their 1-hour chart too, read right
+// after each hourly close and 3 and 5 minutes after (indicators.ts gmoIntervalsDue's 1-hour reads; v40 to v42's words
+// for the pairs then on 1-hour bars), gold's as v50. Each screen text that named the fade's charts is v50's with the
+// swaps below, [v50's words, v51's words], each found once; put back (back43 with V51's, then with V43's), the text is
+// v41's again, which the describe at the end holds against the spec file word for word. The pane, said of the 1-hour
+// chart in the intro and in the notes [11], is one swap (V51_PANE)
+const V51_PANE = {
+  ja: ["MACD の枠は、その時間足の新しい120本（5分足では120本 × 5分 = 10時間、15分足では120本 × 15分 = 30時間）で、アプリのその時間足のチャートの枠と同じです。", "MACD の枠は、1時間足の新しい120本（120本 × 1時間 = 120時間）で、アプリの1時間足のチャートの枠と同じです。"],
+  en: ["The MACD pane is the newest 120 bars of the timeframe (on 5-minute bars, 120 × 5 minutes = 10 hours; on 15-minute bars, 120 × 15 minutes = 30 hours), the same as the app's chart's on that timeframe.", "The MACD pane is the newest 120 bars of the 1-hour chart (120 × 1 hour = 120 hours), the same as the app's 1-hour chart's pane."],
+} as const;
+const V51: Record<"timing" | "pairs" | "other" | "win" | "honest" | "intro" | "notes11" | "notes12", Record<"ja" | "en", readonly Swap[]>> = {
+  // the card's lead and the FAQ's 「メールはいつ届きますか？」: the five pairs at the 1-hour close's reads, 0, 3 and 5 minutes
+  // after it (put back before V43's)
+  timing: {
+    ja: [[V43.timing.ja[0][1], "MACD の逆張りは、ドル/円・ユーロ/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルは1時間足の確定の直後・3分後・5分後の読み込みで、"]],
+    en: [[V43.timing.en[0][1], "the MACD fade is judged and sent on USD/JPY, EUR/JPY, AUD/JPY, EUR/USD and AUD/USD at the reads right after the 1-hour close and 3 and 5 minutes after, "]],
+  },
+  // the FAQ's chart list
+  pairs: {
+    ja: [[V43.pairs.ja[0][1], "MACD の逆張りのサインをドル/円・ユーロ/円・豪ドル/円・ユーロ/ドル・豪ドル/ドル・金の1時間足から選べます。"]],
+    en: [[V43.pairs.en[0][1], "and for the MACD fade signals on the 1-hour bars of USD/JPY, EUR/JPY, AUD/JPY, EUR/USD, AUD/USD and gold."]],
+  },
+  // the FAQ's 「他のツールと何が違いますか？」: the closes the fade is judged at
+  other: {
+    ja: [[V43.other.ja[0][1], "（MACD の逆張りも、ドル/円・ユーロ/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルと金は1時間足の確定で判定します）"]],
+    en: [[V43.other.en[0][1], "(the MACD fade too, at 1-hour closes on USD/JPY, EUR/JPY, AUD/JPY, EUR/USD, AUD/USD and gold)"]],
+  },
+  // the FAQ's 「勝率はどのくらいですか？」: the emails on 1-hour bars, the numbers the earlier rule's, the emails' current
+  // rule not measured (src/test/landing.test.tsx holds the whole text)
+  win: {
+    ja: [[V43.win.ja[0][1], "MACD の逆張りは、5ペアを15分足と1時間足で測った数字が設定の注にあります。5ペアのメールは1時間足で判定しますが、測ったのは前の決まりで、今のメールの決まりは、まだ測っていません。"]],
+    en: [[V43.win.en[0][1], "The MACD fade has its own numbers, measured on the five pairs only, on 15-minute and on 1-hour bars, in the settings' notes. Its emails on the five pairs are judged on 1-hour bars, but those numbers are the earlier rule's; the emails' current rule has not been measured yet. "]],
+  },
+  // the sales page's honesty section, likewise
+  honest: {
+    ja: [[V43.honest.ja[0][1], "勝率では比べません。測ったのは15分足と1時間足で、5ペアのメールは1時間足で判定します。ただし、測ったのは前の決まりで、今のメールの決まりは、まだ測っていません。それ以外のアプリのサインは、"]],
+    en: [[V43.honest.en[0][1], "and is not compared by one. It was measured on 15-minute and 1-hour bars, and its emails on the five pairs are judged on 1-hour bars; but what was measured is the earlier rule, and the emails' current rule has not been measured yet. Of the app's other signals,"]],
+  },
+  // the fade tab's intro: the one chart, and the pane of it
+  intro: {
+    ja: [
+      ["ドル/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルの5分足と、ユーロ/円の15分足と、金（XAU/USD）の1時間足だけです（時間足は、オーナーが選びました）。", "ドル/円・ユーロ/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルと金（XAU/USD）の1時間足だけです（時間足は、オーナーが選びました）。"],
+      V51_PANE.ja,
+    ],
+    en: [
+      ["5-minute bars of USD/JPY, AUD/JPY, EUR/USD and AUD/USD, 15-minute bars of EUR/JPY and 1-hour bars of gold (XAU/USD) only (the owner chose the timeframes).", "1-hour bars of USD/JPY, EUR/JPY, AUD/JPY, EUR/USD, AUD/USD and gold (XAU/USD) only (the owner chose the timeframe)."],
+      ["judging at the bar's close, the timeframes, the fade side", "judging at the bar's close, the timeframe, the fade side"],
+      V51_PANE.en,
+    ],
+  },
+  // macdxNotes [11]: whose choices (the one timeframe), and the pane
+  notes11: {
+    ja: [["時間足（ドル/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルは5分足、ユーロ/円は15分足、金は1時間足）", "時間足（5ペアと金は1時間足）"], V51_PANE.ja],
+    en: [["the timeframes (5-minute bars for USD/JPY, AUD/JPY, EUR/USD and AUD/USD, 15-minute bars for EUR/JPY, 1-hour bars for gold)", "the timeframe (1-hour bars for the five pairs and gold)"], V51_PANE.en],
+  },
+  // macdxNotes [12]: the weekend's last bar on GMO's 1-hour bars, 20:00-21:00 UTC on Friday in US summer and winter time
+  // alike (v41's words for the pairs then on 1-hour bars; research/macdfade15min-prod-spec.md "Never judged": 149 such
+  // bars on every pair of the 1-hour run of record, the Fridays' number, 102 in summer time and 47 in winter time)
+  notes12: {
+    ja: [[V43.notes12.ja[0][1], "（GMO の足では、ドル/円・ユーロ/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルの1時間足は金曜 20:00〜21:00 UTC の足で、米国の夏時間も冬時間も同じです。金の足は数えていません）。"]],
+    en: [[V43.notes12.en[0][1], "(on GMO's bars: on the 1-hour chart of USD/JPY, EUR/JPY, AUD/JPY, EUR/USD and AUD/USD the bar 20:00–21:00 UTC on Friday, the same in US summer and winter time. Gold's bars have not been counted)."]],
+  },
+};
+// macdxNotes [0] (v51): v50's with the pairs' chart and reads v51's (the five pairs and gold on 1-hour bars; the five
+// read 0, 3 and 5 minutes after each hour), v46's sentence on EUR/JPY put in the past (V51_EURJPY_WAS, [v50's, v51's])
+// and a sentence of its own at the end (V51_NOTE0_ADD), which says that the 100% rule on the 1-hour bars has not been
+// measured either. The date is the release's (FUNCTION_VERSION's, signal-alerts-v51-2026-12-08), as v50's was
+const V51_EURJPY_WAS = {
+  ja: ["ユーロ/円は、2026年11月30日〈UTC〉から15分足で判定しています（それまでは5分足でした）。", "ユーロ/円は、2026年11月30日〈UTC〉から12月8日〈UTC〉まで15分足で判定していました（それまでは5分足でした）。"],
+  en: ["EUR/JPY is judged on 15-minute bars from 30 November 2026 UTC (on 5-minute bars before that).", "EUR/JPY was judged on 15-minute bars from 30 November to 8 December 2026 UTC (on 5-minute bars before that)."],
+} as const;
+const V51_NOTE0_ADD = {
+  ja: "5ペアは、2026年12月8日〈UTC〉から1時間足で判定しています（ドル/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルは、それまで5分足でした。1時間足に変えた後の100%の決まりも測っていません）。",
+  en: " The five pairs are judged on 1-hour bars from 8 December 2026 UTC (USD/JPY, AUD/JPY, EUR/USD and AUD/USD were on 5-minute bars before that); the 100% rule on their 1-hour bars has not been measured either.",
+} as const;
+const V51_NOTE0_HISTORY = {
+  ja: swapOnce(V50_NOTE0_HISTORY.ja, V51_EURJPY_WAS.ja[0], V51_EURJPY_WAS.ja[1]),
+  en: swapOnce(V50_NOTE0_HISTORY.en, V51_EURJPY_WAS.en[0], V51_EURJPY_WAS.en[1]),
+};
+const V51_NOTE0 = {
+  ja:
+    swapOnce(
+      swapOnce(
+        swapOnce(V50_NOTE0.ja, "ドル/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルは5分足だけで、ユーロ/円は15分足だけで、金は1時間足だけで判定します", "ドル/円・ユーロ/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルと金は、1時間足だけで判定します"),
+        "4ペアは確定の直後・1分後・3分後（毎時0分・5分・10分…55分と、その1分後・3分後）の読み込みで、ユーロ/円は確定の直後・1分後・3分後（毎時0分・15分・30分・45分と、その1分後・3分後）の読み込みで、",
+        "5ペアは確定の直後・3分後・5分後（毎時0分・3分・5分）の読み込みで、",
+      ),
+      V50_NOTE0_HISTORY.ja,
+      V51_NOTE0_HISTORY.ja,
+    ) + V51_NOTE0_ADD.ja,
+  en:
+    swapOnce(
+      swapOnce(
+        swapOnce(
+          swapOnce(V50_NOTE0.en, "Judged on the 5-minute chart only for USD/JPY, AUD/JPY, EUR/USD and AUD/USD, on the 15-minute chart only for EUR/JPY, and on the 1-hour chart only for gold", "Judged on the 1-hour chart only for USD/JPY, EUR/JPY, AUD/JPY, EUR/USD, AUD/USD and gold"),
+          "the owner also chose the timeframes)",
+          "the owner also chose the timeframe)",
+        ),
+        "the four pairs at the reads right after the close and 1 and 3 minutes after (0, 5, 10 … 55 minutes past each hour, and 1 and 3 minutes after those), EUR/JPY at the reads right after the close and 1 and 3 minutes after (0, 15, 30 and 45 minutes past each hour, and 1 and 3 minutes after those), ",
+        "the five pairs at the reads right after the close and 3 and 5 minutes after (0, 3 and 5 minutes past each hour), ",
+      ),
+      V50_NOTE0_HISTORY.en,
+      V51_NOTE0_HISTORY.en,
+    ) + V51_NOTE0_ADD.en,
+};
+// v51's 〔mailedOn〕 in the notes' two measured paragraphs (the measured module's, FADE_MAILED_TF_OF: the five pairs'
+// emails all on 1-hour bars): the 15-minute run's numbers measured on 15-minute bars, not on 1-hour bars; the 1-hour
+// run's on 1-hour bars; both the earlier 96% rule's, the 100% rule not measured. (V43_MAILED_ON, above, is v43 to v50's)
+const V51_MAILED_ON = {
+  "15min": {
+    ja: "この5ペアのメールは、今はドル/円・ユーロ/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルが1時間足で、青い線が端の100%に届いた足で判定しています。この段落の数字は、どのペアの分も、すべて前の96%の決まりを15分足で測ったもので、1時間足で測ったものではありません。100%の決まりは、まだ測っていません。",
+    en: "The emails of USD/JPY, EUR/JPY, AUD/JPY, EUR/USD and AUD/USD are now judged on 1-hour bars, each at the close where the MACD line reaches 100% of the pane's edge. Every number in this paragraph, for every pair, was measured on the earlier 96% rule on 15-minute bars, not on 1-hour bars. The 100% rule has not been measured yet.",
+  },
+  "1h": {
+    ja: "この5ペアのメールは、今はドル/円・ユーロ/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルが1時間足で、青い線が端の100%に届いた足で判定しています。この段落の数字は、どのペアの分も、すべて前の96%の決まりを1時間足で測ったものです。100%の決まりは、まだ測っていません。",
+    en: "The emails of USD/JPY, EUR/JPY, AUD/JPY, EUR/USD and AUD/USD are now judged on 1-hour bars, each at the close where the MACD line reaches 100% of the pane's edge. Every number in this paragraph, for every pair, was measured on the earlier 96% rule on 1-hour bars. The 100% rule has not been measured yet.",
+  },
+} as const;
 
 // v43's pin of the charts (v41's perPairLeft, for v43's map): a text that names the fade's chart names the five
 // pairs' 5-minute chart and gold's 1-hour chart, never a pair on 15-minute or 1-hour bars as its chart now. Once the
@@ -416,6 +537,23 @@ const chartWordsLeft = (text: string, lang: "ja" | "en"): string[] => {
     if (!own || other) left.push(`${o.word} beside 「${span}」`);
   });
   return left;
+};
+// v51 (the owner, 2026-12-08: 「FX の通貨の判断を全部1時間足に変更して」): every chart of the fade is the 1-hour one, the
+// five pairs' and gold's alike, so the pin for v51's map needs no "beside": once the passages that name the measured
+// runs together (「15分足と1時間足」 / "on 15-minute and on 1-hour bars") and [0]'s sentences on the charts before v51
+// (V51_NOTE0_HISTORY: the move to 5-minute bars, EUR/JPY's 15-minute days, gold's 30-minute days; V51_NOTE0_ADD, the
+// four pairs' 5-minute bars before 2026-12-08; with 「96%」 / "96%" too, for the texts with v48's words put back) are
+// taken out, no 「5分足」, 「15分足」 or 「30分足」 / "5-minute", "15-minute" or "30-minute" is left: no pair and no
+// gold is named on a chart other than the 1-hour one. Gives what is left (empty when nothing is). chartWordsLeft, above,
+// stays v43 to v50's pin (the describe at the end runs it on v50's texts, V51's swaps put back)
+const V51_OUT = {
+  ja: ["15分足と1時間足", V51_NOTE0_HISTORY.ja, V51_NOTE0_ADD.ja, back49(V51_NOTE0_ADD.ja, "ja")],
+  en: ["on 15-minute and on 1-hour bars", V51_NOTE0_HISTORY.en, V51_NOTE0_ADD.en, back49(V51_NOTE0_ADD.en, "en")],
+};
+const chartWordsLeft51 = (text: string, lang: "ja" | "en"): string[] => {
+  const t = V51_OUT[lang].reduce((x, k) => x.split(k).join(""), text);
+  const other = lang === "ja" ? /(?<!1)5分足|15分足|30分足/g : /(?<!1)5-minute|15-minute|30-minute/g;
+  return [...t.matchAll(other)].map((m) => `${m[0]} in 「${t.slice(Math.max(0, m.index! - 40), m.index! + m[0].length + 10)}」`);
 };
 
 const render = (ui: ReactElement, locale: "ja" | "en" = "ja"): RenderResult =>
@@ -759,18 +897,26 @@ describe("#155 Q-Trend and ULTRA in the email-alert card", () => {
 // (v41 and v42: USD/JPY and AUD/USD on 15 minutes, EUR/JPY, AUD/JPY, EUR/USD and gold on 1 hour). Written out here (and
 // pinned below to the function's map)
 // (v46, the owner 2026-11-30: 「ユーロ円は15分足」: EUR/JPY on 15 minutes, the other four pairs on 5 minutes)
-const MACDX_ON_5 = ["USD/JPY", "AUD/JPY", "EUR/USD", "AUD/USD"];
-const MACDX_ON_15 = ["EUR/JPY"];
 // (v48, the owner 2026-12-02: 「金は30分足で判断して」: gold on 30 minutes; v50, the owner 2026-12-07: 「金の判断して1時間足
 // にして」: gold on 1 hour again)
-const MACDX_ON_1H = ["XAU/USD"];
-const MACDX_LIMITED: Record<string, string[]> = Object.fromEntries([
-  ...MACDX_ON_5.map((p) => [p, ["5min"]]),
-  ...MACDX_ON_15.map((p) => [p, ["15min"]]),
-  ...MACDX_ON_1H.map((p) => [p, ["1h"]]),
+// v51 (the owner, 2026-12-08: 「FX の通貨の判断を全部1時間足に変更して」, not measured first): the five pairs on 1 hour too,
+// with gold: every pair's own chart is 1 hour, and the fade's one column is 1時間
+const MACDX_ON_1H = ["USD/JPY", "EUR/JPY", "AUD/JPY", "EUR/USD", "AUD/USD", "XAU/USD"];
+const MACDX_LIMITED: Record<string, string[]> = Object.fromEntries(MACDX_ON_1H.map((p) => [p, ["1h"]]));
+// the fade's columns (v46: 5分, 15分 and 1時間; v48: 5分, 15分 and 30分; v50: 5分, 15分 and 1時間 again; v51: 1時間 only)
+const MACDX_COLS = ["1h"];
+// v46 to v50's block (v48 and v49: gold on 30 minutes), kept: the app draws whatever block the server sends, and a v50
+// server's (the minutes of the release, before the function is deployed) is drawn as before (the tests marked "v50's
+// block" hold it, the per-pair "—" cell among them, which v51's own block no longer has)
+const MACDX_ON_5_V50 = ["USD/JPY", "AUD/JPY", "EUR/USD", "AUD/USD"];
+const MACDX_ON_15_V50 = ["EUR/JPY"];
+const MACDX_ON_1H_V50 = ["XAU/USD"];
+const MACDX_LIMITED_V50: Record<string, string[]> = Object.fromEntries([
+  ...MACDX_ON_5_V50.map((p) => [p, ["5min"]]),
+  ...MACDX_ON_15_V50.map((p) => [p, ["15min"]]),
+  ...MACDX_ON_1H_V50.map((p) => [p, ["1h"]]),
 ]);
-// the fade's columns (v46: 5分, 15分 and 1時間; v48: 5分, 15分 and 30分; v50: 5分, 15分 and 1時間 again)
-const MACDX_COLS = ["5min", "15min", "1h"];
+const MACDX_COLS_V50 = ["5min", "15min", "1h"];
 // the "—" cell's title of the fade's grid, section 5's new key, word for word (pinned to the spec below)
 const MACDX_OTHER_CHART_JA = "このペアは、この時間足では判定しません（ペアごとに、オーナーが選んだ1つの時間足だけで判定します）";
 const MACDX_OTHER_CHART_EN = "Not judged on this timeframe for this pair (each pair is judged on the one timeframe the owner chose only)";
@@ -791,68 +937,88 @@ describe("#275 the MACD ride (once the peak-and-valley rule) in the email-alert 
   // each pair on its own chart: its interval in section 5's map
   const chartOf = (pair: string) => ({ pair, interval: MACDX_LIMITED[pair][0] });
 
-  it("reads the charts the rule is offered on, each pair on its own timeframe (v41's `limited`; v43: the five pairs on 5 minutes, gold on 1 hour; v48: gold on 30 minutes), and offers nothing when the server sends none", () => {
-    const s = withMacdx({ subscriptions: [{ pair: "USD/JPY", interval: "5min", rule: "macdx" }, { pair: "USD/JPY", interval: "5min", rule: "ultra" }] });
+  it("reads the charts the rule is offered on, each pair on its own timeframe (v41's `limited`; v43: the five pairs on 5 minutes, gold on 1 hour; v48: gold on 30 minutes; v51: the five pairs and gold on 1 hour), and offers nothing when the server sends none", () => {
+    const s = withMacdx({ subscriptions: [{ pair: "USD/JPY", interval: "1h", rule: "macdx" }, { pair: "USD/JPY", interval: "5min", rule: "ultra" }] });
     expect(s.indicator!.macdx).toEqual({ pairs: [...MACDH_PAIRS], intervals: MACDX_COLS, limited: MACDX_LIMITED });
     expect(s.subscriptions.map((x) => x.rule)).toEqual(["macdx", "ultra"]);
     // section 5's map is the function's (3.2 items 1 and 6: the status line's `limited` is built from MACDH_INTERVAL_OF)
     expect(MACDX_LIMITED).toEqual(Object.fromEntries(MACDH_PAIRS.map((p) => [p, [MACDH_INTERVAL_OF[p]]])));
-    expect([...MACDX_ON_5, ...MACDX_ON_15, ...MACDX_ON_1H].sort()).toEqual([...MACDH_PAIRS].sort());
-    // its own charts (v43): the five pairs on 5 minutes only, gold (#345, v27) on 1 hour only (v46: EUR/JPY on 15 minutes
-    // only; v48: gold on 30 minutes only, its 1-hour chart no longer the fade's)
-    for (const p of MACDX_ON_5) {
-      expect(indicatorChartOffered(s, p, "5min", "macdx"), p).toBe(true);
-      expect(indicatorChartOffered(s, p, "1h", "macdx"), p).toBe(false);
-      expect(indicatorChartOffered(s, p, "15min", "macdx"), p).toBe(false);
-    }
-    for (const p of MACDX_ON_15) {
-      expect(indicatorChartOffered(s, p, "15min", "macdx"), p).toBe(true);
-      expect(indicatorChartOffered(s, p, "5min", "macdx"), p).toBe(false);
-      expect(indicatorChartOffered(s, p, "1h", "macdx"), p).toBe(false);
-    }
+    expect([...MACDX_ON_1H].sort()).toEqual([...MACDH_PAIRS].sort());
+    // v51: the server's columns are the one chart (indicators.ts MACDH_INTERVALS, the status call's macdx.intervals)
+    expect([...MACDH_INTERVALS]).toEqual(MACDX_COLS);
+    // its own charts (v51): the five pairs and gold (#345, v27) on 1 hour only (v43 to v50: the pairs on 5 minutes, v46
+    // to v50: EUR/JPY on 15 minutes; v48 and v49: gold on 30 minutes)
     for (const p of MACDX_ON_1H) {
       expect(indicatorChartOffered(s, p, "1h", "macdx"), p).toBe(true);
-      expect(indicatorChartOffered(s, p, "30min", "macdx"), p).toBe(false);
       expect(indicatorChartOffered(s, p, "5min", "macdx"), p).toBe(false);
+      expect(indicatorChartOffered(s, p, "15min", "macdx"), p).toBe(false);
+      expect(indicatorChartOffered(s, p, "30min", "macdx"), p).toBe(false);
     }
-    // no other timeframe (v41 and v42's 15-minute chart among them, but for EUR/JPY from v46; v48: the 1-hour chart, and
-    // the 30-minute chart but for gold), no other pair
-    for (const p of MACDH_PAIRS) for (const iv of ["15min", "30min", "1h", "4h", "1day"].filter((x) => x !== MACDX_LIMITED[p][0])) expect(indicatorChartOffered(s, p, iv, "macdx"), `${p} ${iv}`).toBe(false);
+    // no other timeframe (v41 and v42's 15-minute chart among them, v43 to v50's 5-minute chart, v46 to v50's 15-minute
+    // chart and v48's 30-minute chart), no other pair
+    for (const p of MACDH_PAIRS) for (const iv of ["1min", "5min", "15min", "30min", "1h", "4h", "1day"].filter((x) => x !== MACDX_LIMITED[p][0])) expect(indicatorChartOffered(s, p, iv, "macdx"), `${p} ${iv}`).toBe(false);
     for (const p of ["GBP/JPY", "HKD/JPY"]) for (const iv of ["5min", "15min", "30min", "1h"]) expect(indicatorChartOffered(s, p, iv, "macdx"), `${p} ${iv}`).toBe(false);
-    // the others' are as they were (the base block's own `limited`)
+    // the others' are as they were (the base block's own `limited`; v51 moves the fade only: ULTRA keeps a pair's
+    // 5-minute chart)
     expect(indicatorChartOffered(s, "XAU/USD", "15min", "ultra")).toBe(true);
     expect(indicatorChartOffered(s, "USD/JPY", "1h", "ultra")).toBe(true);
+    expect(indicatorChartOffered(s, "USD/JPY", "5min", "ultra")).toBe(true);
     expect(indicatorChartOffered(s, "EUR/JPY", "15min", "qtrend")).toBe(true);
     expect(indicatorChartOffered(s, "HKD/JPY", "1h")).toBe(true);
     expect(indicatorChartOffered(s, "HKD/JPY", "5min")).toBe(false);
     // a server that does not send them yet: nothing offered for the rule, the others still are
     const old = settings({ indicator: { ...indicator, macdx: undefined } });
     expect(old.indicator!.macdx).toBeNull();
+    expect(indicatorChartOffered(old, "USD/JPY", "1h", "macdx")).toBe(false);
     expect(indicatorChartOffered(old, "USD/JPY", "5min", "macdx")).toBe(false);
     expect(indicatorChartOffered(old, "USD/JPY", "5min", "ultra")).toBe(true);
+    // v50's block (the release's minutes, before the function is deployed) is read as before: each pair on its v50 chart
+    // only (the four on 5 minutes, EUR/JPY on 15, gold on 1 hour)
+    const v50 = settings({ indicator: { ...indicator, macdx: { pairs: MACDH_PAIRS, intervals: MACDX_COLS_V50, limited: MACDX_LIMITED_V50 } } });
+    expect(v50.indicator!.macdx).toEqual({ pairs: [...MACDH_PAIRS], intervals: MACDX_COLS_V50, limited: MACDX_LIMITED_V50 });
+    expect([...MACDX_ON_5_V50, ...MACDX_ON_15_V50, ...MACDX_ON_1H_V50].sort()).toEqual([...MACDH_PAIRS].sort());
+    for (const p of MACDH_PAIRS) {
+      for (const iv of MACDX_COLS_V50) expect(indicatorChartOffered(v50, p, iv, "macdx"), `${p} ${iv}`).toBe(iv === MACDX_LIMITED_V50[p][0]);
+    }
+    for (const p of MACDX_ON_5_V50) expect(indicatorChartOffered(v50, p, "5min", "macdx"), p).toBe(true);
+    for (const p of MACDX_ON_15_V50) expect(indicatorChartOffered(v50, p, "15min", "macdx"), p).toBe(true);
+    for (const p of MACDX_ON_1H_V50) expect(indicatorChartOffered(v50, p, "1h", "macdx"), p).toBe(true);
   });
 
   // research/macdfade15min-prod-spec.md section 5: "With no `limited` (v40, or any server before the per-pair v41) the
   // app behaves exactly as today, which is why it can go first"
+  // (v51: the server's own columns are v40's one 1-hour column again, MACDH_INTERVALS; the cross product over several
+  // columns is held on v50's three, MACDX_COLS_V50, as a block with no `limited` and those columns would be drawn)
   it("with no `limited` in the rule's block (v40, or any server before the per-pair v41), offers the cross product, as before", () => {
-    const cross = settings({ indicator: { ...indicator, macdx: { pairs: MACDH_PAIRS, intervals: MACDH_INTERVALS } } });
-    expect(cross.indicator!.macdx).toEqual({ pairs: [...MACDH_PAIRS], intervals: MACDX_COLS, limited: {} });
-    for (const p of MACDH_PAIRS) for (const iv of MACDX_COLS) expect(indicatorChartOffered(cross, p, iv, "macdx"), `${p} ${iv}`).toBe(true);
+    const cross = settings({ indicator: { ...indicator, macdx: { pairs: MACDH_PAIRS, intervals: MACDX_COLS_V50 } } });
+    expect(cross.indicator!.macdx).toEqual({ pairs: [...MACDH_PAIRS], intervals: MACDX_COLS_V50, limited: {} });
+    for (const p of MACDH_PAIRS) for (const iv of MACDX_COLS_V50) expect(indicatorChartOffered(cross, p, iv, "macdx"), `${p} ${iv}`).toBe(true);
     expect(indicatorChartOffered(cross, "USD/JPY", "4h", "macdx")).toBe(false);
+    expect(indicatorChartOffered(cross, "USD/JPY", "30min", "macdx")).toBe(false);
     expect(indicatorChartOffered(cross, "GBP/JPY", "1h", "macdx")).toBe(false);
-    // v40's own block (the six on 1 hour): every one of them on 1 hour, none on 15 minutes
-    const v40 = settings({ indicator: { ...indicator, macdx: { pairs: MACDH_PAIRS, intervals: ["1h"] } } });
-    expect(v40.indicator!.macdx).toEqual({ pairs: [...MACDH_PAIRS], intervals: ["1h"], limited: {} });
-    for (const p of MACDH_PAIRS) {
-      expect(indicatorChartOffered(v40, p, "1h", "macdx"), p).toBe(true);
-      expect(indicatorChartOffered(v40, p, "15min", "macdx"), p).toBe(false);
+    // v40's own block (the six on 1 hour): every one of them on 1 hour, none on 15 minutes. v51's columns are the same
+    // one, so v51's block without its `limited` is v40's
+    expect([...MACDH_INTERVALS]).toEqual(["1h"]);
+    for (const block of [{ pairs: MACDH_PAIRS, intervals: ["1h"] }, { pairs: MACDH_PAIRS, intervals: MACDH_INTERVALS }]) {
+      const v40 = settings({ indicator: { ...indicator, macdx: block } });
+      expect(v40.indicator!.macdx).toEqual({ pairs: [...MACDH_PAIRS], intervals: ["1h"], limited: {} });
+      for (const p of MACDH_PAIRS) {
+        expect(indicatorChartOffered(v40, p, "1h", "macdx"), p).toBe(true);
+        expect(indicatorChartOffered(v40, p, "15min", "macdx"), p).toBe(false);
+        expect(indicatorChartOffered(v40, p, "5min", "macdx"), p).toBe(false);
+      }
     }
     // read as the base block's `limited` is: one that is not an object is none; a pair's entry keeps its strings only
-    const odd = settings({ indicator: { ...indicator, macdx: { pairs: MACDH_PAIRS, intervals: MACDH_INTERVALS, limited: ["1h"] } } });
+    const odd = settings({ indicator: { ...indicator, macdx: { pairs: MACDH_PAIRS, intervals: MACDX_COLS_V50, limited: ["1h"] } } });
     expect(odd.indicator!.macdx!.limited).toEqual({});
     expect(indicatorChartOffered(odd, "EUR/JPY", "5min", "macdx")).toBe(true);
+    // (v51: with the server's own one column, the same block offers its 1-hour chart only)
+    const odd51 = settings({ indicator: { ...indicator, macdx: { pairs: MACDH_PAIRS, intervals: MACDH_INTERVALS, limited: ["1h"] } } });
+    expect(odd51.indicator!.macdx!.limited).toEqual({});
+    expect(indicatorChartOffered(odd51, "EUR/JPY", "1h", "macdx")).toBe(true);
+    expect(indicatorChartOffered(odd51, "EUR/JPY", "5min", "macdx")).toBe(false);
     // (v48: "30min" where it was "1h": the block's columns held no "1h"; v50: "1h" again, the columns hold no "30min")
-    const mixed = settings({ indicator: { ...indicator, macdx: { pairs: MACDH_PAIRS, intervals: MACDH_INTERVALS, limited: { "EUR/JPY": ["1h", 5], "USD/JPY": "5min" } } } });
+    const mixed = settings({ indicator: { ...indicator, macdx: { pairs: MACDH_PAIRS, intervals: MACDX_COLS_V50, limited: { "EUR/JPY": ["1h", 5], "USD/JPY": "5min" } } } });
     expect(mixed.indicator!.macdx!.limited).toEqual({ "EUR/JPY": ["1h"], "USD/JPY": [] });
     expect(indicatorChartOffered(mixed, "USD/JPY", "5min", "macdx")).toBe(false);
     expect(indicatorChartOffered(mixed, "EUR/JPY", "1h", "macdx")).toBe(true);
@@ -861,9 +1027,9 @@ describe("#275 the MACD ride (once the peak-and-valley rule) in the email-alert 
     expect(indicatorChartOffered(mixed, "AUD/USD", "5min", "macdx")).toBe(true);
   });
 
-  it("has its own tab, with three columns (v43: 5分 and 1時間; v46: 5分, 15分 and 1時間), each pair a box on its own chart and \"—\" titled as the fade's own on the others, and saves a tick under its own rule", async () => {
+  it("v51: has its own tab, with one column (1時間; v41: 15分 and 1時間; v43: 5分 and 1時間; v46 to v50: 5分, 15分 and 1時間), each of the five pairs and gold a box under it and no \"—\", and saves a tick under its own rule", async () => {
     const call = vi.fn(async (body: Record<string, unknown>) =>
-      body.action === "set" ? withMacdx({ subscriptions: [{ pair: "USD/JPY", interval: "5min", rule: "macdx" }] }) : withMacdx()
+      body.action === "set" ? withMacdx({ subscriptions: [{ pair: "USD/JPY", interval: "1h", rule: "macdx" }] }) : withMacdx()
     );
     render(<SignalAlertSettings call={call} />);
     fireEvent.click(await screen.findByTestId("signal-alerts-rule-macdx"));
@@ -872,7 +1038,8 @@ describe("#275 the MACD ride (once the peak-and-valley rule) in the email-alert 
     // the MACD fade (research/macdfade15min-prod-spec.md section 5): one email when the blue line closes at 100% (v49; 96% up to v48) with the
     // bar before not at it, the fade side, the price in, no take-profit and no stop price, whose choices these are
     // (the timeframes the owner's too), on each pair's own chart (v43: the five pairs on 5-minute bars, gold on 1-hour
-    // bars; the pane 120 bars of the timeframe, 10 hours on 5-minute bars)
+    // bars; the pane 120 bars of the timeframe, 10 hours on 5-minute bars; v51: the five pairs and gold on 1-hour bars,
+    // the pane the 1-hour chart's newest 120 bars, 120 hours)
     expect(intro).toBe(ja.alerts.indicatorIntro.macdx);
     expect(intro).toContain("MACD(12・26・9)の青い線を使った、逆張りのサインです。");
     expect(intro).toContain(
@@ -882,38 +1049,97 @@ describe("#275 the MACD ride (once the peak-and-valley rule) in the email-alert 
     expect(intro).toContain("青い線が100%以上にいる間は、次のメールは送りません。一度100%より下で確定し、また100%以上で確定した時に、次のメールを送ります。");
     expect(intro).toContain("同じチャート・同じ向きに前の合図があっても、次の合図は送ります。");
     expect(intro).toContain(NO_TP_JA);
-    expect(intro).toContain("ドル/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルの5分足と、ユーロ/円の15分足と、金（XAU/USD）の1時間足だけです（時間足は、オーナーが選びました）。");
+    // v51: the five pairs and gold on 1-hour bars (V51.intro's first swap), not v50's per-pair charts
+    expect(intro).toContain("ドル/円・ユーロ/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルと金（XAU/USD）の1時間足だけです（時間足は、オーナーが選びました）。");
+    expect(intro).toContain(V51.intro.ja[0][1]);
+    expect(intro).not.toContain(V51.intro.ja[0][0]);
     expect(intro).toContain(OWNER_INTRO_JA);
-    // v49: the notes' numbers are the earlier 96% rule's; the 100% rule is measured on no pair or timeframe
+    // (the same sentence as the describe at the end holds at 96%, OWNER_INTRO_JA_V51)
+    expect(OWNER_INTRO_JA.split("100%").join("96%")).toBe(OWNER_INTRO_JA_V51);
+    expect(OWNER_INTRO_EN.split("100%").join("96%")).toBe(OWNER_INTRO_EN_V51);
+    // v49: the notes' numbers are the earlier 96% rule's; the 100% rule is measured on no pair or timeframe (v51: so not
+    // on the five pairs' 1-hour bars either: 「どのペア・時間足でも」)
     expect(intro).toContain(`${V49_INTRO_MEASURED.ja[1]}金では測っていません。`);
-    // each pair's own chart named (v43: the five on 5 minutes, gold on 1 hour), never the five pairs and gold on one
-    expect(chartWordsLeft(intro, "ja")).toEqual([]);
+    // each pair's own chart named (v43: the five on 5 minutes, gold on 1 hour; v51: all on 1 hour), never a pair or gold
+    // on another chart
+    expect(chartWordsLeft51(intro, "ja")).toEqual([]);
     // nothing of v9's two emails (in at 90%, the notice, email 2 at 96%), nor of the rules before it
     for (const no of ["90%", "1通目", "2通目", "知らせ", "毎分", "流れに乗って", "MACD の流れ", "95%", "山・谷", "一つの山", "ULTRA", "損切り・利確の目安", "目標", "0.085"]) expect(intro, no).not.toContain(no);
     expectFadeGuards(intro, "ja", "the intro");
     const grid = screen.getByTestId("signal-alerts-grid");
-    // three timeframes (v46: 5分, 15分 and 1時間; v43: 5分 and 1時間; v41: 15分 and 1時間); the all-symbols row, the
-    // owner's five pairs and gold
-    expect([...grid.querySelectorAll("thead th")].map((e) => e.textContent)).toEqual([ja.alerts.pairHeader, "5分", "15分", "1時間"]);
+    // one timeframe (v51: 1時間; v46 to v50: 5分, 15分 and 1時間; v43: 5分 and 1時間; v41: 15分 and 1時間); the
+    // all-symbols row, the owner's five pairs and gold
+    expect([...grid.querySelectorAll("thead th")].map((e) => e.textContent)).toEqual([ja.alerts.pairHeader, "1時間"]);
     expect(grid.querySelectorAll("tbody tr")).toHaveLength(1 + MACDH_PAIRS.length);
     expect(MACDH_PAIRS).toHaveLength(6);
-    // four pairs a box under 5分 and "—" under 15分 and 1時間; EUR/JPY (v46) a box under 15分; gold a box under 1時間;
-    // every "—" titled with the fade's own key (indicatorHourOnly speaks of the symbols GMO Coin does not carry, and
-    // would be wrong here)
+    // each of the five pairs and gold a box under 1時間, its own chart; no 5分, 15分 or 30分 cell, box or "—"
     for (const p of MACDH_PAIRS) {
-      const on = chartOf(p).interval;
+      expect(chartOf(p).interval, p).toBe("1h");
+      expect(box(`signal-alert-macdx-${p}-1h`).tagName, p).toBe("INPUT");
+      expect(screen.queryByTestId(`signal-alert-macdx-${p}-1h-none`), p).toBeNull();
+      for (const off of ["5min", "15min", "30min"]) {
+        expect(screen.queryByTestId(`signal-alert-macdx-${p}-${off}`), `${p} ${off}`).toBeNull();
+        expect(screen.queryByTestId(`signal-alert-macdx-${p}-${off}-none`), `${p} ${off}`).toBeNull();
+      }
+    }
+    for (const p of MACDX_ON_1H) expect(screen.getByTestId(`signal-alert-macdx-${p}-1h`)).toBeTruthy();
+    // six boxes in the pairs' rows, besides the all-symbols row's one; no "—" cell (each pair's chart is the one column;
+    // the "—" and its title, the fade's own key, are held against v50's block in the test below)
+    expect(grid.querySelectorAll("tbody input")).toHaveLength(1 + MACDH_PAIRS.length);
+    expect(grid.querySelector("[data-testid$='-none']")).toBeNull();
+    expect(ja.alerts.macdxOtherChart).toBe(MACDX_OTHER_CHART_JA);
+    // the all-symbols row: its one box, under 1時間 (no 5分, 15分 or 30分 box)
+    expect(box("signal-alert-macdx-all-1h").tagName).toBe("INPUT");
+    for (const iv of ["5min", "15min", "30min"]) expect(screen.queryByTestId(`signal-alert-macdx-all-${iv}`), iv).toBeNull();
+    for (const no of ["GBP/JPY", "HKD/JPY"]) for (const iv of [...MACDX_COLS, ...MACDX_COLS_V50]) expect(screen.queryByTestId(`signal-alert-macdx-${no}-${iv}`)).toBeNull();
+    fireEvent.click(screen.getByTestId("signal-alert-macdx-USD/JPY-1h"));
+    await waitFor(() => expect(call).toHaveBeenCalledWith({ action: "set", pair: "USD/JPY", interval: "1h", on: true, rule: "macdx", lang: "ja" }));
+    await waitFor(() => expect((screen.getByTestId("signal-alert-macdx-USD/JPY-1h") as HTMLInputElement).checked).toBe(true));
+    // ULTRA's tick on the same chart is its own, and its "—" keeps indicatorHourOnly's title
+    fireEvent.click(screen.getByTestId("signal-alerts-rule-ultra"));
+    expect((screen.getByTestId("signal-alert-ultra-USD/JPY-1h") as HTMLInputElement).checked).toBe(false);
+    expect((screen.getByTestId("signal-alert-ultra-USD/JPY-5min") as HTMLInputElement).checked).toBe(false);
+    expect(screen.getByTestId("signal-alerts-grid").querySelectorAll("thead th")).toHaveLength(1 + INDICATOR_INTERVALS.length);
+    expect(screen.getByTestId("signal-alert-ultra-HKD/JPY-5min-none").getAttribute("title")).toBe(ja.alerts.indicatorHourOnly);
+  });
+
+  it("v51: the fade's grid in English: one column (1h; v43: 5m and 1h; v46 to v50: 5m, 15m and 1h) and no \"—\"", async () => {
+    render(<SignalAlertSettings call={async () => withMacdx()} />, "en");
+    fireEvent.click(await screen.findByTestId("signal-alerts-rule-macdx"));
+    const grid = screen.getByTestId("signal-alerts-grid");
+    expect([...grid.querySelectorAll("thead th")].map((e) => e.textContent)).toEqual([en.alerts.pairHeader, en.alerts.intervals["1h"]]);
+    expect(en.alerts.intervals["1h"]).toBe("1h");
+    for (const p of MACDH_PAIRS) expect(box(`signal-alert-macdx-${p}-1h`).tagName, p).toBe("INPUT");
+    expect(grid.querySelector("[data-testid$='-none']")).toBeNull();
+    expect(en.alerts.macdxOtherChart).toBe(MACDX_OTHER_CHART_EN);
+  });
+
+  // v46 to v50's block (each pair on its own chart, three columns), as a v50 server sends it in the release's minutes
+  // before the function is deployed: the app draws it as before (its code is v41's; v51 changed the server's block
+  // only), each pair a box on its own chart and "—" on the others, every "—" titled with the fade's own key
+  // (indicatorHourOnly speaks of the symbols GMO Coin does not carry, and would be wrong here), ja and en
+  it("against v50's block (5分, 15分 and 1時間, each pair on its own chart) draws v50's grid: a box on each pair's own chart and \"—\" titled as the fade's own on the others, ja and en", async () => {
+    const v50 = settings({ indicator: { ...indicator, macdx: { pairs: MACDH_PAIRS, intervals: MACDX_COLS_V50, limited: MACDX_LIMITED_V50 } } });
+    render(<SignalAlertSettings call={async () => v50} />);
+    fireEvent.click(await screen.findByTestId("signal-alerts-rule-macdx"));
+    const grid = screen.getByTestId("signal-alerts-grid");
+    expect([...grid.querySelectorAll("thead th")].map((e) => e.textContent)).toEqual([ja.alerts.pairHeader, "5分", "15分", "1時間"]);
+    expect(grid.querySelectorAll("tbody tr")).toHaveLength(1 + MACDH_PAIRS.length);
+    // four pairs a box under 5分 and "—" under 15分 and 1時間; EUR/JPY (v46) a box under 15分; gold a box under 1時間
+    for (const p of MACDH_PAIRS) {
+      const on = MACDX_LIMITED_V50[p][0];
       expect(box(`signal-alert-macdx-${p}-${on}`).tagName, p).toBe("INPUT");
       expect(screen.queryByTestId(`signal-alert-macdx-${p}-${on}-none`), p).toBeNull();
-      for (const off of MACDX_COLS.filter((iv) => iv !== on)) {
+      for (const off of MACDX_COLS_V50.filter((iv) => iv !== on)) {
         expect(screen.queryByTestId(`signal-alert-macdx-${p}-${off}`), `${p} ${off}`).toBeNull();
         const none = screen.getByTestId(`signal-alert-macdx-${p}-${off}-none`);
         expect(none.textContent, `${p} ${off}`).toBe("—");
         expect(none.getAttribute("title"), `${p} ${off}`).toBe(MACDX_OTHER_CHART_JA);
       }
     }
-    for (const p of MACDX_ON_5) expect(screen.getByTestId(`signal-alert-macdx-${p}-5min`)).toBeTruthy();
-    for (const p of MACDX_ON_15) expect(screen.getByTestId(`signal-alert-macdx-${p}-15min`)).toBeTruthy();
-    for (const p of MACDX_ON_1H) expect(screen.getByTestId(`signal-alert-macdx-${p}-1h`)).toBeTruthy();
+    for (const p of MACDX_ON_5_V50) expect(screen.getByTestId(`signal-alert-macdx-${p}-5min`)).toBeTruthy();
+    for (const p of MACDX_ON_15_V50) expect(screen.getByTestId(`signal-alert-macdx-${p}-15min`)).toBeTruthy();
+    for (const p of MACDX_ON_1H_V50) expect(screen.getByTestId(`signal-alert-macdx-${p}-1h`)).toBeTruthy();
     // six boxes and twelve "—" cells in the pairs' rows, besides the all-symbols row's three boxes
     expect(grid.querySelectorAll("tbody input")).toHaveLength(3 + MACDH_PAIRS.length);
     const nones = [...grid.querySelectorAll("[data-testid$='-none']")];
@@ -922,32 +1148,19 @@ describe("#275 the MACD ride (once the peak-and-valley rule) in the email-alert 
     expect(ja.alerts.macdxOtherChart).toBe(MACDX_OTHER_CHART_JA);
     expect(nones.some((n) => n.getAttribute("title") === ja.alerts.indicatorHourOnly)).toBe(false);
     // the all-symbols row: a box under each timeframe
-    expect(box("signal-alert-macdx-all-5min").tagName).toBe("INPUT");
-    expect(box("signal-alert-macdx-all-15min").tagName).toBe("INPUT");
-    expect(box("signal-alert-macdx-all-1h").tagName).toBe("INPUT");
-    for (const no of ["GBP/JPY", "HKD/JPY"]) for (const iv of MACDX_COLS) expect(screen.queryByTestId(`signal-alert-macdx-${no}-${iv}`)).toBeNull();
+    for (const iv of MACDX_COLS_V50) expect(box(`signal-alert-macdx-all-${iv}`).tagName, iv).toBe("INPUT");
     // the 15分 column (v41 and v42's, v46's again) holds EUR/JPY's box only
     expect(screen.queryByTestId("signal-alert-macdx-USD/JPY-15min")).toBeNull();
-    fireEvent.click(screen.getByTestId("signal-alert-macdx-USD/JPY-5min"));
-    await waitFor(() => expect(call).toHaveBeenCalledWith({ action: "set", pair: "USD/JPY", interval: "5min", on: true, rule: "macdx", lang: "ja" }));
-    await waitFor(() => expect((screen.getByTestId("signal-alert-macdx-USD/JPY-5min") as HTMLInputElement).checked).toBe(true));
-    // ULTRA's tick on the same chart is its own, and its "—" keeps indicatorHourOnly's title
-    fireEvent.click(screen.getByTestId("signal-alerts-rule-ultra"));
-    expect((screen.getByTestId("signal-alert-ultra-USD/JPY-5min") as HTMLInputElement).checked).toBe(false);
-    expect(screen.getByTestId("signal-alerts-grid").querySelectorAll("thead th")).toHaveLength(1 + INDICATOR_INTERVALS.length);
-    expect(screen.getByTestId("signal-alert-ultra-HKD/JPY-5min-none").getAttribute("title")).toBe(ja.alerts.indicatorHourOnly);
-  });
-
-  it("the fade's grid in English: the three columns (v43: 5m and 1h; v46: 5m, 15m and 1h) and the \"—\" title of its own (section 5's en text)", async () => {
-    render(<SignalAlertSettings call={async () => withMacdx()} />, "en");
+    cleanup();
+    render(<SignalAlertSettings call={async () => v50} />, "en");
     fireEvent.click(await screen.findByTestId("signal-alerts-rule-macdx"));
-    const grid = screen.getByTestId("signal-alerts-grid");
-    expect([...grid.querySelectorAll("thead th")].map((e) => e.textContent)).toEqual([en.alerts.pairHeader, en.alerts.intervals["5min"], en.alerts.intervals["15min"], en.alerts.intervals["1h"]]);
+    const gridEn = screen.getByTestId("signal-alerts-grid");
+    expect([...gridEn.querySelectorAll("thead th")].map((e) => e.textContent)).toEqual([en.alerts.pairHeader, en.alerts.intervals["5min"], en.alerts.intervals["15min"], en.alerts.intervals["1h"]]);
     expect(en.alerts.intervals["5min"]).toBe("5m");
     expect(en.alerts.intervals["15min"]).toBe("15m");
-    const nones = [...grid.querySelectorAll("[data-testid$='-none']")];
-    expect(nones.map((n) => n.getAttribute("data-testid"))).toEqual(MACDH_PAIRS.flatMap((p) => MACDX_COLS.filter((iv) => iv !== MACDX_LIMITED[p][0]).map((iv) => `signal-alert-macdx-${p}-${iv}-none`)));
-    for (const n of nones) expect(n.getAttribute("title")).toBe(MACDX_OTHER_CHART_EN);
+    const nonesEn = [...gridEn.querySelectorAll("[data-testid$='-none']")];
+    expect(nonesEn.map((n) => n.getAttribute("data-testid"))).toEqual(MACDH_PAIRS.flatMap((p) => MACDX_COLS_V50.filter((iv) => iv !== MACDX_LIMITED_V50[p][0]).map((iv) => `signal-alert-macdx-${p}-${iv}-none`)));
+    for (const n of nonesEn) expect(n.getAttribute("title")).toBe(MACDX_OTHER_CHART_EN);
     expect(en.alerts.macdxOtherChart).toBe(MACDX_OTHER_CHART_EN);
   });
 
@@ -978,14 +1191,25 @@ describe("#275 the MACD ride (once the peak-and-valley rule) in the email-alert 
 
   // with no `limited` and both timeframes the app draws the cross product (as any bundle before this change would
   // against the per-pair v41: section 5, "an old bundle draws the 12 boxes")
-  it("with no `limited` and every timeframe (v46: three), draws the cross product: eighteen boxes, no \"—\"", async () => {
-    render(<SignalAlertSettings call={async () => settings({ indicator: { ...indicator, macdx: { pairs: MACDH_PAIRS, intervals: MACDH_INTERVALS } } })} />);
+  // (v51: the server's own columns are one, MACDH_INTERVALS ["1h"], whose block with no `limited` is v40's, drawn above;
+  // the cross product over several columns is held on v50's three)
+  it("with no `limited` and every timeframe (v46 to v50: three), draws the cross product: eighteen boxes, no \"—\"", async () => {
+    render(<SignalAlertSettings call={async () => settings({ indicator: { ...indicator, macdx: { pairs: MACDH_PAIRS, intervals: MACDX_COLS_V50 } } })} />);
     fireEvent.click(await screen.findByTestId("signal-alerts-rule-macdx"));
     const grid = screen.getByTestId("signal-alerts-grid");
-    expect([...MACDH_INTERVALS]).toEqual(["5min", "15min", "1h"]);
-    for (const p of MACDH_PAIRS) for (const iv of MACDH_INTERVALS) expect(box(`signal-alert-macdx-${p}-${iv}`).tagName, `${p} ${iv}`).toBe("INPUT");
+    expect(MACDX_COLS_V50).toEqual(["5min", "15min", "1h"]);
+    for (const p of MACDH_PAIRS) for (const iv of MACDX_COLS_V50) expect(box(`signal-alert-macdx-${p}-${iv}`).tagName, `${p} ${iv}`).toBe("INPUT");
     expect(grid.querySelector("[data-testid$='-none']")).toBeNull();
     expect(grid.querySelectorAll("tbody input")).toHaveLength(3 + 3 * MACDH_PAIRS.length);
+    // v51's own columns with no `limited`: six boxes under 1時間 and the all-symbols row's one, as v40's
+    cleanup();
+    render(<SignalAlertSettings call={async () => settings({ indicator: { ...indicator, macdx: { pairs: MACDH_PAIRS, intervals: MACDH_INTERVALS } } })} />);
+    fireEvent.click(await screen.findByTestId("signal-alerts-rule-macdx"));
+    const grid51 = screen.getByTestId("signal-alerts-grid");
+    expect([...grid51.querySelectorAll("thead th")].map((e) => e.textContent)).toEqual([ja.alerts.pairHeader, "1時間"]);
+    for (const p of MACDH_PAIRS) expect(box(`signal-alert-macdx-${p}-1h`).tagName, p).toBe("INPUT");
+    expect(grid51.querySelector("[data-testid$='-none']")).toBeNull();
+    expect(grid51.querySelectorAll("tbody input")).toHaveLength(1 + MACDH_PAIRS.length);
   });
 
   // section 5: "The `stockmacd` grid is unchanged (one 15分 column)"; v42 (research/allstocks-prod-spec.md 6.3, section
@@ -1055,9 +1279,13 @@ describe("#275 the MACD ride (once the peak-and-valley rule) in the email-alert 
     // minutes after the 1-hour close, and how long the fade's mail takes to arrive is not measured (v41 per pair: USD/JPY
     // and AUD/USD at 0, 1 and 3 minutes after the 15-minute close, EUR/JPY, AUD/JPY and EUR/USD at 0, 3 and 5 minutes
     // after the 1-hour close); the lead's arrival time (「足が確定してから数分で届きます」 / "It arrives a few minutes after
-    // the bar closes"), never measured, is gone
-    expect(ja.alerts.intro("a@b.c")).toContain("足が確定した後の読み込みで判定して送ります（MACD の逆張りは、ドル/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルは5分足の、ユーロ/円は15分足の確定の直後・1分後・3分後の読み込みで、金は1時間足の確定の1分後から30分後までの間に判定して送ります。実際に何分で届くかは測っていません）。");
-    expect(en.alerts.intro("a@b.c")).toContain("It is judged and sent at a read after the bar closes (the MACD fade is judged and sent on USD/JPY, AUD/JPY, EUR/USD and AUD/USD at the reads right after the 5-minute close and 1 and 3 minutes after, on EUR/JPY at the reads right after the 15-minute close and 1 and 3 minutes after, and on gold between 1 and 30 minutes after the 1-hour close; how long it takes to arrive has not been measured).");
+    // the bar closes"), never measured, is gone. v51: the five pairs at the reads 0, 3 and 5 minutes after the 1-hour
+    // close (gmoIntervalsDue's 1-hour reads, pinned to the function in the notes' test below), gold as v50
+    expect(ja.alerts.intro("a@b.c")).toContain("足が確定した後の読み込みで判定して送ります（MACD の逆張りは、ドル/円・ユーロ/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルは1時間足の確定の直後・3分後・5分後の読み込みで、金は1時間足の確定の1分後から30分後までの間に判定して送ります。実際に何分で届くかは測っていません）。");
+    expect(en.alerts.intro("a@b.c")).toContain("It is judged and sent at a read after the bar closes (the MACD fade is judged and sent on USD/JPY, EUR/JPY, AUD/JPY, EUR/USD and AUD/USD at the reads right after the 1-hour close and 3 and 5 minutes after, and on gold between 1 and 30 minutes after the 1-hour close; how long it takes to arrive has not been measured).");
+    // (v50's words, the pairs on 5-minute and EUR/JPY on 15-minute bars, are gone)
+    expect(ja.alerts.intro("a@b.c")).not.toContain(V51.timing.ja[0][0]);
+    expect(en.alerts.intro("a@b.c")).not.toContain(V51.timing.en[0][0]);
     expect(ja.alerts.intro("a@b.c")).not.toContain("数分で届きます");
     expect(en.alerts.intro("a@b.c")).not.toContain("a few minutes");
     for (const t of [ja.alerts.intro("a@b.c"), ja.alerts.introNoEmail]) expect(t).not.toMatch(/MACD の流れ|2通目|96%/);
@@ -1065,25 +1293,43 @@ describe("#275 the MACD ride (once the peak-and-valley rule) in the email-alert 
     // the FAQ: the chart list and when the emails arrive name the fade (v9's email-2 parenthesis gone); its numbers are
     // in the settings' notes
     const faq = (d: typeof ja | typeof en) => d.lp.faqs.map((x: { q: string; a: string }) => `${x.q} ${x.a}`).join("\n");
-    expect(faq(ja)).toContain("MACD の逆張りのサインをドル/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルの5分足と、ユーロ/円の15分足と、金の1時間足から選べます。");
-    expect(faq(en)).toContain("and for the MACD fade signals on the 5-minute bars of USD/JPY, AUD/JPY, EUR/USD and AUD/USD, the 15-minute bars of EUR/JPY and the 1-hour bars of gold.");
+    // (v51: the five pairs and gold on 1-hour bars)
+    expect(faq(ja)).toContain("MACD の逆張りのサインをドル/円・ユーロ/円・豪ドル/円・ユーロ/ドル・豪ドル/ドル・金の1時間足から選べます。");
+    expect(faq(en)).toContain("and for the MACD fade signals on the 1-hour bars of USD/JPY, EUR/JPY, AUD/JPY, EUR/USD, AUD/USD and gold.");
+    expect(faq(ja)).not.toContain(V51.pairs.ja[0][0]);
+    expect(faq(en)).not.toContain(V51.pairs.en[0][0]);
     expect(faq(ja)).toContain(
-      "足が確定した後の読み込みで判定して送ります（MACD の逆張りは、ドル/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルは5分足の、ユーロ/円は15分足の確定の直後・1分後・3分後の読み込みで、金は1時間足の確定の1分後から30分後までの間に、株は15分足（信越化学工業・任天堂・東京エレクトロン・キーエンス・テスラ・メタは1時間足、三菱UFJフィナンシャル・グループ・トヨタ自動車・マイクロソフトは30分足、ホンダ・三菱商事・ファーストリテイリングは5分足）の確定の後の読み込みで判定して送ります。日本株は Yahoo の値段が約15分遅れて届くため、確定の15分ほど後です（15分足・30分足・5分足では、まだ測っていません）。MACD の逆張りが実際に何分で届くかは測っていません）。",
+      "足が確定した後の読み込みで判定して送ります（MACD の逆張りは、ドル/円・ユーロ/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルは1時間足の確定の直後・3分後・5分後の読み込みで、金は1時間足の確定の1分後から30分後までの間に、株は15分足（信越化学工業・任天堂・東京エレクトロン・キーエンス・テスラ・メタは1時間足、三菱UFJフィナンシャル・グループ・トヨタ自動車・マイクロソフトは30分足、ホンダ・三菱商事・ファーストリテイリングは5分足）の確定の後の読み込みで判定して送ります。日本株は Yahoo の値段が約15分遅れて届くため、確定の15分ほど後です（15分足・30分足・5分足では、まだ測っていません）。MACD の逆張りが実際に何分で届くかは測っていません）。",
     );
     expect(faq(en)).toContain(
-      "It is judged and sent at a read after the bar closes (the MACD fade is judged and sent on USD/JPY, AUD/JPY, EUR/USD and AUD/USD at the reads right after the 5-minute close and 1 and 3 minutes after, on EUR/JPY at the reads right after the 15-minute close and 1 and 3 minutes after, on gold between 1 and 30 minutes after the 1-hour close, and on stocks at a read after each 15-minute close (each 1-hour close for Shin-Etsu Chemical, Nintendo, Tokyo Electron, Keyence, Tesla and Meta, each 30-minute close for Mitsubishi UFJ Financial Group, Toyota Motor and Microsoft, each 5-minute close for Honda Motor, Mitsubishi Corporation and Fast Retailing); Yahoo's Tokyo prices come about 15 minutes late, so Japanese stocks' emails come some 15 minutes after the close (not yet measured on 15-minute, 30-minute or 5-minute bars); how long the MACD fade's emails take to arrive has not been measured).",
+      "It is judged and sent at a read after the bar closes (the MACD fade is judged and sent on USD/JPY, EUR/JPY, AUD/JPY, EUR/USD and AUD/USD at the reads right after the 1-hour close and 3 and 5 minutes after, on gold between 1 and 30 minutes after the 1-hour close, and on stocks at a read after each 15-minute close (each 1-hour close for Shin-Etsu Chemical, Nintendo, Tokyo Electron, Keyence, Tesla and Meta, each 30-minute close for Mitsubishi UFJ Financial Group, Toyota Motor and Microsoft, each 5-minute close for Honda Motor, Mitsubishi Corporation and Fast Retailing); Yahoo's Tokyo prices come about 15 minutes late, so Japanese stocks' emails come some 15 minutes after the close (not yet measured on 15-minute, 30-minute or 5-minute bars); how long the MACD fade's emails take to arrive has not been measured).",
     );
     // the old leads are gone
     expect(faq(ja)).not.toContain("足が確定してから数分で届きます");
     expect(faq(en)).not.toContain("Within minutes of the bar closing");
     expect(faq(ja)).toContain("Q-Trend・ULTRA・MACD の逆張り・流動性狩り＋EMAクロスは、この時間もメールします。");
     expect(faq(en)).toContain("Q-Trend, ULTRA, MACD fade and liquidity sweep + EMA cross are emailed at those hours too.");
-    // (v46: EUR/JPY's emails on 15-minute bars, a timeframe measured)
-    expect(faq(ja)).toContain("MACD の逆張りは、5ペアを15分足と1時間足で測った数字が設定の注にあります。ドル/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルのメールを判定する5分足では、測っていません（ユーロ/円のメールは、測った15分足で判定します）。");
-    expect(faq(en)).toContain("The MACD fade has its own numbers, measured on the five pairs only, on 15-minute and on 1-hour bars, in the settings' notes. Its emails on USD/JPY, AUD/JPY, EUR/USD and AUD/USD are judged on 5-minute bars, where it has not been measured (those on EUR/JPY on 15-minute bars, where it was).");
-    // v43: the closes the fade is judged at, in 「他のツールと何が違いますか？」 (v46: EUR/JPY's 15-minute closes)
-    expect(faq(ja)).toContain("（MACD の逆張りも、ドル/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルは5分足、ユーロ/円は15分足、金は1時間足の確定で判定します）");
-    expect(faq(en)).toContain("(the MACD fade too, at 5-minute closes on USD/JPY, AUD/JPY, EUR/USD and AUD/USD, 15-minute closes on EUR/JPY and 1-hour closes on gold)");
+    // (v46: EUR/JPY's emails on 15-minute bars, a timeframe measured; v51: the five pairs' emails on 1-hour bars, the
+    // numbers the earlier rule's, the emails' current rule not measured yet)
+    expect(faq(ja)).toContain("MACD の逆張りは、5ペアを15分足と1時間足で測った数字が設定の注にあります。5ペアのメールは1時間足で判定しますが、測ったのは前の決まりで、今のメールの決まりは、まだ測っていません。");
+    expect(faq(en)).toContain("The MACD fade has its own numbers, measured on the five pairs only, on 15-minute and on 1-hour bars, in the settings' notes. Its emails on the five pairs are judged on 1-hour bars, but those numbers are the earlier rule's; the emails' current rule has not been measured yet.");
+    expect(faq(ja)).toContain(V51.win.ja[0][1]);
+    expect(faq(en)).toContain(V51.win.en[0][1]);
+    expect(faq(ja)).not.toContain(V51.win.ja[0][0]);
+    expect(faq(en)).not.toContain(V51.win.en[0][0]);
+    // v43: the closes the fade is judged at, in 「他のツールと何が違いますか？」 (v46: EUR/JPY's 15-minute closes; v51: the
+    // five pairs' and gold's 1-hour closes)
+    expect(faq(ja)).toContain("（MACD の逆張りも、ドル/円・ユーロ/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルと金は1時間足の確定で判定します）");
+    expect(faq(en)).toContain("(the MACD fade too, at 1-hour closes on USD/JPY, EUR/JPY, AUD/JPY, EUR/USD, AUD/USD and gold)");
+    expect(faq(ja)).toContain(V51.other.ja[0][1]);
+    expect(faq(en)).toContain(V51.other.en[0][1]);
+    expect(faq(ja)).not.toContain(V51.other.ja[0][0]);
+    expect(faq(en)).not.toContain(V51.other.en[0][0]);
+    // (the sales page's honesty section, likewise: v51's words, not v50's; src/test/landing.test.tsx holds it whole)
+    expect(ja.lp.honestBody).toContain(V51.honest.ja[0][1]);
+    expect(en.lp.honestBody).toContain(V51.honest.en[0][1]);
+    expect(ja.lp.honestBody).not.toContain(V51.honest.ja[0][0]);
+    expect(en.lp.honestBody).not.toContain(V51.honest.en[0][0]);
     expect(faq(ja)).not.toContain("ペアごとに15分足か1時間足の確定で判定します");
     expect(faq(en)).not.toContain("at 15-minute or 1-hour closes, by pair");
     expect(faq(ja)).toContain("金・株と、流動性狩り＋EMAクロスは、まだ測っていません");
@@ -1129,8 +1375,23 @@ describe("#275 the MACD ride (once the peak-and-valley rule) in the email-alert 
     // 〔switch〕, 2026-11-20, among them; v46: EUR/JPY on 5 minutes before 2026-11-30)
     // v49: and the switch from 96% to 100% at its end
     // v50: gold on 1 hour again (its chart, its window, v48's switch in the past and v50's own sentence at the end)
-    expect(items[0]).toBe(V50_NOTE0.ja);
+    // v51: the five pairs on 1 hour too, read 0, 3 and 5 minutes after each hour; EUR/JPY's 15-minute days in the past;
+    // v51's own sentence at the end, which says the 100% rule on their 1-hour bars is not measured either
+    expect(items[0]).toBe(V51_NOTE0.ja);
+    expect(items[0]).not.toBe(V50_NOTE0.ja);
     expect(items[0]).toContain(`（2026年11月18日から${SWITCH_JA}〈UTC〉までは1時間足）`);
+    expect(items[0].startsWith("ドル/円・ユーロ/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルと金は、1時間足だけで判定します（")).toBe(true);
+    expect(items[0]).toContain("足が確定した後、5ペアは確定の直後・3分後・5分後（毎時0分・3分・5分）の読み込みで、金は確定の1分後から30分後までの間に判定して送ります（実際に何分で届くかは測っていません）。");
+    expect(items[0]).toContain(V51_EURJPY_WAS.ja[1]);
+    expect(items[0]).not.toContain(V51_EURJPY_WAS.ja[0]);
+    expect(items[0].endsWith(V51_NOTE0_ADD.ja)).toBe(true);
+    expect(V51_NOTE0_ADD.ja).toContain("1時間足に変えた後の100%の決まりも測っていません");
+    // the minutes the note names are the function's 1-hour reads (indicators.ts gmoIntervalsDue): 0, 3 and 5 past each
+    // hour, the reads 「確定の直後・3分後・5分後」 of the hour's close
+    const hourReads = Array.from({ length: 60 }, (_, m) => m).filter((m) => gmoIntervalsDue(Date.UTC(2026, 11, 8, 10, m)).includes("1h"));
+    expect(hourReads).toEqual([0, 3, 5]);
+    expect(items[0]).toContain(`（毎時${hourReads.map((m) => `${m}分`).join("・")}）`);
+    expect(en.alerts.macdxNotes[0]).toContain(`(${hourReads.slice(0, -1).join(", ")} and ${hourReads.at(-1)} minutes past each hour)`);
     // gold's Twelve Data notes, v40's word for word (re-read until half an hour after the close). v48 and v49: gold's
     // 30-minute bars were Twelve Data's own series, kept by the server only, re-read until 20 minutes after the close;
     // v50: v40's words again
@@ -1164,11 +1425,14 @@ describe("#275 the MACD ride (once the peak-and-valley rule) in the email-alert 
     // in place of v9's numbers: the two measured paragraphs' notes' version (4.5), word for word as the function's shared
     // code builds them, [7] the 15-minute run's (44535888012) and [8] the 1-hour run's (44555599946), each with its
     // 〔mailedOn〕; then gold not measured (no number)
+    // (v51: v51's 〔mailedOn〕, the five pairs' emails all on 1-hour bars; v43 to v50's gone)
     expect(items[7]).toBe(FADE_MEASURED_NOTES["15min"].ja);
-    expect(items[7]).toContain(`確定した15分足、スプレッド込み、docs §8.156）。${V43_MAILED_ON["15min"].ja}`);
+    expect(items[7]).toContain(`確定した15分足、スプレッド込み、docs §8.156）。${V51_MAILED_ON["15min"].ja}`);
+    expect(items[7]).not.toContain(V43_MAILED_ON["15min"].ja);
     expect(items[7]).toContain("合図は6,006回、うち5,926回が+10 pips に届きました。80回は2026年11月10日 21:00（UTC）の時点でまだ届いておらず、その含み損益は合わせて-44,784.5 pips（マイナスが損）");
     expect(items[8]).toBe(FADE_MEASURED_NOTES["1h"].ja);
-    expect(items[8]).toContain(`確定した1時間足、スプレッド込み、docs §8.156）。${V43_MAILED_ON["1h"].ja}`);
+    expect(items[8]).toContain(`確定した1時間足、スプレッド込み、docs §8.156）。${V51_MAILED_ON["1h"].ja}`);
+    expect(items[8]).not.toContain(V43_MAILED_ON["1h"].ja);
     expect(items[8]).toContain("合図は1,490回、うち1,468回が+10 pips に届きました。22回は2026年11月10日 21:00（UTC）の時点でまだ届いておらず、その含み損益は合わせて-9,820.9 pips（マイナスが損）");
     for (const k of [7, 8]) {
       // v49: entered by the earlier 96% rule (the measured one), not the email's
@@ -1182,15 +1446,22 @@ describe("#275 the MACD ride (once the peak-and-valley rule) in the email-alert 
     // stay: ULTRA's
     expect(items[10]).toBe("ULTRA のメールとは別に届きます。両方をオンにすると、同じ時刻に2通届くことがあります。");
     // rewritten: no take-profit and no stop price, how the rule is built and not advice; whose choices (v43: the
-    // timeframes, named; the pane 120 bars of the timeframe, 10 hours on 5-minute bars, not named a choice); nothing
-    // recorded
+    // timeframes, named; the pane 120 bars of the timeframe, 10 hours on 5-minute bars, not named a choice; v51: the one
+    // timeframe, the five pairs' and gold's 1-hour bars, and the pane the 1-hour chart's newest 120 bars, 120 hours);
+    // nothing recorded
     expect(items[11]).toBe(`${NO_TP_JA}${OWNER_NOTES_JA}通知は注文の指示ではありません。届いたサインの成績（+10 pips に届いたかどうかも）は、記録も表示もしていません。`);
+    for (const [was, now] of V51.notes11.ja) {
+      expect(items[11]).toContain(now);
+      expect(items[11]).not.toContain(was);
+    }
     // rewritten (v41, the fifth review): the weekend's last bar per chart on GMO's bars, the same in US summer and winter
     // time; gold's quiet bars v40's word for word (its 1-hour bars)
     expect(items[12]).toContain("金曜 21:00 UTC（日本時間 土曜 6:00）以後、日曜 22:00 UTC（日本時間 月曜 7:00）より前に確定する足は判定しない");
-    // (v43: the 5-minute chart's last bar, seen on one US-summer Friday only)
-    expect(items[12]).toContain("週末の前の最後の足は判定されません（GMO の足では、ドル/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルの5分足は金曜 20:55〜21:00 UTC の足です。米国の夏時間の金曜1日〈2026年10月9日〉で見たもので、ほかの週の5分足は数えていません。ユーロ/円の15分足は、15分ごとの区切りから金曜 20:45〜21:00 UTC の足のはずですが、数えていません。金の足は数えていません）。");
-    expect(items[12]).not.toMatch(/5本|2本/);
+    // (v43: the 5-minute chart's last bar, seen on one US-summer Friday only; v51: the five pairs' 1-hour chart's,
+    // 20:00-21:00 UTC on Friday in summer and winter time alike, v41's words for the pairs then on 1-hour bars)
+    expect(items[12]).toContain("週末の前の最後の足は判定されません（GMO の足では、ドル/円・ユーロ/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルの1時間足は金曜 20:00〜21:00 UTC の足で、米国の夏時間も冬時間も同じです。金の足は数えていません）。");
+    expect(items[12]).not.toContain(V51.notes12.ja[0][0]);
+    expect(items[12]).not.toMatch(/5本|2本|5分足|15分足/);
     expect(items[13]).toContain("金は、毎日の休み（1時間）の足と、日曜に市場が開く前の足（日曜 22:00 UTC 以後に確定するもの）にも、Twelve Data がほとんど動かない足を返すので、それらの足は判定します");
     expect(items[13]).toContain("金曜の引け後の1本と、日曜の市場が開く前の数時間の足（日曜 22:00 UTC より前に確定するもの）は、判定はしませんが、MACD の計算と、新しい120本には入ります");
     // (v48 and v49: seen on gold's 1-hour bars, not on its 30-minute bars; v50: v40's words again)
@@ -1204,9 +1475,10 @@ describe("#275 the MACD ride (once the peak-and-valley rule) in the email-alert 
   });
 
   // v41 per pair (research/macdfade15min-prod-spec.md section 5): the all-symbols row has a box under each timeframe, and
-  // each ticks the pairs offered there (v43: the 5分 one the five pairs, the 1時間 one gold); never a chart the rule is
-  // not offered on (the function refuses a set_many holding one, 3.2 item 6)
-  it("the all-symbols row's 5分 box follows the five pairs at once, and its 1時間 box gold (v48 and v49: its 30分 box; v50: its 1時間 box again)", async () => {
+  // each ticks the pairs offered there (v43: the 5分 one the five pairs, the 1時間 one gold; v51: one box, 1時間, the
+  // five pairs and gold together); never a chart the rule is not offered on (the function refuses a set_many holding
+  // one, 3.2 item 6)
+  it("v51: the all-symbols row's one box (1時間) follows the five pairs and gold together (v43 to v50: its 5分 box the five pairs, v46 to v50 the four, and its 1時間 box gold; v48 and v49: its 30分 box)", async () => {
     // a server that keeps what it is sent
     let subs: Array<{ pair: string; interval: string; rule: string }> = [];
     const call = vi.fn(async (body: Record<string, unknown>) => {
@@ -1220,45 +1492,43 @@ describe("#275 the MACD ride (once the peak-and-valley rule) in the email-alert 
     const sets = () => call.mock.calls.filter((c) => c[0].action === "set_many").map((c) => c[0] as { on: boolean; charts: Array<{ pair: string; interval: string }> });
     render(<SignalAlertSettings call={call} />);
     fireEvent.click(await screen.findByTestId("signal-alerts-rule-macdx"));
-    fireEvent.click(box("signal-alert-macdx-all-5min"));
-    await waitFor(() => expect(call).toHaveBeenCalledWith(expect.objectContaining({ action: "set_many", rule: "macdx", on: true, lang: "ja" })));
-    expect(sets()).toHaveLength(1);
-    expect(sets()[0].charts).toEqual(MACDH_PAIRS.filter((p) => MACDX_ON_5.includes(p)).map((pair) => ({ pair, interval: "5min" })));
-    expect(new Set(sets()[0].charts.map((c) => c.pair))).toEqual(new Set(MACDX_ON_5));
-    await waitFor(() => expect(box("signal-alert-macdx-all-5min").checked).toBe(true));
-    for (const p of MACDX_ON_5) expect(box(`signal-alert-macdx-${p}-5min`).checked, p).toBe(true);
-    // the 1時間 box (v48: the 30分 one) is untouched: gold not followed
+    // the row's one box (no 5分, 15分 or 30分 box), clear: nothing followed
+    for (const iv of ["5min", "15min", "30min"]) expect(screen.queryByTestId(`signal-alert-macdx-all-${iv}`), iv).toBeNull();
     expect(box("signal-alert-macdx-all-1h").checked).toBe(false);
     expect(box("signal-alert-macdx-all-1h").indeterminate).toBe(false);
-    for (const p of MACDX_ON_1H) expect(box(`signal-alert-macdx-${p}-1h`).checked, p).toBe(false);
+    fireEvent.click(box("signal-alert-macdx-all-1h"));
+    await waitFor(() => expect(call).toHaveBeenCalledWith(expect.objectContaining({ action: "set_many", rule: "macdx", on: true, lang: "ja" })));
+    expect(sets()).toHaveLength(1);
+    // the five pairs and gold, each on its 1-hour chart, in the table's order
+    expect(sets()[0].charts).toEqual(MACDH_PAIRS.map((pair) => ({ pair, interval: "1h" })));
+    expect(new Set(sets()[0].charts.map((c) => c.pair))).toEqual(new Set(MACDX_ON_1H));
+    expect(sets()[0].charts).toHaveLength(6);
+    await waitFor(() => expect(box("signal-alert-macdx-all-1h").checked).toBe(true));
+    expect(box("signal-alert-macdx-all-1h").indeterminate).toBe(false);
+    for (const p of MACDX_ON_1H) expect(box(`signal-alert-macdx-${p}-1h`).checked, p).toBe(true);
+    // untick the box: the six off together
     fireEvent.click(box("signal-alert-macdx-all-1h"));
     await waitFor(() => expect(sets()).toHaveLength(2));
-    expect(sets()[1].on).toBe(true);
-    expect(sets()[1].charts).toEqual([{ pair: "XAU/USD", interval: "1h" }]);
-    await waitFor(() => expect(box("signal-alert-macdx-all-1h").checked).toBe(true));
-    for (const p of MACDX_ON_1H) expect(box(`signal-alert-macdx-${p}-1h`).checked, p).toBe(true);
-    expect(box("signal-alert-macdx-all-5min").checked).toBe(true);
-    // untick the 5分 box: its five only, gold's 1時間 (v48: 30分) stays
-    fireEvent.click(box("signal-alert-macdx-all-5min"));
-    await waitFor(() => expect(sets()).toHaveLength(3));
-    expect(sets()[2].on).toBe(false);
-    expect(sets()[2].charts).toEqual(sets()[0].charts);
-    await waitFor(() => expect(box("signal-alert-macdx-all-5min").checked).toBe(false));
-    expect(box("signal-alert-macdx-all-1h").checked).toBe(true);
+    expect(sets()[1].on).toBe(false);
+    expect(sets()[1].charts).toEqual(sets()[0].charts);
+    await waitFor(() => expect(box("signal-alert-macdx-all-1h").checked).toBe(false));
+    expect(box("signal-alert-macdx-all-1h").indeterminate).toBe(false);
+    for (const p of MACDX_ON_1H) expect(box(`signal-alert-macdx-${p}-1h`).checked, p).toBe(false);
     // every chart sent is a pair's own
     for (const s of sets()) for (const c of s.charts) expect(MACDX_LIMITED[c.pair], `${c.pair} ${c.interval}`).toEqual([c.interval]);
   });
 
   // #345: the owner already follows the five pairs when gold is added (docs §8.118). v41 per pair: gold shared the
-  // 1時間 column with EUR/JPY, AUD/JPY and EUR/USD, so that column's box stood part-ticked. v43: gold is alone on 1時間
-  // and the five on 5分, so the 5分 box is ticked and the 1時間 box is not (not part-ticked); a click on it ticks gold
-  // only, and takes none of the five off
-  it("with the five pairs ticked on their 5-minute charts and gold not, the 5分 all-symbols box is ticked and the 1時間 one (v48: the 30分 one) is not (gold alone there); a click on it ticks gold, the five stay", async () => {
+  // 1時間 column with EUR/JPY, AUD/JPY and EUR/USD, so that column's box stood part-ticked. v43 to v50: gold was alone
+  // on 1時間 and the five on 5分 (v46 to v50: EUR/JPY on 15分), so the 5分 box was ticked and the 1時間 box was not (not
+  // part-ticked). v51: gold shares 1時間 with all five, so with the five ticked and gold not, that box stands
+  // part-ticked, as in v41; a click on it ticks gold, and takes none of the five off
+  it("v51: with the five pairs ticked on their 1-hour charts and gold not, the 1時間 all-symbols box stands part-ticked (gold shares the column; v43 to v50: the 5分 box ticked and the 1時間 one clear, gold alone there); a click on it ticks gold, the five stay", async () => {
     const five = MACDH_PAIRS.filter((p) => p !== "XAU/USD");
     expect(five).toHaveLength(5);
     const mine = five.map((pair) => ({ ...chartOf(pair), rule: "macdx" }));
-    // (v46: EUR/JPY on 15 minutes, the other four on 5)
-    expect(mine.filter((r) => r.interval !== "5min")).toEqual([{ pair: "EUR/JPY", interval: "15min", rule: "macdx" }]);
+    // (v51: all five on 1 hour; v46 to v50: EUR/JPY on 15 minutes, the other four on 5)
+    expect(mine.filter((r) => r.interval !== "1h")).toEqual([]);
     const call = vi.fn(async (body: Record<string, unknown>) =>
       body.action === "set_many"
         ? withMacdx({ subscriptions: [...mine, { pair: "XAU/USD", interval: "1h", rule: "macdx" }] })
@@ -1266,35 +1536,32 @@ describe("#275 the MACD ride (once the peak-and-valley rule) in the email-alert 
     );
     render(<SignalAlertSettings call={call} />);
     fireEvent.click(await screen.findByTestId("signal-alerts-rule-macdx"));
-    expect(box("signal-alert-macdx-all-5min").checked).toBe(true);
-    expect(box("signal-alert-macdx-all-5min").indeterminate).toBe(false);
-    expect(box("signal-alert-macdx-all-15min").checked).toBe(true);
-    expect(box("signal-alert-macdx-all-15min").indeterminate).toBe(false);
     const before = box("signal-alert-macdx-all-1h");
     expect(before.checked).toBe(false);
-    expect(before.indeterminate).toBe(false);
-    expect(box("signal-alert-macdx-USD/JPY-5min").checked).toBe(true);
-    expect(box("signal-alert-macdx-EUR/JPY-15min").checked).toBe(true);
+    expect(before.indeterminate).toBe(true);
+    for (const p of five) expect(box(`signal-alert-macdx-${p}-1h`).checked, p).toBe(true);
     expect(box("signal-alert-macdx-XAU/USD-1h").checked).toBe(false);
     fireEvent.click(before);
     await waitFor(() => expect(call).toHaveBeenCalledWith(expect.objectContaining({ action: "set_many", rule: "macdx", on: true, lang: "ja" })));
     const sent = call.mock.calls.find((c) => c[0].action === "set_many")![0] as { charts: Array<{ pair: string; interval: string }> };
-    expect(sent.charts).toEqual([{ pair: "XAU/USD", interval: "1h" }]);
+    // the column's six (the five already followed, and gold), each on its own chart
+    expect(sent.charts).toEqual(MACDH_PAIRS.map((pair) => ({ pair, interval: "1h" })));
     await waitFor(() => expect(box("signal-alert-macdx-XAU/USD-1h").checked).toBe(true));
     const after = box("signal-alert-macdx-all-1h");
     expect(after.checked).toBe(true);
     expect(after.indeterminate).toBe(false);
-    expect(box("signal-alert-macdx-all-5min").checked).toBe(true);
-    expect(box("signal-alert-macdx-all-15min").checked).toBe(true);
+    for (const p of five) expect(box(`signal-alert-macdx-${p}-1h`).checked, p).toBe(true);
   });
 
-  it("gold's own tick saves under the MACD rule on 1 hour (v48: on 30 minutes; its own chart), and ULTRA's gold ticks are another rule's", async () => {
+  it("gold's own tick saves under the MACD rule on 1 hour (v48: on 30 minutes; its own chart; v51: the table's one column), and ULTRA's gold ticks are another rule's", async () => {
     const call = vi.fn(async (body: Record<string, unknown>) =>
       body.action === "set" ? withMacdx({ subscriptions: [{ pair: "XAU/USD", interval: "1h", rule: "macdx" }] }) : withMacdx()
     );
     render(<SignalAlertSettings call={call} />);
     fireEvent.click(await screen.findByTestId("signal-alerts-rule-macdx"));
-    expect(screen.getByTestId("signal-alert-macdx-XAU/USD-5min-none").textContent).toBe("—");
+    // (v43 to v50: a "—" under 5分 in gold's row; v51: there is no 5分 column)
+    expect(screen.queryByTestId("signal-alert-macdx-XAU/USD-5min-none")).toBeNull();
+    expect(screen.queryByTestId("signal-alert-macdx-XAU/USD-5min")).toBeNull();
     fireEvent.click(screen.getByTestId("signal-alert-macdx-XAU/USD-1h"));
     await waitFor(() => expect(call).toHaveBeenCalledWith({ action: "set", pair: "XAU/USD", interval: "1h", on: true, rule: "macdx", lang: "ja" }));
     await waitFor(() => expect((screen.getByTestId("signal-alert-macdx-XAU/USD-1h") as HTMLInputElement).checked).toBe(true));
@@ -1303,7 +1570,7 @@ describe("#275 the MACD ride (once the peak-and-valley rule) in the email-alert 
     expect((screen.getByTestId("signal-alert-ultra-XAU/USD-1h") as HTMLInputElement).checked).toBe(false);
   });
 
-  it("without Pro gold cannot be newly ticked under the MACD rule (nor the all-symbols row), but a tick already there can be taken off", async () => {
+  it("without Pro gold cannot be newly ticked under the MACD rule (nor the all-symbols row), but a tick already there can be taken off (v51: the five pairs' 1時間 boxes and the part-ticked 1時間 all-symbols box are off)", async () => {
     render(
       <SignalAlertSettings
         call={async () => withMacdx({ allowed: false, subscriptions: [{ pair: "XAU/USD", interval: "1h", rule: "macdx" }] })}
@@ -1313,32 +1580,36 @@ describe("#275 the MACD ride (once the peak-and-valley rule) in the email-alert 
     expect(screen.getByTestId("signal-alerts-pro-only")).toBeTruthy();
     expect(box("signal-alert-macdx-XAU/USD-1h").checked).toBe(true);
     expect(box("signal-alert-macdx-XAU/USD-1h").disabled).toBe(false);
-    // (v43: the five pairs on 5分; v46: EUR/JPY on 15分)
-    expect(box("signal-alert-macdx-USD/JPY-5min").disabled).toBe(true);
-    expect(box("signal-alert-macdx-EUR/JPY-15min").disabled).toBe(true);
-    expect(box("signal-alert-macdx-all-5min").disabled).toBe(true);
-    expect(box("signal-alert-macdx-all-15min").disabled).toBe(true);
-    // v43: gold is alone on 1時間 (v48: on 30分), so its ticked row makes that column's all-symbols box full, and a full box can be
-    // taken off without Pro as a tick can (v41: gold shared 1時間 with three pairs not ticked, and the box was off)
-    expect(box("signal-alert-macdx-all-1h").checked).toBe(true);
-    expect(box("signal-alert-macdx-all-1h").disabled).toBe(false);
+    // (v43: the five pairs on 5分; v46: EUR/JPY on 15分; v51: the five on 1時間, beside gold): none of the five can be
+    // newly ticked
+    for (const p of MACDH_PAIRS.filter((x) => x !== "XAU/USD")) {
+      expect(box(`signal-alert-macdx-${p}-1h`).checked, p).toBe(false);
+      expect(box(`signal-alert-macdx-${p}-1h`).disabled, p).toBe(true);
+    }
+    // v51: gold shares 1時間 with the five (as v41 with three pairs), so its tick makes that column's all-symbols box
+    // part-ticked, not full, and a box not full cannot be ticked without Pro (v43 to v50: gold alone on 1時間, v48 and v49
+    // on 30分, its ticked row made the box full, and a full box could be taken off without Pro as a tick can)
+    expect(box("signal-alert-macdx-all-1h").checked).toBe(false);
+    expect(box("signal-alert-macdx-all-1h").indeterminate).toBe(true);
+    expect(box("signal-alert-macdx-all-1h").disabled).toBe(true);
   });
 
-  it("without Pro, with the five pairs ticked on their own charts and gold not, gold cannot be newly ticked and the 1時間 all-symbols box (v48: the 30分 one) is off, while the five ticks (and the full 5分 box) can be taken off", async () => {
+  it("without Pro, with the five pairs ticked on their own charts and gold not, gold cannot be newly ticked and the 1時間 all-symbols box (v48: the 30分 one; v51: part-ticked, gold sharing it with the five) is off, while the five ticks can be taken off (v43 to v50: and the full 5分 box)", async () => {
     const five = ["USD/JPY", "EUR/JPY", "AUD/JPY", "EUR/USD", "AUD/USD"];
     render(<SignalAlertSettings call={async () => withMacdx({ allowed: false, subscriptions: five.map((pair) => ({ ...chartOf(pair), rule: "macdx" })) })} />);
     fireEvent.click(await screen.findByTestId("signal-alerts-rule-macdx"));
     expect(screen.getByTestId("signal-alerts-pro-only")).toBeTruthy();
     expect(box("signal-alert-macdx-XAU/USD-1h").checked).toBe(false);
     expect(box("signal-alert-macdx-XAU/USD-1h").disabled).toBe(true);
+    // v51: the 1時間 box holds the five and gold: part-ticked (five of six), and off without Pro (not full); there is no
+    // 5分 or 15分 box (v43 to v50: the five ticked filled them, and they could be taken off)
+    expect(box("signal-alert-macdx-all-1h").checked).toBe(false);
+    expect(box("signal-alert-macdx-all-1h").indeterminate).toBe(true);
     expect(box("signal-alert-macdx-all-1h").disabled).toBe(true);
-    // the five ticked (v43: all on 5分; v46: EUR/JPY on 15分): the 5分 and 15分 boxes are full, and can be taken off
-    expect(box("signal-alert-macdx-all-5min").checked).toBe(true);
-    expect(box("signal-alert-macdx-all-5min").disabled).toBe(false);
-    expect(box("signal-alert-macdx-all-15min").checked).toBe(true);
-    expect(box("signal-alert-macdx-all-15min").disabled).toBe(false);
+    for (const iv of ["5min", "15min"]) expect(screen.queryByTestId(`signal-alert-macdx-all-${iv}`), iv).toBeNull();
     for (const pair of five) {
       const { interval } = chartOf(pair);
+      expect(interval, pair).toBe("1h");
       expect(box(`signal-alert-macdx-${pair}-${interval}`).checked, pair).toBe(true);
       expect(box(`signal-alert-macdx-${pair}-${interval}`).disabled, pair).toBe(false);
     }
@@ -1448,14 +1719,16 @@ describe("#275 the MACD ride (once the peak-and-valley rule) in the email-alert 
   // [11], which names the timeframes; the shares' 4.4 item 10, judging shares on 15-minute bars, with no 「も」 / "too")
   const NO_TP_JA = "利確の値段も損切りの値段もありません。これはこの決まりの作りで、損切りをしないことを勧めるものではありません。";
   const NO_TP_EN = "There is no take-profit price and no stop price. That is how this rule is built; it is not advice to hold without a stop.";
+  // v51: the one timeframe (the five pairs' and gold's 1-hour bars) and the pane the 1-hour chart's newest 120 bars, 120
+  // hours (V51.intro and V51.notes11 hold v50's words, the 5-minute and 15-minute panes, as the swaps' other sides)
   const OWNER_INTRO_JA =
-    "この決まりは Sextant 独自のもので、公開されているインジケーターではありません。100%・足の確定で判定すること・時間足・逆張りの向き・利確と損切りの値段を書かないことは、アプリのオーナーが決めたものです。MACD の枠は、その時間足の新しい120本（5分足では120本 × 5分 = 10時間、15分足では120本 × 15分 = 30時間）で、アプリのその時間足のチャートの枠と同じです。";
+    "この決まりは Sextant 独自のもので、公開されているインジケーターではありません。100%・足の確定で判定すること・時間足・逆張りの向き・利確と損切りの値段を書かないことは、アプリのオーナーが決めたものです。MACD の枠は、1時間足の新しい120本（120本 × 1時間 = 120時間）で、アプリの1時間足のチャートの枠と同じです。";
   const OWNER_INTRO_EN =
-    "This rule is Sextant's own, not a published indicator. 100%, judging at the bar's close, the timeframes, the fade side and stating no take-profit or stop price are the app owner's choices. The MACD pane is the newest 120 bars of the timeframe (on 5-minute bars, 120 × 5 minutes = 10 hours; on 15-minute bars, 120 × 15 minutes = 30 hours), the same as the app's chart's on that timeframe.";
+    "This rule is Sextant's own, not a published indicator. 100%, judging at the bar's close, the timeframe, the fade side and stating no take-profit or stop price are the app owner's choices. The MACD pane is the newest 120 bars of the 1-hour chart (120 × 1 hour = 120 hours), the same as the app's 1-hour chart's pane.";
   const OWNER_NOTES_JA =
-    "この決まりは Sextant 独自のもので、公開されているインジケーターではありません。100%・足の確定で判定すること・時間足（ドル/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルは5分足、ユーロ/円は15分足、金は1時間足）・逆張りの向き・利確と損切りの値段を書かないことは、アプリのオーナーが決めたものです。MACD の枠は、その時間足の新しい120本（5分足では120本 × 5分 = 10時間、15分足では120本 × 15分 = 30時間）で、アプリのその時間足のチャートの枠と同じです。";
+    "この決まりは Sextant 独自のもので、公開されているインジケーターではありません。100%・足の確定で判定すること・時間足（5ペアと金は1時間足）・逆張りの向き・利確と損切りの値段を書かないことは、アプリのオーナーが決めたものです。MACD の枠は、1時間足の新しい120本（120本 × 1時間 = 120時間）で、アプリの1時間足のチャートの枠と同じです。";
   const OWNER_NOTES_EN =
-    "This rule is Sextant's own, not a published indicator. 100%, judging at the bar's close, the timeframes (5-minute bars for USD/JPY, AUD/JPY, EUR/USD and AUD/USD, 15-minute bars for EUR/JPY, 1-hour bars for gold), the fade side and stating no take-profit or stop price are the app owner's choices. The MACD pane is the newest 120 bars of the timeframe (on 5-minute bars, 120 × 5 minutes = 10 hours; on 15-minute bars, 120 × 15 minutes = 30 hours), the same as the app's chart's on that timeframe.";
+    "This rule is Sextant's own, not a published indicator. 100%, judging at the bar's close, the timeframe (1-hour bars for the five pairs and gold), the fade side and stating no take-profit or stop price are the app owner's choices. The MACD pane is the newest 120 bars of the 1-hour chart (120 × 1 hour = 120 hours), the same as the app's 1-hour chart's pane.";
   const STOCK_OWNER_JA =
     "この決まりは Sextant 独自のもので、公開されているインジケーターではありません。100%・足の確定で判定すること・株を15分足で判定すること・MACD の枠を15分足の新しい120本にすること・逆張りの向き（株にも当てはめること）・利確と損切りの値段を書かないことは、アプリのオーナーが決めたものです。この枠は、アプリの15分足のチャートの枠と同じです。";
   const STOCK_OWNER_EN =
@@ -1469,14 +1742,16 @@ describe("#275 the MACD ride (once the peak-and-valley rule) in the email-alert 
   const SENTENCES_JA = [
     "利確の値段も損切りの値段もありません。",
     "100%・足の確定で判定すること・時間足・逆張りの向き・利確と損切りの値段を書かないことは、アプリのオーナーが決めたものです。",
-    "100%・足の確定で判定すること・時間足（ドル/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルは5分足、ユーロ/円は15分足、金は1時間足）・逆張りの向き・利確と損切りの値段を書かないことは、アプリのオーナーが決めたものです。",
+    // (v51: the notes' one timeframe)
+    "100%・足の確定で判定すること・時間足（5ペアと金は1時間足）・逆張りの向き・利確と損切りの値段を書かないことは、アプリのオーナーが決めたものです。",
     // (v43: 4063.T's 1-hour bars named in it)
     "100%・足の確定で判定すること・株を15分足で判定すること（信越化学工業は1時間足。2026-11-27。任天堂・東京エレクトロン・キーエンス・テスラ・メタは1時間足、三菱UFJフィナンシャル・グループ・トヨタ自動車・マイクロソフトは30分足、ホンダ・三菱商事・ファーストリテイリングは5分足。2026-11-29）・MACD の枠を15分足の新しい120本にすること・逆張りの向き（株にも当てはめること）・利確と損切りの値段を書かないことは、アプリのオーナーが決めたものです。",
   ];
   const SENTENCES_EN = [
     "There is no take-profit price and no stop price.",
-    "100%, judging at the bar's close, the timeframes, the fade side and stating no take-profit or stop price are the app owner's choices.",
-    "100%, judging at the bar's close, the timeframes (5-minute bars for USD/JPY, AUD/JPY, EUR/USD and AUD/USD, 15-minute bars for EUR/JPY, 1-hour bars for gold), the fade side and stating no take-profit or stop price are the app owner's choices.",
+    // (v51: "the timeframe", one, in the intro and in the notes)
+    "100%, judging at the bar's close, the timeframe, the fade side and stating no take-profit or stop price are the app owner's choices.",
+    "100%, judging at the bar's close, the timeframe (1-hour bars for the five pairs and gold), the fade side and stating no take-profit or stop price are the app owner's choices.",
     "100%, judging at the bar's close, judging shares on 15-minute bars (Shin-Etsu Chemical on 1-hour bars, 2026-11-27; Nintendo, Tokyo Electron, Keyence, Tesla and Meta on 1-hour bars, Mitsubishi UFJ Financial Group, Toyota Motor and Microsoft on 30-minute bars and Honda Motor, Mitsubishi Corporation and Fast Retailing on 5-minute bars, 2026-11-29), the MACD pane of the newest 120 15-minute bars, the fade side (shares included) and stating no take-profit or stop price are the app owner's choices.",
   ];
   const ALLOWED_JA = [...SENTENCES_JA, FADE_MEASURED_NOTES["15min"].ja, FADE_MEASURED_NOTES["1h"].ja, "利確・損切りなし"];
@@ -1609,9 +1884,14 @@ describe("#275 the MACD ride (once the peak-and-valley rule) in the email-alert 
     expect(intro).toContain("No further email while the blue line stays at 100% or more; the next comes after a close below 100% and then a close at 100% or more.");
     expect(intro).toContain("A later signal on the same chart and side is sent too, whatever came before it.");
     expect(intro).toContain(NO_TP_EN);
-    expect(intro).toContain("5-minute bars of USD/JPY, AUD/JPY, EUR/USD and AUD/USD, 15-minute bars of EUR/JPY and 1-hour bars of gold (XAU/USD) only (the owner chose the timeframes).");
+    // (v51: the five pairs and gold on 1-hour bars, the one timeframe)
+    expect(intro).toContain("1-hour bars of USD/JPY, EUR/JPY, AUD/JPY, EUR/USD, AUD/USD and gold (XAU/USD) only (the owner chose the timeframe).");
+    for (const [was, now] of V51.intro.en) {
+      expect(intro).toContain(now);
+      expect(intro).not.toContain(was);
+    }
     expect(intro).toContain(OWNER_INTRO_EN);
-    expect(chartWordsLeft(intro, "en")).toEqual([]);
+    expect(chartWordsLeft51(intro, "en")).toEqual([]);
     // v49
     expect(intro).toContain(V49_INTRO_MEASURED.en[1]);
     for (const no of ["90%", "Email 1", "Email 2", "email 2", "notice", "every minute", "with the flow", "MACD ride", "95%", "ULTRA", "peak", "valley", "0.190", "target"]) expect(intro, no).not.toContain(no);
@@ -1619,8 +1899,17 @@ describe("#275 the MACD ride (once the peak-and-valley rule) in the email-alert 
     const notes = screen.getByTestId("signal-alerts-notes").textContent!;
     const items = en.alerts.macdxNotes;
     expect(notes).toBe(items.join(""));
-    expect(items[0]).toBe(V50_NOTE0.en);
+    // (v51: the five pairs on 1-hour bars too, read 0, 3 and 5 minutes past each hour; EUR/JPY's 15-minute days in the
+    // past; v51's own sentence at the end)
+    expect(items[0]).toBe(V51_NOTE0.en);
+    expect(items[0]).not.toBe(V50_NOTE0.en);
     expect(items[0]).toContain(`(on 1-hour bars from 18 November 2026 to ${SWITCH_EN} UTC)`);
+    expect(items[0].startsWith("Judged on the 1-hour chart only for USD/JPY, EUR/JPY, AUD/JPY, EUR/USD, AUD/USD and gold (")).toBe(true);
+    expect(items[0]).toContain("After the bar closes it is judged and sent: the five pairs at the reads right after the close and 3 and 5 minutes after (0, 3 and 5 minutes past each hour), gold between 1 and 30 minutes after the close (how long it takes to arrive has not been measured).");
+    expect(items[0]).toContain(V51_EURJPY_WAS.en[1]);
+    expect(items[0]).not.toContain(V51_EURJPY_WAS.en[0]);
+    expect(items[0].endsWith(V51_NOTE0_ADD.en)).toBe(true);
+    expect(V51_NOTE0_ADD.en).toContain("the 100% rule on their 1-hour bars has not been measured either.");
     expect(items[1]).toContain("Gold's bars are Twelve Data's (GMO Coin does not carry gold;");
     // (v48 and v49: 20 minutes, Twelve Data's 30-minute series; v50: v40's words again)
     expect(items[1]).toContain("If the read itself fails, it is tried again every one to three minutes until half an hour after the close. A bar more than half an hour after its close is not sent.");
@@ -1645,8 +1934,11 @@ describe("#275 the MACD ride (once the peak-and-valley rule) in the email-alert 
     expect(items[6]).toBe("The blue line and the 100% mark are compared unrounded. The chart shows MACD rounded (to 3 decimals on the yen pairs, to 2 on gold), so just short of the mark it can look reached on the chart while nothing is sent.");
     expect(items[7]).toBe(FADE_MEASURED_NOTES["15min"].en);
     expect(items[8]).toBe(FADE_MEASURED_NOTES["1h"].en);
-    expect(items[7]).toContain(`docs §8.156). ${V43_MAILED_ON["15min"].en} `);
-    expect(items[8]).toContain(`docs §8.156). ${V43_MAILED_ON["1h"].en} `);
+    // (v51's 〔mailedOn〕; v43 to v50's gone)
+    expect(items[7]).toContain(`docs §8.156). ${V51_MAILED_ON["15min"].en} `);
+    expect(items[8]).toContain(`docs §8.156). ${V51_MAILED_ON["1h"].en} `);
+    expect(items[7]).not.toContain(V43_MAILED_ON["15min"].en);
+    expect(items[8]).not.toContain(V43_MAILED_ON["1h"].en);
     for (const k of [7, 8]) {
       // v49: entered by the earlier 96% rule (the measured one), not the email's
       expect(items[k]).toContain("Entered by the earlier 96% rule at the bar's close");
@@ -1657,8 +1949,15 @@ describe("#275 the MACD ride (once the peak-and-valley rule) in the email-alert 
     expect(items[9]).toBe("Not measured on gold (its bars are Twelve Data's, with no separate bid and ask). The numbers above (on 15-minute and on 1-hour bars) are the five pairs' and do not apply to gold.");
     expect(items[10]).toBe("It arrives apart from ULTRA's emails: with both on, two emails can come at the same time.");
     expect(items[11]).toBe(`${NO_TP_EN} ${OWNER_NOTES_EN} An alert is not an instruction to trade. The alerts' results (whether one reached +10 pips included) are not recorded or shown.`);
+    for (const [was, now] of V51.notes11.en) {
+      expect(items[11]).toContain(now);
+      expect(items[11]).not.toContain(was);
+    }
     expect(items[12]).toContain("The time over the weekend when nothing is judged is drawn wide: a bar that closes at or after Friday 21:00 UTC");
-    expect(items[12]).toContain("(on GMO's bars: on the 5-minute chart of USD/JPY, AUD/JPY, EUR/USD and AUD/USD the bar 20:55–21:00 UTC on Friday, as seen on one Friday in US summer time, 9 October 2026; the 5-minute bars of other weeks have not been counted. On EUR/JPY's 15-minute chart it should be the bar 20:45–21:00 UTC on Friday, by the quarter-hour grid, but that has not been counted. Gold's bars have not been counted).");
+    // (v51: the five pairs' 1-hour chart's last bar, the same in summer and winter time)
+    expect(items[12]).toContain("(on GMO's bars: on the 1-hour chart of USD/JPY, EUR/JPY, AUD/JPY, EUR/USD and AUD/USD the bar 20:00–21:00 UTC on Friday, the same in US summer and winter time. Gold's bars have not been counted).");
+    expect(items[12]).not.toContain(V51.notes12.en[0][0]);
+    expect(items[12]).not.toMatch(/5-minute|15-minute/);
     expect(items[13]).toContain("are not judged, but they count in MACD and in the newest 120 bars.");
     for (const no of ["90%", "Email 1", "Email 2", "email 1", "email 2", "notice", "every minute", "minute by minute", "band", "§8.150", "§8.149", "801", "+0.19", "95%", "peak", "valley", "0.190", "There is no stop and no target", "MACD ride"]) {
       expect(notes, no).not.toContain(no);
@@ -1776,7 +2075,9 @@ describe("#291 the video's way in the email-alert card", () => {
     const old = settings({ indicator: { ...indicator, sweepx: undefined } });
     expect(old.indicator!.sweepx).toBeNull();
     expect(indicatorChartOffered(old, "XAU/USD", "1min", "sweepx")).toBe(false);
-    expect(indicatorChartOffered(old, "USD/JPY", "5min", "macdx")).toBe(true);
+    // (v51: the MACD fade's pairs on their 1-hour chart; v43 to v50: USD/JPY on 5 minutes)
+    expect(indicatorChartOffered(old, "USD/JPY", "1h", "macdx")).toBe(true);
+    expect(indicatorChartOffered(old, "USD/JPY", "5min", "macdx")).toBe(false);
   });
 
   it("has its own tab with one tick (gold, 1 minute), no all-symbols row, and saves the tick under its own rule", async () => {
@@ -1845,7 +2146,8 @@ describe("#291 the video's way in the email-alert card", () => {
     expect(screen.queryByTestId("signal-alerts-grid")).toBeNull();
     fireEvent.click(screen.getByTestId("signal-alerts-rule-macdx"));
     expect(screen.queryByTestId("signal-alerts-sweepx-unavailable")).toBeNull();
-    expect(screen.getByTestId("signal-alert-macdx-USD/JPY-5min")).toBeTruthy();
+    // (v51: USD/JPY's MACD fade box under 1時間; v43 to v50: under 5分)
+    expect(screen.getByTestId("signal-alert-macdx-USD/JPY-1h")).toBeTruthy();
   });
 
   it("names its alert in the recent list, with its stop and first target", async () => {
@@ -1876,7 +2178,7 @@ describe("#291 the video's way in the email-alert card", () => {
 
 // v41 per pair (research/macdfade15min-prod-spec.md section 5): every text section 5 writes out whole is the screen's,
 // word for word, ja and en (v43: the texts that name the fade's charts with V43's swaps put back, back43; macdxNotes [0]
-// is v43's own, V48_NOTE0 since v46) (〔switch〕 is the date of v41's first answer, written in step 4's PR as FUNCTION_VERSION's
+// is v43's own, V48_NOTE0 since v46; v51: V51's swaps put back first, then V43's; [0] V51_NOTE0) (〔switch〕 is the date of v41's first answer, written in step 4's PR as FUNCTION_VERSION's
 // date is, and read here from FUNCTION_VERSION; 〔closing〕 is empty: spec 3.3 item 6's closing-price condition does not
 // hold today, src/test/stockmacd-alerts.test.tsx); v40's kept items word for word, copied from 9ca2054; what it changes in
 // part is pinned as it says; each pair's chart named as section 5 names it (the per-pair pin); and the forbidden-number
@@ -1888,8 +2190,8 @@ describe("v41 the screen's texts on the fade, word for word against research/mac
   const en = view48(enNow, "en");
   it("v49: the put-back texts are the current ones but for 「100%」 / \"100%\", [0]'s switch sentence and the intro's not-measured sentence", () => {
     for (const [now, was, lang] of [[jaNow, ja, "ja"], [enNow, en, "en"]] as const) {
-      // (v50: [0] ends with v50's sentence, after v49's)
-      expect(now.alerts.macdxNotes[0]).toBe(V50_NOTE0[lang]);
+      // (v50: [0] ends with v50's sentence, after v49's; v51: and v51's, after v50's)
+      expect(now.alerts.macdxNotes[0]).toBe(V51_NOTE0[lang]);
       expect(was.alerts.macdxNotes[0]).toBe(swapOnce(now.alerts.macdxNotes[0], V49_NOTE0_ADD[lang], "").split("100%").join("96%"));
       expect(was.alerts.indicatorIntro.macdx.split("96%").join("100%").replace(V49_INTRO_MEASURED[lang][0], V49_INTRO_MEASURED[lang][1])).toBe(now.alerts.indicatorIntro.macdx);
       for (const k of [7, 8]) expect(was.alerts.macdxNotes[k]).toBe(now.alerts.macdxNotes[k]);
@@ -1904,9 +2206,15 @@ describe("v41 the screen's texts on the fade, word for word against research/mac
   const inJa = (t: string) => expect(specJa, t.slice(0, 60)).toContain(`「${t}」`);
   const inEn = (t: string) => expect(specEn, t.slice(0, 60)).toContain(`"${t}"`);
 
-  it("the card intro (its lead too), ja and en (v43: the fade's timing swapped back to v41's; v48 and v49: gold's first; v50: gold's v40's words again, no swap)", () => {
-    inJa(back43(ja.alerts.intro("${email}"), V43.timing.ja));
-    inEn(back43(en.alerts.intro("${email}"), V43.timing.en));
+  it("the card intro (its lead too), ja and en (v43: the fade's timing swapped back to v41's; v48 and v49: gold's first; v50: gold's v40's words again, no swap; v51: the pairs' timing swapped back to v50's first)", () => {
+    inJa(back43(back43(ja.alerts.intro("${email}"), V51.timing.ja), V43.timing.ja));
+    inEn(back43(back43(en.alerts.intro("${email}"), V51.timing.en), V43.timing.en));
+    // (v51: v41's words for EUR/JPY, AUD/JPY and EUR/USD on 1-hour bars, the reads 0, 3 and 5 minutes after the close, are
+    // v51's words for the five pairs)
+    expect(specJa).toContain("ユーロ/円・豪ドル/円・ユーロ/ドルは1時間足の確定の直後・3分後・5分後の読み込みで、");
+    expect(V51.timing.ja[0][1]).toContain("は1時間足の確定の直後・3分後・5分後の読み込みで、");
+    expect(specEn).toContain("on EUR/JPY, AUD/JPY and EUR/USD at the reads right after the 1-hour close and 3 and 5 minutes after, ");
+    expect(V51.timing.en[0][1]).toContain(" at the reads right after the 1-hour close and 3 and 5 minutes after, ");
   });
 
   it("macdxNotes: 14 items; [9] whole, ja and en; [11] and [12] with v43's swaps put back; [0] v43's own (v41's 〔switch〕 date in its last sentence); [1], [2] and [13] v40's word for word; [7] and [8] the two runs' notes' version", () => {
@@ -1914,15 +2222,22 @@ describe("v41 the screen's texts on the fade, word for word against research/mac
     expect(en.alerts.macdxNotes).toHaveLength(14);
     // v43: [0] rewritten whole (the five pairs on 5 minutes, gold on 1 hour, the charts before the move; v46: EUR/JPY on
     // 15 minutes)
-    // (v50: V50_NOTE0 with v49's sentence and its 100% put back)
-    expect(ja.alerts.macdxNotes[0]).toBe(back49(V50_NOTE0.ja, "ja"));
-    expect(en.alerts.macdxNotes[0]).toBe(back49(V50_NOTE0.en, "en"));
+    // (v50: V50_NOTE0 with v49's sentence and its 100% put back; v51: V51_NOTE0)
+    expect(ja.alerts.macdxNotes[0]).toBe(back49(V51_NOTE0.ja, "ja"));
+    expect(en.alerts.macdxNotes[0]).toBe(back49(V51_NOTE0.en, "en"));
     inJa(ja.alerts.macdxNotes[9]);
     inEn(en.alerts.macdxNotes[9]);
-    inJa(back43(ja.alerts.macdxNotes[11], V43.notes11.ja));
-    inEn(back43(en.alerts.macdxNotes[11], V43.notes11.en));
-    inJa(back43(ja.alerts.macdxNotes[12], V43.notes12.ja));
-    inEn(back43(en.alerts.macdxNotes[12], V43.notes12.en));
+    // (v51: V51's swaps put back first, giving v50's words, then V43's)
+    inJa(back43(back43(ja.alerts.macdxNotes[11], V51.notes11.ja), V43.notes11.ja));
+    inEn(back43(back43(en.alerts.macdxNotes[11], V51.notes11.en), V43.notes11.en));
+    inJa(back43(back43(ja.alerts.macdxNotes[12], V51.notes12.ja), V43.notes12.ja));
+    inEn(back43(back43(en.alerts.macdxNotes[12], V51.notes12.en), V43.notes12.en));
+    // v51's [12] is v41's words for EUR/JPY, AUD/JPY and EUR/USD on 1-hour bars (the bar 20:00-21:00 UTC on Friday, the
+    // same in summer and winter time), said of the five pairs
+    expect(specJa).toContain("ユーロ/円・豪ドル/円・ユーロ/ドルの1時間足は金曜 20:00〜21:00 UTC の足で、米国の夏時間も冬時間も同じです。金の足は数えていません）。");
+    expect(ja.alerts.macdxNotes[12]).toContain("ドル/円・ユーロ/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルの1時間足は金曜 20:00〜21:00 UTC の足で、米国の夏時間も冬時間も同じです。金の足は数えていません）。");
+    expect(specEn).toContain("on the 1-hour chart of EUR/JPY, AUD/JPY and EUR/USD the bar 20:00–21:00 UTC on Friday, the same in US summer and winter time. Gold's bars have not been counted).");
+    expect(en.alerts.macdxNotes[12]).toContain("on the 1-hour chart of USD/JPY, EUR/JPY, AUD/JPY, EUR/USD and AUD/USD the bar 20:00–21:00 UTC on Friday, the same in US summer and winter time. Gold's bars have not been counted).");
     // 〔switch〕: v41's first answer's date, in section 5's form (no mark left), now in [0]'s sentence on the charts before
     expect(SWITCH_JA).toMatch(/^\d{4}年\d{1,2}月\d{1,2}日$/);
     expect(SWITCH_EN).toMatch(/^\d{1,2} (January|February|March|April|May|June|July|August|September|October|November|December) \d{4}$/);
@@ -1970,16 +2285,21 @@ describe("v41 the screen's texts on the fade, word for word against research/mac
     expect(en.alerts.stockmacdNotes[3]).not.toContain("15-minute bars too");
   });
 
-  it("the FAQ's 「メールはいつ届きますか？」 whole and its chart list, the stock data note, the intros' 15-minute words, ja and en (v43: the fade's charts swapped back to v41's)", () => {
+  it("the FAQ's 「メールはいつ届きますか？」 whole and its chart list, the stock data note, the intros' 15-minute words, ja and en (v43: the fade's charts swapped back to v41's; v51: V51's swaps put back first)", () => {
     const answer = (d: typeof ja | typeof en, q: string) => d.lp.faqs.find((f: { q: string; a: string }) => f.q === q)!.a;
-    inJa(back43(back43(answer(ja, "メールはいつ届きますか？"), V43S.faq.ja), V43.timing.ja));
-    inEn(back43(back43(answer(en, "When do the emails arrive?"), V43S.faq.en), V43.timing.en));
+    inJa(back43(back43(back43(answer(ja, "メールはいつ届きますか？"), V43S.faq.ja), V51.timing.ja), V43.timing.ja));
+    inEn(back43(back43(back43(answer(en, "When do the emails arrive?"), V43S.faq.en), V51.timing.en), V43.timing.en));
     inJa(V43.pairs.ja[0][0]);
     inEn(V43.pairs.en[0][0]);
-    expect(answer(ja, "どの通貨ペアに対応していますか？")).toContain(V43.pairs.ja[0][1]);
-    expect(answer(en, "Which currency pairs are covered?")).toContain(V43.pairs.en[0][1]);
-    expect(back43(answer(ja, "どの通貨ペアに対応していますか？"), V43.pairs.ja)).toContain(V43.pairs.ja[0][0]);
-    expect(back43(answer(en, "Which currency pairs are covered?"), V43.pairs.en)).toContain(V43.pairs.en[0][0]);
+    // (v51: the list is v51's; v50's, V43.pairs' v43 side, is gone)
+    expect(answer(ja, "どの通貨ペアに対応していますか？")).toContain(V51.pairs.ja[0][1]);
+    expect(answer(en, "Which currency pairs are covered?")).toContain(V51.pairs.en[0][1]);
+    expect(answer(ja, "どの通貨ペアに対応していますか？")).not.toContain(V43.pairs.ja[0][1]);
+    expect(answer(en, "Which currency pairs are covered?")).not.toContain(V43.pairs.en[0][1]);
+    expect(back43(answer(ja, "どの通貨ペアに対応していますか？"), V51.pairs.ja)).toContain(V43.pairs.ja[0][1]);
+    expect(back43(answer(en, "Which currency pairs are covered?"), V51.pairs.en)).toContain(V43.pairs.en[0][1]);
+    expect(back43(back43(answer(ja, "どの通貨ペアに対応していますか？"), V51.pairs.ja), V43.pairs.ja)).toContain(V43.pairs.ja[0][0]);
+    expect(back43(back43(answer(en, "Which currency pairs are covered?"), V51.pairs.en), V43.pairs.en)).toContain(V43.pairs.en[0][0]);
     // v42 (research/allstocks-prod-spec.md 6.5): the stock data note's last parenthesis (v43: V43S's swap put back)
     expect(back43(ja.live.stockNote, V43S.stockNote.ja).endsWith("「株の MACD」で選べます（Yahoo の検索で見つかる株の15分足。使う人全員で合わせて50銘柄まで）。")).toBe(true);
     expect(back43(en.live.stockNote, V43S.stockNote.en).endsWith("→ Stock MACD (the 15-minute chart of a stock Yahoo's search finds; up to 50 stocks for all users together).")).toBe(true);
@@ -1989,15 +2309,29 @@ describe("v41 the screen's texts on the fade, word for word against research/mac
     expect(JSON.stringify(en)).not.toContain("(the 22 listed stocks' 15-minute charts only)");
     // indicatorIntro.macdx after section 5's four replacements (v41's: v43's swaps put back): 「15分足」 / "15-minute"
     // three times (USD/JPY's and AUD/USD's chart, the owner's 15-minute pane, the 15-minute run), each pair's own chart
-    // named. v43's own: once (the 15-minute run, named with the 1-hour one)
-    const introJa41 = back43(ja.alerts.indicatorIntro.macdx, V43.intro.ja);
-    const introEn41 = back43(en.alerts.indicatorIntro.macdx, V43.intro.en);
+    // named. v43's own: once (the 15-minute run, named with the 1-hour one). v51: V51's swaps put back first (v50's text)
+    const introJa50 = back43(ja.alerts.indicatorIntro.macdx, V51.intro.ja);
+    const introEn50 = back43(en.alerts.indicatorIntro.macdx, V51.intro.en);
+    const introJa41 = back43(introJa50, V43.intro.ja);
+    const introEn41 = back43(introEn50, V43.intro.en);
     expect(introJa41.split("15分足").length - 1).toBe(3);
     expect(introEn41.split("15-minute").length - 1).toBe(3);
-    // v46: four (EUR/JPY's chart, the 15-minute pane's hours, the 15-minute run named with the 1-hour one, and EUR/JPY's
-    // mails judged on a timeframe measured)
-    expect(ja.alerts.indicatorIntro.macdx.split("15分足").length - 1).toBe(4);
-    expect(en.alerts.indicatorIntro.macdx.split("15-minute").length - 1).toBe(4);
+    // v46 to v50: four (EUR/JPY's chart, the 15-minute pane's hours, the 15-minute run named with the 1-hour one, and
+    // EUR/JPY's mails judged on a timeframe measured)
+    expect(introJa50.split("15分足").length - 1).toBe(4);
+    expect(introEn50.split("15-minute").length - 1).toBe(4);
+    // v51 (the screen's own text, jaNow / enNow: the text with v48's words put back holds v48's not-measured sentence,
+    // V49_INTRO_MEASURED's first side, which names the four pairs' 5-minute and EUR/JPY's 15-minute bars): once (the
+    // 15-minute run, named with the 1-hour one), and no 「5分足」 / "5-minute"
+    expect(jaNow.alerts.indicatorIntro.macdx.split("15分足").length - 1).toBe(1);
+    expect(enNow.alerts.indicatorIntro.macdx.split("15-minute").length - 1).toBe(1);
+    expect(jaNow.alerts.indicatorIntro.macdx).toContain("5ペアを15分足と1時間足で測った数字");
+    expect(enNow.alerts.indicatorIntro.macdx).toContain("measured on the five pairs on 15-minute and on 1-hour bars");
+    expect(jaNow.alerts.indicatorIntro.macdx).not.toMatch(/(?<!1)5分足/);
+    expect(enNow.alerts.indicatorIntro.macdx).not.toMatch(/(?<!1)5-minute/);
+    // (with v48's words put back: v51's 1-hour chart and pane, and v48's not-measured sentence)
+    expect(ja.alerts.indicatorIntro.macdx).toBe(back49(jaNow.alerts.indicatorIntro.macdx, "ja"));
+    expect(ja.alerts.indicatorIntro.macdx).toContain(V49_INTRO_MEASURED.ja[0]);
     for (const [o, n] of [["15分足の MACD(12・26・9)の青い線を使った、逆張りのサインです。15分足が確定した時に、", "MACD(12・26・9)の青い線を使った、逆張りのサインです。足が確定した時に、"], ["ドル/円・ユーロ/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルと金（XAU/USD）の15分足だけです。", "ドル/円・豪ドル/ドルの15分足と、ユーロ/円・豪ドル/円・ユーロ/ドルと金（XAU/USD）の1時間足だけです（時間足は、ペアごとにオーナーが選びました）。"], ["96%・足の確定で判定すること・メールを15分足で判定すること・MACD の枠を15分足の新しい120本にすること・逆張りの向き・利確と損切りの値段を書かないことは、アプリのオーナーが決めたものです。この枠は、アプリの15分足のチャートの枠と同じです。", "96%・足の確定で判定すること・ペアごとの時間足・15分足の MACD の枠を新しい120本にすること・逆張りの向き・利確と損切りの値段を書かないことは、アプリのオーナーが決めたものです。MACD の枠（新しい120本）は、アプリのその時間足のチャートの枠と同じです。"], ["5ペアで測った数字は下の注に、金では測っていません。", "5ペアを15分足と1時間足で測った数字は下の注に、金では測っていません。"]] as Array<[string, string]>) {
       expect(introJa41).not.toContain(o);
       expect(introJa41).toContain(n);
@@ -2012,11 +2346,16 @@ describe("v41 the screen's texts on the fade, word for word against research/mac
     }
     expect(introJa41).toContain(OWNER_JA_V41);
     expect(introEn41).toContain(OWNER_EN_V41);
-    // v43: the owner's sentence is v43's (OWNER_INTRO_*), not v41's
+    // v43: the owner's sentence is v43's (OWNER_INTRO_*), not v41's. v51: v51's (OWNER_INTRO_*_V51: the one timeframe,
+    // the 1-hour pane), and v43 to v50's only with V51's swaps put back
     expect(ja.alerts.indicatorIntro.macdx).not.toContain(OWNER_JA_V41);
     expect(en.alerts.indicatorIntro.macdx).not.toContain(OWNER_EN_V41);
-    expect(ja.alerts.indicatorIntro.macdx).toContain(OWNER_INTRO_JA_V43);
-    expect(en.alerts.indicatorIntro.macdx).toContain(OWNER_INTRO_EN_V43);
+    expect(ja.alerts.indicatorIntro.macdx).not.toContain(OWNER_INTRO_JA_V43);
+    expect(en.alerts.indicatorIntro.macdx).not.toContain(OWNER_INTRO_EN_V43);
+    expect(introJa50).toContain(OWNER_INTRO_JA_V43);
+    expect(introEn50).toContain(OWNER_INTRO_EN_V43);
+    expect(ja.alerts.indicatorIntro.macdx).toContain(OWNER_INTRO_JA_V51);
+    expect(en.alerts.indicatorIntro.macdx).toContain(OWNER_INTRO_EN_V51);
     // the stock intro: v41's two 「15分足」 / "15-minute" (V43S's swaps put back); v43's one, beside 4063.T's 1-hour chart
     expect(back43(ja.alerts.indicatorIntro.stockmacd, V43S.intro.ja).split("15分足").length - 1).toBe(2);
     expect(back43(en.alerts.indicatorIntro.stockmacd, V43S.intro.en).split("15-minute").length - 1).toBe(2);
@@ -2024,22 +2363,94 @@ describe("v41 the screen's texts on the fade, word for word against research/mac
     expect(en.alerts.indicatorIntro.stockmacd.split("15-minute").length - 1).toBe(1);
   });
 
-  it("v43: each pair's own chart: 「5分足」 / \"5-minute\" only beside the five pairs (v46: the four), 「1時間足」 / \"1-hour\" only beside gold, no 「15分足」 / \"15-minute\" (v46: but beside EUR/JPY) but where the measured runs or the charts before the move are named; the shares' texts 15-minute but for their two 1-hour reads", () => {
+  it("v43: each pair's own chart: 「5分足」 / \"5-minute\" only beside the five pairs (v46: the four), 「1時間足」 / \"1-hour\" only beside gold, no 「15分足」 / \"15-minute\" (v46: but beside EUR/JPY) but where the measured runs or the charts before the move are named; v51: every pair and gold on 1-hour bars, no 「5分足」, 「15分足」 or 「30分足」 / \"5-minute\", \"15-minute\" or \"30-minute\" but where the measured runs or the charts before v51 are named; the shares' texts 15-minute but for their two 1-hour reads", () => {
     // the fade's intro and notes (the two measured paragraphs are their runs', pinned above)
     const fade = (d: typeof ja | typeof en) => [d.alerts.indicatorIntro.macdx, ...d.alerts.macdxNotes.filter((_, k) => k !== 7 && k !== 8)];
-    for (const t of fade(ja)) expect(chartWordsLeft(t, "ja"), t.slice(0, 40)).toEqual([]);
-    for (const t of fade(en)) expect(chartWordsLeft(t, "en"), t.slice(0, 40)).toEqual([]);
-    // the measured paragraphs: [7] the 15-minute run's, [8] the 1-hour run's, each with v43's 〔mailedOn〕
+    // v51: v51's pin on the screen's own texts (jaNow / enNow; with v48's words put back, the intro holds v48's
+    // not-measured sentence, which names the four pairs' 5-minute and EUR/JPY's 15-minute bars, V49_INTRO_MEASURED)
+    for (const t of fade(jaNow)) expect(chartWordsLeft51(t, "ja"), t.slice(0, 40)).toEqual([]);
+    for (const t of fade(enNow)) expect(chartWordsLeft51(t, "en"), t.slice(0, 40)).toEqual([]);
+    // and on the texts with v48's words put back, but for that sentence
+    for (const t of fade(ja)) expect(chartWordsLeft51(t.split(V49_INTRO_MEASURED.ja[0]).join(""), "ja"), t.slice(0, 40)).toEqual([]);
+    for (const t of fade(en)) expect(chartWordsLeft51(t.split(V49_INTRO_MEASURED.en[0]).join(""), "en"), t.slice(0, 40)).toEqual([]);
+    // the same texts with V51's swaps put back are v50's, which v43 to v50's pin (chartWordsLeft) lets through, and v51's
+    // pin does not (they name the four pairs' 5-minute and EUR/JPY's 15-minute bars as their charts)
+    const fade50 = (d: typeof ja | typeof en, lang: "ja" | "en") => [
+      back43(d.alerts.indicatorIntro.macdx, V51.intro[lang]),
+      back49(V50_NOTE0[lang], lang),
+      ...d.alerts.macdxNotes.map((t, k) => (k === 11 ? back43(t, V51.notes11[lang]) : k === 12 ? back43(t, V51.notes12[lang]) : t)).filter((_, k) => k !== 0 && k !== 7 && k !== 8),
+    ];
+    for (const [d, lang] of [[ja, "ja"], [en, "en"]] as const) {
+      const was = fade50(d, lang);
+      expect(was).toHaveLength(fade(d).length);
+      for (const t of was) expect(chartWordsLeft(t, lang), t.slice(0, 40)).toEqual([]);
+      // the intro, [0], [11] and [12] (the four texts of the tab v51 changed) fail v51's pin as v50 wrote them
+      const changed = [back43(d.alerts.indicatorIntro.macdx, V51.intro[lang]), back49(V50_NOTE0[lang], lang), back43(d.alerts.macdxNotes[11], V51.notes11[lang]), back43(d.alerts.macdxNotes[12], V51.notes12[lang])];
+      for (const t of changed) {
+        expect(was, t.slice(0, 40)).toContain(t);
+        expect(chartWordsLeft51(t, lang), t.slice(0, 40)).not.toEqual([]);
+      }
+    }
+    // the measured paragraphs: [7] the 15-minute run's, [8] the 1-hour run's, each with v51's 〔mailedOn〕 (v43 to v50's
+    // gone)
     expect(ja.alerts.macdxNotes[7]).toContain("確定した15分足、");
     expect(ja.alerts.macdxNotes[8]).toContain("確定した1時間足、");
     expect(en.alerts.macdxNotes[7]).toContain("15-minute bars that closed from");
     expect(en.alerts.macdxNotes[8]).toContain("1-hour bars that closed from");
     for (const [k, tf] of [[7, "15min"], [8, "1h"]] as const) {
-      expect(ja.alerts.macdxNotes[k]).toContain(V43_MAILED_ON[tf].ja);
-      expect(en.alerts.macdxNotes[k]).toContain(V43_MAILED_ON[tf].en);
+      expect(ja.alerts.macdxNotes[k]).toContain(V51_MAILED_ON[tf].ja);
+      expect(en.alerts.macdxNotes[k]).toContain(V51_MAILED_ON[tf].en);
+      expect(ja.alerts.macdxNotes[k]).not.toContain(V43_MAILED_ON[tf].ja);
+      expect(en.alerts.macdxNotes[k]).not.toContain(V43_MAILED_ON[tf].en);
     }
-    // the pin catches what it is for: v41's per-pair texts, a pair on 15-minute or 1-hour bars, gold on 5-minute bars,
-    // the five pairs and gold on one chart
+    // v51's pin catches what it is for: a pair or gold on a 5-minute, 15-minute or 30-minute chart (v41's per-pair
+    // texts, v43 to v50's, v48's gold), and lets v51's own sentences and the passages it takes out through
+    for (const t of [
+      "ドル/円・豪ドル/ドルの15分足と、ユーロ/円・豪ドル/円・ユーロ/ドルと金（XAU/USD）の1時間足だけです。",
+      "ドル/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルの5分足と、ユーロ/円の15分足と、金（XAU/USD）の1時間足だけです。",
+      "ドル/円の15分足だけです。",
+      "ユーロ/円の15分足だけです。",
+      "金の5分足だけです。",
+      "ドル/円・ユーロ/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルと金の5分足だけで判定します。",
+      "金の1時間足と5ペアの15分足です。",
+      "ユーロ/円の5分足だけです。",
+      "ドル/円・ユーロ/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルの5分足だけです。",
+      "金の30分足だけです。",
+      "ドル/円の30分足だけです。",
+      "5ペアを15分足で測った数字です。",
+    ])
+      expect(chartWordsLeft51(t, "ja"), t).not.toEqual([]);
+    for (const t of [
+      "15-minute bars of USD/JPY and AUD/USD and 1-hour bars of EUR/JPY, AUD/JPY, EUR/USD and gold (XAU/USD) only.",
+      "5-minute bars of USD/JPY, AUD/JPY, EUR/USD and AUD/USD, 15-minute bars of EUR/JPY and 1-hour bars of gold (XAU/USD) only.",
+      "Judged on the 15-minute chart only for EUR/JPY.",
+      "Judged on the 5-minute chart of USD/JPY, EUR/JPY, AUD/JPY, EUR/USD, AUD/USD and gold only.",
+      "Judged on the 5-minute chart only for gold.",
+      "Measured on the five pairs on 15-minute bars.",
+      "5-minute bars of USD/JPY, EUR/JPY, AUD/JPY, EUR/USD and AUD/USD only.",
+      "Judged on the 30-minute chart only for gold.",
+      "30-minute bars of AUD/USD and gold only.",
+    ])
+      expect(chartWordsLeft51(t, "en"), t).not.toEqual([]);
+    for (const t of [
+      "ドル/円・ユーロ/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルと金（XAU/USD）の1時間足だけです（時間足は、オーナーが選びました）。",
+      "ユーロ/円の1時間足だけです。",
+      "5ペアの1時間足だけです。",
+      "5ペアを15分足と1時間足で測った数字が下の注にあります。",
+      V51_NOTE0_HISTORY.ja,
+      V51_NOTE0_ADD.ja,
+    ])
+      expect(chartWordsLeft51(t, "ja"), t).toEqual([]);
+    for (const t of [
+      "1-hour bars of USD/JPY, EUR/JPY, AUD/JPY, EUR/USD, AUD/USD and gold (XAU/USD) only (the owner chose the timeframe).",
+      "Judged on the 1-hour chart only for EUR/JPY.",
+      "The numbers measured on the five pairs on 15-minute and on 1-hour bars (see the notes below) are the earlier rule's.",
+      V51_NOTE0_HISTORY.en,
+      V51_NOTE0_ADD.en,
+    ])
+      expect(chartWordsLeft51(t, "en"), t).toEqual([]);
+    // v43 to v50's pin (chartWordsLeft), kept as it was: it catches what it caught: v41's per-pair texts, a pair on
+    // 15-minute or 1-hour bars, gold on 5-minute bars, the five pairs and gold on one chart
     for (const t of [
       "ドル/円・豪ドル/ドルの15分足と、ユーロ/円・豪ドル/円・ユーロ/ドルと金（XAU/USD）の1時間足だけです。",
       "ドル/円の15分足だけです。",
@@ -2076,7 +2487,7 @@ describe("v41 the screen's texts on the fade, word for word against research/mac
       "30-minute bars of AUD/USD and gold only.",
     ])
       expect(chartWordsLeft(t, "en"), t).not.toEqual([]);
-    // and lets v43's own sentences through (v46's since then, v48's, then v50's now)
+    // and lets v43's own sentences through (v46's since then, v48's, then v50's)
     expect(chartWordsLeft("ドル/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルの5分足と、ユーロ/円の15分足と、金（XAU/USD）の1時間足だけです。", "ja")).toEqual([]);
     expect(chartWordsLeft("5-minute bars of USD/JPY, AUD/JPY, EUR/USD and AUD/USD, 15-minute bars of EUR/JPY and 1-hour bars of gold (XAU/USD) only.", "en")).toEqual([]);
     // the shares' intro and notes: only 15-minute bars, but for the two 1-hour reads section 5 keeps (the Tokyo delay
@@ -2123,13 +2534,18 @@ describe("v41 the screen's texts on the fade, word for word against research/mac
     expect(hourLeft("トヨタ自動車は1時間足で判定します。", /。|\n/, "1時間足", "信越化学工業")).not.toEqual([]);
     expect(hourLeft("Toyota Motor is judged on the 1-hour chart. ", /\. |\n/, "1-hour", "Shin-Etsu Chemical")).not.toEqual([]);
     // v43's pane, stated in the intro and the notes [11] (120 bars of the timeframe; on 5-minute bars, 10 hours), and not
-    // v41's owner's 15-minute pane
-    for (const p of ["（5分足では120本 × 5分 = 10時間、15分足では120本 × 15分 = 30時間）"]) {
-      expect(ja.alerts.indicatorIntro.macdx).toContain(p);
-      expect(ja.alerts.macdxNotes[11]).toContain(p);
+    // v41's owner's 15-minute pane. v51: the 1-hour chart's pane, 120 × 1 hour = 120 hours (V51_PANE), in both; v43 to
+    // v50's 5-minute and 15-minute panes in neither
+    for (const t of [ja.alerts.indicatorIntro.macdx, ja.alerts.macdxNotes[11]]) {
+      expect(t).toContain("（120本 × 1時間 = 120時間）");
+      expect(t).toContain(V51_PANE.ja[1]);
+      expect(t).not.toContain("（5分足では120本 × 5分 = 10時間、15分足では120本 × 15分 = 30時間）");
     }
-    expect(en.alerts.indicatorIntro.macdx).toContain("(on 5-minute bars, 120 × 5 minutes = 10 hours; on 15-minute bars, 120 × 15 minutes = 30 hours)");
-    expect(en.alerts.macdxNotes[11]).toContain("(on 5-minute bars, 120 × 5 minutes = 10 hours; on 15-minute bars, 120 × 15 minutes = 30 hours)");
+    for (const t of [en.alerts.indicatorIntro.macdx, en.alerts.macdxNotes[11]]) {
+      expect(t).toContain("(120 × 1 hour = 120 hours)");
+      expect(t).toContain(V51_PANE.en[1]);
+      expect(t).not.toContain("(on 5-minute bars, 120 × 5 minutes = 10 hours; on 15-minute bars, 120 × 15 minutes = 30 hours)");
+    }
     for (const t of [ja.alerts.indicatorIntro.macdx, ...ja.alerts.macdxNotes]) expect(t).not.toContain("15分足の MACD の枠を新しい120本にすること");
     for (const t of [en.alerts.indicatorIntro.macdx, ...en.alerts.macdxNotes]) expect(t).not.toContain("the 15-minute MACD pane of the newest 120 bars");
     expect(ja.alerts.stockmacdNotes[2]).toContain("1時間足の読み込みで測りました");
@@ -2168,6 +2584,43 @@ describe("v41 the screen's texts on the fade, word for word against research/mac
     expect(shown.map((r) => (r.querySelector("span:not(.font-mono)") as HTMLElement).textContent)).toEqual([
       "EUR/JPY 5分 買い（MACD の逆張り）",
       "XAU/USD 1時間 売り（MACD の逆張り）",
+    ]);
+  });
+
+  // v51: the five pairs' mails under the '1h' id macdx_12_26_9_w600_1h_fade100of120_in_v15, which gold's rows held since
+  // v50 (indicators.ts MACDH_FADE_VERSION_OF); a row's pair tells them apart. v49 and v50's 5-minute and 15-minute rows
+  // of the pairs (the same v15 tag) still read as they were written
+  it("v51: the pairs' 1-hour fade rows under the v15 id (gold's since v50) read as fade rows at 100%, 「1時間」 / \"1h\" from their interval, each named by its pair; v49 and v50's 5-minute and 15-minute rows read as before (no app code changes)", async () => {
+    const rows = [
+      { id: "f51-usdjpy", kind: "signal", rule: "macdx_12_26_9_w600_1h_fade100of120_in_v15", pair: "USD/JPY", interval: "1h", side: "SELL", closed_at: "2026-12-08T10:00:00.000Z", entry: 155.123, stop: null, target: null, status: "sent", created_at: "2026-12-08T10:00:20.000Z" },
+      { id: "f51-gold", kind: "signal", rule: "macdx_12_26_9_w600_1h_fade100of120_in_v15", pair: "XAU/USD", interval: "1h", side: "BUY", closed_at: "2026-12-08T09:00:00.000Z", entry: 4150.12, stop: null, target: null, status: "sent", created_at: "2026-12-08T09:01:10.000Z" },
+      { id: "f50-audusd", kind: "signal", rule: "macdx_12_26_9_w600_5min_fade100of120_in_v15", pair: "AUD/USD", interval: "5min", side: "BUY", closed_at: "2026-12-08T08:05:00.000Z", entry: 0.65432, stop: null, target: null, status: "sent", created_at: "2026-12-08T08:05:02.000Z" },
+      { id: "f50-eurjpy", kind: "signal", rule: "macdx_12_26_9_w600_15min_fade100of120_in_v15", pair: "EUR/JPY", interval: "15min", side: "SELL", closed_at: "2026-12-08T07:15:00.000Z", entry: 181.234, stop: null, target: null, status: "sent", created_at: "2026-12-08T07:15:02.000Z" },
+    ];
+    const s = settings({ alerts: rows });
+    expect(s.alerts.map((r) => [r.rule, r.pair, r.interval, r.fade])).toEqual([
+      ["macdx", "USD/JPY", "1h", { pct: 100 }],
+      ["macdx", "XAU/USD", "1h", { pct: 100 }],
+      ["macdx", "AUD/USD", "5min", { pct: 100 }],
+      ["macdx", "EUR/JPY", "15min", { pct: 100 }],
+    ]);
+    const { unmount } = render(<SignalAlertSettings call={async () => settings({ alerts: rows })} />);
+    let shown = await screen.findAllByTestId("signal-alert-row");
+    expect(shown.map((r) => (r.querySelector("span:not(.font-mono)") as HTMLElement).textContent)).toEqual([
+      "USD/JPY 1時間 売り（MACD の逆張り）",
+      "XAU/USD 1時間 買い（MACD の逆張り）",
+      "AUD/USD 5分 買い（MACD の逆張り）",
+      "EUR/JPY 15分 売り（MACD の逆張り）",
+    ]);
+    expect(shown[0].querySelector("[data-testid='signal-alert-fade-plan']")!.textContent).toBe("入り 155.123 / 利確・損切りなし");
+    unmount();
+    render(<SignalAlertSettings call={async () => settings({ alerts: rows })} />, "en");
+    shown = await screen.findAllByTestId("signal-alert-row");
+    expect(shown.map((r) => (r.querySelector("span:not(.font-mono)") as HTMLElement).textContent)).toEqual([
+      "USD/JPY 1h Sell (MACD fade)",
+      "XAU/USD 1h Buy (MACD fade)",
+      "AUD/USD 5m Buy (MACD fade)",
+      "EUR/JPY 15m Sell (MACD fade)",
     ]);
   });
 
@@ -2236,6 +2689,12 @@ const OWNER_INTRO_JA_V43 =
   "この決まりは Sextant 独自のもので、公開されているインジケーターではありません。96%・足の確定で判定すること・時間足・逆張りの向き・利確と損切りの値段を書かないことは、アプリのオーナーが決めたものです。MACD の枠は、その時間足の新しい120本（5分足では120本 × 5分 = 10時間、15分足では120本 × 15分 = 30時間）で、アプリのその時間足のチャートの枠と同じです。";
 const OWNER_INTRO_EN_V43 =
   "This rule is Sextant's own, not a published indicator. 96%, judging at the bar's close, the timeframes, the fade side and stating no take-profit or stop price are the app owner's choices. The MACD pane is the newest 120 bars of the timeframe (on 5-minute bars, 120 × 5 minutes = 10 hours; on 15-minute bars, 120 × 15 minutes = 30 hours), the same as the app's chart's on that timeframe.";
+// v51's (the one timeframe, the five pairs' and gold's 1-hour bars; the pane the 1-hour chart's newest 120 bars, 120
+// hours), at 96% as the texts with v48's words put back read (view48)
+const OWNER_INTRO_JA_V51 =
+  "この決まりは Sextant 独自のもので、公開されているインジケーターではありません。96%・足の確定で判定すること・時間足・逆張りの向き・利確と損切りの値段を書かないことは、アプリのオーナーが決めたものです。MACD の枠は、1時間足の新しい120本（120本 × 1時間 = 120時間）で、アプリの1時間足のチャートの枠と同じです。";
+const OWNER_INTRO_EN_V51 =
+  "This rule is Sextant's own, not a published indicator. 96%, judging at the bar's close, the timeframe, the fade side and stating no take-profit or stop price are the app owner's choices. The MACD pane is the newest 120 bars of the 1-hour chart (120 × 1 hour = 120 hours), the same as the app's 1-hour chart's pane.";
 
 // v42 (research/allstocks-prod-spec.md 6.4, 6.5): the stock MACD tab's new and changed texts and the chart's one
 // sentence, word for word against that file: a ja text as 「…」 there, an en text as its JSON string there (the spec
