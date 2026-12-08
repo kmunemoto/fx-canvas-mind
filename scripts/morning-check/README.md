@@ -129,9 +129,11 @@ part of `src/build.sh`):
 - Step 2's script was run for keys 20261207, 20261208 and 20261209 with the names of each set and others (reading this folder's files instead of `origin/main`, the
   only change): it gave each set's files and refused the others.
 
-**To be installed** after this README reaches main, the same way as v16 (v16.5): the trigger's short prompt points at `routine/prompt-v18.txt` with its md5; the run
-writes `git show origin/main:scripts/morning-check/routine/prompt-v18.txt` to a temporary file, checks its md5, reads it whole and follows it. The first run that
-reads key 20261208 is Wednesday 2026-12-09 00:16 UTC. The time of the install and the readback are recorded after it.
+**Installed** on 2026-12-08 13:31:32 UTC (the trigger updated by the main session after PR #313 was squash-merged at 12:49:03 UTC, main 4d3f8d3), the same way as
+v16 (v16.5): the trigger's short prompt (renamed 「毎朝の照合（MACD の逆張り・確定100%・5ペアは1時間足、金は1時間足、株は銘柄ごとの時間足・火〜土）」) points at
+`routine/prompt-v18.txt` with its md5 6523c819b105a69db3ddc073bf9bbf8e; the run writes `git show origin/main:scripts/morning-check/routine/prompt-v18.txt` to a
+temporary file, checks its md5, reads it whole and follows it. The readback of the installed short prompt matched what was sent (compared by eye, not by a program),
+and its step 1 run in the main session gave that md5 and 46,646 characters. The first run that reads key 20261208 is Wednesday 2026-12-09 00:16 UTC.
 
 ## v17. Gold on its 1-hour chart again (written 2026-12-07 and 2026-12-08, with signal-alerts v50)
 
