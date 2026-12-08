@@ -14,7 +14,7 @@
 //   4. null on 599 closes and on a non-finite close of the newest 600; only the newest 600 read
 //   5. FADE_MEASURED, each chart's run against its own ledger copy, value by value (meta.tf, share 0.96, tp 10);
 //      v43: FADE_MAILED_TF (the five pairs' emails on 5-minute bars, where no run is held) against the function's map
-//      (MACDH_INTERVAL_OF); the module loads with the five pairs on 5 minutes
+//      (MACDH_INTERVAL_OF); the module loads with the five pairs on 5 minutes (v51: FADE_MAILED_TF_OF, all on 1 hour)
 //   6. the measured paragraph per chart, ja and en, word for word: section 4.5's text (copied below and held against
 //      the spec file) filled with the table's values, for every pair's mail on each chart and each chart's notes'
 //      version; 〔mailedOn〕 (v43's sentence, in place of section 4.5's v41 one, which is held against the spec file
@@ -24,6 +24,9 @@
 //      FADE_PCT 100 (FADE_SHARE 1, "fade100of120"), every chart's version up (macdx 15, stockmacd 9); an entry at 100% is
 //      the close where the line is itself the pane's edge after a close where it was not; the runs of record stay the
 //      96% rule's (MEASURED_PCT), and the paragraph, 〔mailedOn〕 and the not-measured sentence (FADE_NOT_MEASURED) say so
+//   v51 (the owner, 2026-12-08: 「FX の通貨の判断を全部1時間足に変更して」, not measured first): the five pairs' emails
+//      on 1-hour bars (FADE_MAILED_TF_OF all "1h", the function's MACDH_INTERVAL_OF; v43's FADE_MAILED_TF, the 5-minute
+//      chart, is gone); 〔mailedOn〕 one group, the five on 1-hour bars; every pair's id the '1h' one (gold's since v50)
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -41,8 +44,8 @@ import {
   fadeRuleId,
   fadeSideOf,
 } from "../../supabase/functions/_shared/macd-fade";
+import * as MEASURED_MODULE from "../../supabase/functions/_shared/macd-fade-measured";
 import {
-  FADE_MAILED_TF,
   FADE_MAILED_TF_OF,
   FADE_MEASURED,
   FADE_MEASURED_NOTES,
@@ -175,8 +178,17 @@ describe("the MACD fade's constants and rule ids (spec 3.1, 3.7)", () => {
     // v50: gold on its 1-hour chart again, under the 1-hour 100% id (v15), which no row held before v50
     expect(MACDH_INTERVAL_OF["XAU/USD"]).toBe("1h");
     expect(macdhRuleId(MACDH_INTERVAL_OF["XAU/USD"])).toBe("macdx_12_26_9_w600_1h_fade100of120_in_v15");
-    expect(MACDH_INTERVAL_OF["EUR/JPY"]).toBe("15min");
-    for (const p of MACDH_PAIRS.filter((x) => x !== "XAU/USD" && x !== "EUR/JPY")) expect(MACDH_INTERVAL_OF[p], p).toBe("5min");
+    // v51 (the owner, 2026-12-08: 「FX の通貨の判断を全部1時間足に変更して」): the five pairs on '1h' too (v46 to v50:
+    // EUR/JPY on '15min', the other four on '5min'), under the same '1h' id as gold's (a row's pair tells them apart)
+    for (const p of MACDH_PAIRS) {
+      expect(MACDH_INTERVAL_OF[p], p).toBe("1h");
+      expect(macdhRuleId(MACDH_INTERVAL_OF[p]), p).toBe("macdx_12_26_9_w600_1h_fade100of120_in_v15");
+    }
+    expect(new Set(MACDH_PAIRS.map((p) => macdhRuleId(MACDH_INTERVAL_OF[p]))).size).toBe(1);
+    // the '5min' and '15min' ids written in v49 and v50 (the pairs, 2026-12-06 to 08) are still built, no chart's
+    expect(macdhRuleId("5min")).toBe("macdx_12_26_9_w600_5min_fade100of120_in_v15");
+    expect(macdhRuleId("15min")).toBe("macdx_12_26_9_w600_15min_fade100of120_in_v15");
+    for (const p of MACDH_PAIRS) for (const iv of ["5min", "15min"]) expect(isMacdhChart(p, iv), `${p} ${iv}`).toBe(false);
     expect(stockmacdRuleId(stockmacdChartOf("4063.T"))).toBe(NEW.stockmacd["1h"]);
     expect(stockmacdRuleId(stockmacdChartOf("9432.T"))).toBe(NEW.stockmacd["15min"]);
     expect(stockmacdRuleId(stockmacdChartOf("7203.T"))).toBe(NEW.stockmacd["30min"]);
@@ -624,28 +636,32 @@ describe("FADE_MEASURED: one run of record per chart (research/macdfade15min-pro
     expect(h.chance.nullSha256).toBe("3d285440123d50ac776228092b1a2560db12ff1d114b97bbec676350175b9b96");
   });
 
-  it("v46: FADE_MAILED_TF_OF is the function's map (MACDH_INTERVAL_OF): four pairs' emails on FADE_MAILED_TF, 5-minute bars, where no run is held (none can be built), EUR/JPY's on 15-minute bars, the 15-minute run's chart; the runs of record stay the 15-minute and 1-hour ones, each holding the five pairs; gold on its 1-hour chart, measured on neither", () => {
-    expect(FADE_MAILED_TF).toBe("5min");
+  it("v51: FADE_MAILED_TF_OF is the function's map (MACDH_INTERVAL_OF): all five pairs' emails on 1-hour bars, the 1-hour run's chart (its numbers the earlier 96% rule's; v46 to v50: four on 5-minute bars, EUR/JPY on 15-minute bars); v43's FADE_MAILED_TF is gone; no run is held on 5-minute bars (none can be built); the runs of record stay the 15-minute and 1-hour ones, each holding the five pairs; gold on its 1-hour chart, measured on neither", () => {
+    // v43 to v50's FADE_MAILED_TF (the 5-minute chart, the pairs' email chart then) went with v51
+    expect("FADE_MAILED_TF" in MEASURED_MODULE).toBe(false);
     const five = MACDH_PAIRS.filter((p) => p !== "XAU/USD");
     expect([...five].sort()).toEqual([...PAIRS].sort());
     expect(Object.keys(FADE_MAILED_TF_OF).sort()).toEqual([...five].sort());
     for (const p of five) {
       expect(FADE_MAILED_TF_OF[p], p).toBe(MACDH_INTERVAL_OF[p]);
       expect(isMacdhChart(p, FADE_MAILED_TF_OF[p]), p).toBe(true);
+      // v51: no pair is judged on '5min' (v43 to v50) or '15min' (EUR/JPY, v46 to v50) any more
+      for (const iv of ["5min", "15min", "30min"]) expect(isMacdhChart(p, iv), `${p} ${iv}`).toBe(false);
     }
-    expect(FADE_MAILED_TF_OF).toEqual({ "USD/JPY": "5min", "EUR/JPY": "15min", "AUD/JPY": "5min", "EUR/USD": "5min", "AUD/USD": "5min" });
-    const onFive = five.filter((p) => FADE_MAILED_TF_OF[p] === FADE_MAILED_TF);
-    expect(onFive).toEqual(["USD/JPY", "AUD/JPY", "EUR/USD", "AUD/USD"]);
-    // EUR/JPY's chart is a run's (its mail carries the 15-minute run's paragraph, renderFadeMail)
-    expect(FADE_TFS as readonly string[]).toContain(FADE_MAILED_TF_OF["EUR/JPY"]);
-    for (const lang of ["ja", "en"] as const) expect(() => fadeMeasuredLine(lang, "EUR/JPY", "15min")).not.toThrow();
-    // no run is held on the 5-minute chart, and none can be built for it (nothing was measured on 5-minute bars)
-    expect(FADE_TFS as readonly string[]).not.toContain(FADE_MAILED_TF);
-    expect(Object.keys(FADE_MEASURED)).not.toContain(FADE_MAILED_TF);
-    expect(Object.keys(FADE_MEASURED_NOTES)).not.toContain(FADE_MAILED_TF);
+    expect(FADE_MAILED_TF_OF).toEqual({ "USD/JPY": "1h", "EUR/JPY": "1h", "AUD/JPY": "1h", "EUR/USD": "1h", "AUD/USD": "1h" });
+    expect(new Set(Object.values(FADE_MAILED_TF_OF))).toEqual(new Set(["1h"]));
+    // the five's chart is a run's (the 1-hour run's, of the earlier 96% rule); its paragraph builds for every pair, but
+    // no mail carries it (v49: every pair's mail carries FADE_NOT_MEASURED, the 100% rule not measured)
+    expect(FADE_TFS as readonly string[]).toContain("1h");
+    for (const lang of ["ja", "en"] as const) for (const p of five) expect(() => fadeMeasuredLine(lang, p, FADE_MAILED_TF_OF[p]), p).not.toThrow();
+    // no run is held on the 5-minute chart (no pair's email chart from v51), and none can be built for it (nothing was
+    // measured on 5-minute bars)
+    expect(FADE_TFS as readonly string[]).not.toContain("5min");
+    expect(Object.keys(FADE_MEASURED)).not.toContain("5min");
+    expect(Object.keys(FADE_MEASURED_NOTES)).not.toContain("5min");
     for (const lang of ["ja", "en"] as const) {
-      expect(() => fadeMeasuredNotes(lang, FADE_MAILED_TF)).toThrow(/no run is held for the chart "5min"/);
-      for (const p of five) expect(() => fadeMeasuredLine(lang, p, FADE_MAILED_TF), p).toThrow(/no run is held for the chart "5min"/);
+      expect(() => fadeMeasuredNotes(lang, "5min")).toThrow(/no run is held for the chart "5min"/);
+      for (const p of five) expect(() => fadeMeasuredLine(lang, p, "5min"), p).toThrow(/no run is held for the chart "5min"/);
     }
     // the runs of record hold the five pairs (〔mailedOn〕 speaks of them as the five), and each still builds for every
     // pair (fadeMeasuredLine is no mail's from v43, but its form stays buildable)
@@ -659,17 +675,18 @@ describe("FADE_MEASURED: one run of record per chart (research/macdfade15min-pro
     for (const tf of FADE_TFS) expect(FADE_MEASURED[tf].pairs.map((x) => x.pair)).not.toContain("XAU/USD");
   });
 
-  it("v43: the module loads with the five pairs on their email charts (FADE_MEASURED_NOTES is built as it loads; v46: EUR/JPY on 15 minutes): both runs' notes, ja and en, each with v46's 〔mailedOn〕 and its own run's bar word", () => {
+  it("v43: the module loads with the five pairs on their email charts (FADE_MEASURED_NOTES is built as it loads; v46: EUR/JPY on 15 minutes; v51: all five on 1 hour): both runs' notes, ja and en, each with v51's 〔mailedOn〕 and its own run's bar word", () => {
     expect(Object.keys(FADE_MEASURED_NOTES).sort()).toEqual(["15min", "1h"]);
     for (const tf of FADE_TFS) {
       for (const lang of ["ja", "en"] as const) {
         const t = FADE_MEASURED_NOTES[tf][lang];
         expect(t.length, `${tf} ${lang}`).toBeGreaterThan(1000);
         expect(t, `${tf} ${lang}`).toContain(MAILED_ON[tf][lang]);
-        // v41's and v43's sentences are gone
+        // v41's, v43's, v46's and v49's sentences are gone
         expect(t, `${tf} ${lang}`).not.toContain(MAILED_ON_V41[tf][lang]);
         expect(t, `${tf} ${lang}`).not.toContain(MAILED_ON_V43[tf][lang]);
         expect(t, `${tf} ${lang}`).not.toContain(MAILED_ON_V46[tf][lang]);
+        expect(t, `${tf} ${lang}`).not.toContain(MAILED_ON_V49[tf][lang]);
         expect(t, `${tf} ${lang}`).not.toMatch(/この5ペアのうち、メールを|Of these five pairs, the email is judged on/);
       }
     }
@@ -741,9 +758,9 @@ const MAILED_ON_V46: Record<FadeTf, Record<Lang, string>> = {
 };
 // v49's 〔mailedOn〕 (the owner, 2026-12-06: 「メールの判断をやっぱり 96% から 100% に到達したらに変更して」; no spec file
 // holds it): v46's charts, the emails judged where the line reaches 100% of the pane's edge, every number of the
-// paragraph the earlier 96% rule's on the run's own bars, and the 100% rule not measured. It takes v46's place in every
-// paragraph, the mail's form and the notes'
-const MAILED_ON: Record<FadeTf, Record<Lang, string>> = {
+// paragraph the earlier 96% rule's on the run's own bars, and the 100% rule not measured. It took v46's place in every
+// paragraph, the mail's form and the notes'. Kept as the record of v49 and v50's paragraphs (none holds it from v51)
+const MAILED_ON_V49: Record<FadeTf, Record<Lang, string>> = {
   "15min": {
     ja: "この5ペアのメールは、今はドル/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルが5分足、ユーロ/円が15分足で、青い線が端の100%に届いた足で判定しています。この段落の数字は、どのペアの分も、すべて前の96%の決まりを15分足で測ったもので、5分足で測ったものではありません。100%の決まりは、まだ測っていません。",
     en: "The emails of USD/JPY, AUD/JPY, EUR/USD and AUD/USD are now judged on 5-minute bars, and those of EUR/JPY on 15-minute bars, each at the close where the MACD line reaches 100% of the pane's edge. Every number in this paragraph, for every pair, was measured on the earlier 96% rule on 15-minute bars, not on 5-minute bars. The 100% rule has not been measured yet.",
@@ -751,6 +768,22 @@ const MAILED_ON: Record<FadeTf, Record<Lang, string>> = {
   "1h": {
     ja: "この5ペアのメールは、今はドル/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルが5分足、ユーロ/円が15分足で、青い線が端の100%に届いた足で判定しています。この段落の数字は、どのペアの分も、すべて前の96%の決まりを1時間足で測ったもので、5分足・15分足で測ったものではありません。100%の決まりは、まだ測っていません。",
     en: "The emails of USD/JPY, AUD/JPY, EUR/USD and AUD/USD are now judged on 5-minute bars, and those of EUR/JPY on 15-minute bars, each at the close where the MACD line reaches 100% of the pane's edge. Every number in this paragraph, for every pair, was measured on the earlier 96% rule on 1-hour bars, not on 5-minute or 15-minute bars. The 100% rule has not been measured yet.",
+  },
+};
+// v51's 〔mailedOn〕 (the owner, 2026-12-08: 「FX の通貨の判断を全部1時間足に変更して」, not measured first; no spec file
+// holds it): all five pairs' emails judged on 1-hour bars (one group, in the run's order, the measured module's
+// FADE_MAILED_TF_OF), where the line reaches 100% of the pane's edge; every number of the paragraph the earlier 96%
+// rule's on the run's own bars (the 15-minute run's: not on 1-hour bars; the 1-hour run's: on the emails' bars, but
+// the earlier rule), and the 100% rule not measured. It takes v49's place in every paragraph, the mail's form and the
+// notes'
+const MAILED_ON: Record<FadeTf, Record<Lang, string>> = {
+  "15min": {
+    ja: "この5ペアのメールは、今はドル/円・ユーロ/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルが1時間足で、青い線が端の100%に届いた足で判定しています。この段落の数字は、どのペアの分も、すべて前の96%の決まりを15分足で測ったもので、1時間足で測ったものではありません。100%の決まりは、まだ測っていません。",
+    en: "The emails of USD/JPY, EUR/JPY, AUD/JPY, EUR/USD and AUD/USD are now judged on 1-hour bars, each at the close where the MACD line reaches 100% of the pane's edge. Every number in this paragraph, for every pair, was measured on the earlier 96% rule on 15-minute bars, not on 1-hour bars. The 100% rule has not been measured yet.",
+  },
+  "1h": {
+    ja: "この5ペアのメールは、今はドル/円・ユーロ/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルが1時間足で、青い線が端の100%に届いた足で判定しています。この段落の数字は、どのペアの分も、すべて前の96%の決まりを1時間足で測ったものです。100%の決まりは、まだ測っていません。",
+    en: "The emails of USD/JPY, EUR/JPY, AUD/JPY, EUR/USD and AUD/USD are now judged on 1-hour bars, each at the close where the MACD line reaches 100% of the pane's edge. Every number in this paragraph, for every pair, was measured on the earlier 96% rule on 1-hour bars. The 100% rule has not been measured yet.",
   },
 };
 const CHANCE_BELOW_SPEC = {
@@ -1131,11 +1164,12 @@ describe("the measured paragraph (spec 4.5), one per chart, ja and en, word for 
     const flatJa = lines.map((l) => l.trim()).join("");
     const flatEn = lines.map((l) => l.trim()).join(" ");
     expect(flatEn).toContain("`1h`: the same two texts with 「確定した15分足」 → 「確定した1時間足」, 「15分足の最初の1分」 → 「1時間足の最初の1分」; \"15-minute bars that closed\" → \"1-hour bars that closed\", \"the 15-minute bar's first minute\" → \"the 1-hour bar's first minute\"; 〔mailedOn〕 its `1h` sentence.");
-    // 〔mailedOn〕 as section 4.5 wrote it (v41's; v43's, MAILED_ON, is in no spec file: it is pinned word for word below)
+    // 〔mailedOn〕 as section 4.5 wrote it (v41's; v43's to v51's, MAILED_ON among them, are in no spec file: they are
+    // pinned word for word below)
     for (const tf of FADE_TFS) {
       expect(flatJa, `${tf} mailedOn ja`).toContain(`「${MAILED_ON_V41[tf].ja}」`);
       expect(flatEn, `${tf} mailedOn en`).toContain(`en "${MAILED_ON_V41[tf].en}"`);
-      for (const lang of ["ja", "en"] as const) expect(lang === "ja" ? flatJa : flatEn, `${tf} v43 mailedOn ${lang}`).not.toContain(MAILED_ON[tf][lang]);
+      for (const lang of ["ja", "en"] as const) expect(lang === "ja" ? flatJa : flatEn, `${tf} v51 mailedOn ${lang}`).not.toContain(MAILED_ON[tf][lang]);
     }
     expect(flatJa).toContain(`\`15min\` 「${BASE_WHAT["15min"].ja}」`);
     expect(flatEn).toContain(`/ "${BASE_WHAT["15min"].en}"; \`1h\` the same with 「1時間足」 / "1-hour".`);
@@ -1172,20 +1206,24 @@ describe("the measured paragraph (spec 4.5), one per chart, ja and en, word for 
     }
   });
 
-  it("the paragraph's mail form (v41 and v42's mails; none from v43 to v45; v46: EUR/JPY's 15-minute mail's) as the owner read it: USD/JPY's of the 15-minute run and EUR/JPY's of the 1-hour run, each its own pair's sentence and the per-pair chance sentence after it, v46's 〔mailedOn〕 after the first sentence", () => {
+  it("the paragraph's mail form (v41 and v42's mails; none from v43 to v45; v46 to v48: EUR/JPY's 15-minute mail's; none from v49) as the owner read it: USD/JPY's of the 15-minute run and EUR/JPY's of the 1-hour run, each its own pair's sentence and the per-pair chance sentence after it, v51's 〔mailedOn〕 after the first sentence", () => {
     const uj = fadeMeasuredLine("ja", "USD/JPY", "15min");
-    expect(uj.startsWith("測った数字（5ペア、2024年1月1日 0:00（UTC）以後、2026年11月10日 21:00（UTC）より前に確定した15分足、スプレッド込み、docs §8.156）。この5ペアのメールは、今はドル/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルが5分足、ユーロ/円が15分足で、青い線が端の100%に届いた足で判定しています。この段落の数字は、どのペアの分も、すべて前の96%の決まりを15分足で測ったもので、5分足で測ったものではありません。100%の決まりは、まだ測っていません。過去の GMO の足を")).toBe(true);
+    expect(uj.startsWith("測った数字（5ペア、2024年1月1日 0:00（UTC）以後、2026年11月10日 21:00（UTC）より前に確定した15分足、スプレッド込み、docs §8.156）。この5ペアのメールは、今はドル/円・ユーロ/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルが1時間足で、青い線が端の100%に届いた足で判定しています。この段落の数字は、どのペアの分も、すべて前の96%の決まりを15分足で測ったもので、1時間足で測ったものではありません。100%の決まりは、まだ測っていません。過去の GMO の足を")).toBe(true);
     expect(uj).toContain("（その回数は測っていません）。前の96%の決まりで足の終値で入り、+10 pips で利確・損切りなしで持ったとして測りました");
     expect(uj).not.toContain("このメールの決まり");
     expect(uj).toContain("ではありません）。ドル/円だけでは平均+2.67 pips（合図なしでは+5.69 pips）です。ペアごとの合図なしとの差は、偶然で出る差より大きいとは示せていません（値動きに傾きのない作り物の値段10本の幅の外には、偶然だけでも11回に約2回は出ます）。平均がマイナスだったペア: 豪ドル/円（-0.82 pips）。ほかに3回、");
     expect(uj).toContain("合図なしとの差（この決まり − 合図なし）は1回あたり-0.91 pips で、合図なしで入った時より低くありました。");
     const ue = fadeMeasuredLine("en", "USD/JPY", "15min");
-    expect(ue.startsWith("Measured (five pairs, 15-minute bars that closed from 1 January 2024, 00:00 UTC up to, not including, 10 November 2026, 21:00 UTC, spread paid, docs §8.156). The emails of USD/JPY, AUD/JPY, EUR/USD and AUD/USD are now judged on 5-minute bars, and those of EUR/JPY on 15-minute bars, each at the close where the MACD line reaches 100% of the pane's edge. Every number in this paragraph, for every pair, was measured on the earlier 96% rule on 15-minute bars, not on 5-minute bars. The 100% rule has not been measured yet. The measurement re-reads")).toBe(true);
+    expect(ue.startsWith("Measured (five pairs, 15-minute bars that closed from 1 January 2024, 00:00 UTC up to, not including, 10 November 2026, 21:00 UTC, spread paid, docs §8.156). The emails of USD/JPY, EUR/JPY, AUD/JPY, EUR/USD and AUD/USD are now judged on 1-hour bars, each at the close where the MACD line reaches 100% of the pane's edge. Every number in this paragraph, for every pair, was measured on the earlier 96% rule on 15-minute bars, not on 1-hour bars. The 100% rule has not been measured yet. The measurement re-reads")).toBe(true);
     expect(ue).toContain("Entered by the earlier 96% rule at the bar's close and held with a take profit of +10 pips and no stop");
     expect(ue).not.toContain("this email's rule");
     expect(ue).toContain("On USD/JPY alone the mean was +2.67 pips (with no signal, +5.69 pips). Each pair's difference from no signal has not been shown to be larger than chance gives");
     const ej = fadeMeasuredLine("ja", "EUR/JPY", "1h");
-    expect(ej.startsWith("測った数字（5ペア、2024年1月1日 0:00（UTC）以後、2026年11月10日 21:00（UTC）より前に確定した1時間足、スプレッド込み、docs §8.156）。この5ペアのメールは、今はドル/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルが5分足、ユーロ/円が15分足で、青い線が端の100%に届いた足で判定しています。この段落の数字は、どのペアの分も、すべて前の96%の決まりを1時間足で測ったもので、5分足・15分足で測ったものではありません。100%の決まりは、まだ測っていません。")).toBe(true);
+    expect(ej.startsWith("測った数字（5ペア、2024年1月1日 0:00（UTC）以後、2026年11月10日 21:00（UTC）より前に確定した1時間足、スプレッド込み、docs §8.156）。この5ペアのメールは、今はドル/円・ユーロ/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルが1時間足で、青い線が端の100%に届いた足で判定しています。この段落の数字は、どのペアの分も、すべて前の96%の決まりを1時間足で測ったものです。100%の決まりは、まだ測っていません。過去の GMO の足を")).toBe(true);
+    // v51: the 1-hour run's 〔mailedOn〕 names no other email chart (none is "not measured on" here), and still says the
+    // numbers are the earlier 96% rule's, not the 100% rule's
+    expect(fadeMeasuredLine("en", "EUR/JPY", "1h").startsWith("Measured (five pairs, 1-hour bars that closed from 1 January 2024, 00:00 UTC up to, not including, 10 November 2026, 21:00 UTC, spread paid, docs §8.156). The emails of USD/JPY, EUR/JPY, AUD/JPY, EUR/USD and AUD/USD are now judged on 1-hour bars, each at the close where the MACD line reaches 100% of the pane's edge. Every number in this paragraph, for every pair, was measured on the earlier 96% rule on 1-hour bars. The 100% rule has not been measured yet. The measurement re-reads")).toBe(true);
+    for (const lang of ["ja", "en"] as const) expect(fadeMeasuredLine(lang, "EUR/JPY", "1h")).not.toMatch(/で測ったものではありません|, not on [^.]* bars\./);
     expect(ej).toContain("ユーロ/円だけでは平均+4.30 pips（合図なしでは+3.28 pips）です。ペアごとの合図なしとの差は");
     expect(ej).toContain("入ると+3.21 pips でした");
     // the AUD/JPY and EUR/USD sentences of the 1-hour run (no signal -0.75 and +2.61; v40's run said -0.77 and +2.60)
@@ -1244,19 +1282,22 @@ describe("the measured paragraph (spec 4.5), one per chart, ja and en, word for 
     }
   });
 
-  it("the bar's word per chart: a run's paragraph names its own chart only, but for the email charts in 〔mailedOn〕 (v43: the 5-minute chart; v46: and EUR/JPY's 15-minute chart; v41's named the other run's chart there)", () => {
+  it("the bar's word per chart: a run's paragraph names its own chart only, but for the email charts in 〔mailedOn〕 (v43: the 5-minute chart; v46: and EUR/JPY's 15-minute chart; v51: the 1-hour chart only; v41's named the other run's chart there)", () => {
     // 「5分足」 / "5-minute" not as the end of 「15分足」 / "15-minute"
     const FIVE = { ja: /(?<!1)5分足/, en: /(?<!1)5-minute/ };
+    // v43 to v50's 〔mailedOn〕 named the 5-minute chart (v49's, the last of them, kept above)
+    for (const tf of FADE_TFS) for (const lang of ["ja", "en"] as const) expect(MAILED_ON_V49[tf][lang], `v49 ${lang} ${tf}`).toMatch(FIVE[lang]);
     for (const tf of FADE_TFS) {
       const [own, other] = tf === "15min" ? [["15分足", "15-minute"], ["1時間足", "1-hour"]] : [["1時間足", "1-hour"], ["15分足", "15-minute"]];
       for (const lang of ["ja", "en"] as const) {
         const i = lang === "ja" ? 0 : 1;
-        expect(MAILED_ON[tf][lang], `${lang} ${tf}`).toMatch(FIVE[lang]);
+        // v51: no pair's email is judged on 5-minute bars, so no 〔mailedOn〕 names them
+        expect(MAILED_ON[tf][lang], `${lang} ${tf}`).not.toMatch(FIVE[lang]);
         expect(MAILED_ON[tf][lang], `${lang} ${tf}`).toContain(own[i]);
-        // v46: EUR/JPY's email chart, 15 minutes, named in both runs' 〔mailedOn〕; the 1-hour chart in neither's but the
-        // 1-hour run's own
-        expect(MAILED_ON[tf][lang], `${lang} ${tf}`).toContain(["15分足", "15-minute"][i]);
-        if (tf === "15min") expect(MAILED_ON[tf][lang], `${lang} ${tf}`).not.toContain(other[i]);
+        // v51: the five's email chart, 1 hour, named in both runs' 〔mailedOn〕; the 15-minute chart in neither's but the
+        // 15-minute run's own
+        expect(MAILED_ON[tf][lang], `${lang} ${tf}`).toContain(["1時間足", "1-hour"][i]);
+        if (tf === "1h") expect(MAILED_ON[tf][lang], `${lang} ${tf}`).not.toContain(other[i]);
         for (const t of [fadeMeasuredLine(lang, "EUR/USD", tf), fadeMeasuredNotes(lang, tf)]) {
           const rest = t.replace(MAILED_ON[tf][lang], "");
           expect(rest, `${lang} ${tf}`).toContain(own[i]);

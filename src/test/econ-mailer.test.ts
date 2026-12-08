@@ -2,10 +2,11 @@ import { describe, it, expect, vi } from "vitest";
 import { mailDigests, eventOfRow, type MailerDeps } from "../../supabase/functions/econ-calendar/mailer.ts";
 import type { SendResult } from "../../supabase/functions/signal-alerts/logic.ts";
 
-// each pair's MACD email chart (signal-alerts v43, indicators.ts MACDH_INTERVAL_OF, written out here: the five pairs on
-// 5 minutes, gold on 1 hour; v41 and v42 had USD/JPY and AUD/USD on 15 minutes, the other four on 1 hour; v46: EUR/JPY
-// on 15 minutes, the other four pairs on 5 minutes; v48: gold on 30 minutes; v50: gold on 1 hour again)
-const OWN_CHART: Record<string, string> = { "USD/JPY": "5min", "AUD/USD": "5min", "EUR/JPY": "15min", "AUD/JPY": "5min", "EUR/USD": "5min", "XAU/USD": "1h" };
+// each pair's MACD email chart (signal-alerts v51, indicators.ts MACDH_INTERVAL_OF, written out here: the five pairs and
+// gold all on 1 hour, the owner 2026-12-08: 「FX の通貨の判断を全部1時間足に変更して」; v41 and v42 had USD/JPY and
+// AUD/USD on 15 minutes, the other four on 1 hour; v43: the five pairs on 5 minutes, gold on 1 hour; v46: EUR/JPY on
+// 15 minutes, the other four pairs on 5 minutes; v48: gold on 30 minutes; v50: gold on 1 hour again)
+const OWN_CHART: Record<string, string> = { "USD/JPY": "1h", "AUD/USD": "1h", "EUR/JPY": "1h", "AUD/JPY": "1h", "EUR/USD": "1h", "XAU/USD": "1h" };
 
 // #370: one morning's run of the big-events mail (docs §8.123) against a fake database
 
@@ -45,7 +46,7 @@ const ev = (country: string, at: string, title: string, impact: string, fetched_
 
 const freshDb = (): Db => ({
   // each on its own MACD email chart (signal-alerts v41, research/macdfade15min-prod-spec.md 3.2 item 1; v43: the five
-  // pairs on 5 minutes, gold on 1 hour)
+  // pairs on 5 minutes, gold on 1 hour; v51: all on 1 hour)
   subs: ["AUD/JPY", "AUD/USD", "EUR/JPY", "EUR/USD", "USD/JPY", "XAU/USD"].map((pair) => ({ user_id: OWNER, pair, interval: OWN_CHART[pair], rule: "macdx", lang: "ja" })),
   mails: [],
   events: [
@@ -269,13 +270,16 @@ describe("mailDigests", () => {
     expect(db2.mails[0]).toMatchObject({ status: "failed", error: "no_email" });
   });
 
-  it("only a subscription the MACD email follows (#384: the 15-minute chart from signal-alerts v31; #386: the 1-hour chart again from v33; v41: each pair's own chart, research/macdfade15min-prod-spec.md 3.6 and 7.1; v43: the five pairs' 5-minute chart, gold's 1-hour chart) makes a recipient; the other pairs still give the currencies", async () => {
+  it("only a subscription the MACD email follows (#384: the 15-minute chart from signal-alerts v31; #386: the 1-hour chart again from v33; v41: each pair's own chart, research/macdfade15min-prod-spec.md 3.6 and 7.1; v43: the five pairs' 5-minute chart, gold's 1-hour chart; v51: every pair's and gold's 1-hour chart) makes a recipient; the other pairs still give the currencies", async () => {
+    // v51 (the owner, 2026-12-08: 「FX の通貨の判断を全部1時間足に変更して」): every pair's chart is '1h'
+    for (const pair of ["USD/JPY", "AUD/USD", "EUR/JPY", "AUD/JPY", "EUR/USD", "XAU/USD"]) expect(OWN_CHART[pair], pair).toBe("1h");
     const db = freshDb();
     db.subs = [
       // a pair's other chart is not the MACD email's (v43: the five pairs' '15min' and '1h' rows left over from v41 and
-      // v42 make no recipient, nor do gold's '5min' and '15min' rows; v46: EUR/JPY's '5min' and '1h' rows), nor is a pair
-      // it does not follow
-      ...["USD/JPY", "AUD/USD", "EUR/JPY", "AUD/JPY", "EUR/USD"].flatMap((pair) => ["5min", "15min", "1h"].filter((iv) => iv !== OWN_CHART[pair]).map((interval) => ({ user_id: OWNER, pair, interval, rule: "macdx", lang: "ja" }))),
+      // v42 made no recipient, nor do gold's '5min' and '15min' rows; v46: EUR/JPY's '5min' and '1h' rows; v51: the five
+      // pairs' '5min' and '15min' rows, v43 to v50's charts, which stay in production, make none), nor is a pair it does
+      // not follow
+      ...["USD/JPY", "AUD/USD", "EUR/JPY", "AUD/JPY", "EUR/USD"].flatMap((pair) => ["5min", "15min", "30min", "1h"].filter((iv) => iv !== OWN_CHART[pair]).map((interval) => ({ user_id: OWNER, pair, interval, rule: "macdx", lang: "ja" }))),
       { user_id: OWNER, pair: "XAU/USD", interval: "5min", rule: "macdx", lang: "ja" },
       { user_id: OWNER, pair: "XAU/USD", interval: "15min", rule: "macdx", lang: "ja" },
       // v48: gold's '1h' rows (its chart up to v47) made no recipient; v50: its '30min' rows (v48 and v49's chart) make none
@@ -289,8 +293,8 @@ describe("mailDigests", () => {
     ];
     const a = await run(db);
     expect(a.result).toMatchObject({ recipients: 0 });
-    // each pair's own chart makes one: '5min' for four pairs, '15min' for EUR/JPY (v46), '1h' for gold (v48 and v49:
-    // '30min')
+    // each pair's own chart makes one: '1h' for all five pairs (v51; v43 to v50: '5min' for four pairs, '15min' for
+    // EUR/JPY from v46) and for gold (v48 and v49: '30min')
     for (const pair of ["USD/JPY", "AUD/USD", "EUR/JPY", "AUD/JPY", "EUR/USD", "XAU/USD"]) {
       const one = freshDb();
       one.subs = [...db.subs, { user_id: OWNER, pair, interval: OWN_CHART[pair], rule: "macdx", lang: "ja" }];
@@ -298,7 +302,7 @@ describe("mailDigests", () => {
       expect(r.result, pair).toMatchObject({ recipients: 1 });
       expect(r.sent, pair).toHaveLength(1);
     }
-    db.subs.push({ user_id: OWNER, pair: "EUR/USD", interval: "5min", rule: "macdx", lang: "ja" });
+    db.subs.push({ user_id: OWNER, pair: "EUR/USD", interval: "1h", rule: "macdx", lang: "ja" });
     const b = await run(db);
     expect(b.sent).toHaveLength(1);
     expect(b.sent[0].text).toContain("対象の通貨: 米ドル・円・ユーロ・豪ドル・中国");

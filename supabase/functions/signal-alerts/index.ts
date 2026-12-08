@@ -577,7 +577,13 @@ import type { Candle } from "../analyze/indicators.ts";
 // 1-hour bars from a minute after the close, twelveCloseDue; fresh 30 minutes, freshFor("1h")), judged at 100% as in
 // v49, mailed under macdx_12_26_9_w600_1h_fade100of120_in_v15. Its follows are its '1h' rows, which v48 left in place
 // (no row is added; the '30min' rows stay, read by no run). The five pairs and the shares as in v49.
-const FUNCTION_VERSION = "signal-alerts-v50-2026-12-07";
+// v51 (the owner, 2026-12-08: 「FX の通貨の判断を全部1時間足に変更して」, not measured first): the five pairs' MACD
+// fade on their 1-hour chart (indicators.ts MACDH_INTERVAL_OF), read as v40 to v42 read EUR/JPY's, AUD/JPY's and
+// EUR/USD's (GMO's 1-hour bars right after each hourly close and 3 and 5 minutes after; fresh 30 minutes), mailed under
+// the '1h' id macdx_12_26_9_w600_1h_fade100of120_in_v15 at v49's 100%. Their follows are their '1h' rows (USD/JPY's
+// and AUD/USD's twins of their '5min' rows added by hand before the release). No pair is judged on '5min' or '15min'
+// any more (the 5-minute direct read, kline-direct.ts, reads nothing). Gold and the shares are as in v50.
+const FUNCTION_VERSION = "signal-alerts-v51-2026-12-08";
 
 const MIN = 60_000;
 // What one sweep may spend on the feed before it stops starting new charts
@@ -1047,7 +1053,14 @@ Deno.serve(async (req: Request) => {
       // `closeMs`, read again while GMO made its answer before that close and
       // the answer holds the bar (indicators.ts staleForClose), STALE_TRIES
       // times at most; past them the read fails, and a later run reads it
-      const chartFetcher = (closeMs: number, stepMs: number): Fetcher => async (url) => {
+      // v51: `guard` (a MACD fade chart's read, isMacdhChart): an ended file that is neither in this instance's
+      // memory nor sound from GMO (a 503, an error status, a failed request) is a hole (files.hole), so the chart
+      // is not judged this run, as v43's direct read did for the pairs' 5-minute chart. Without it the walk would
+      // go on to an older day and judge 600 bars with a day left out (v40 to v42 read the pairs' 1-hour chart so;
+      // a test with a kept day missing and GMO's answer a 503 sent a mail the whole history does not hold). A
+      // later due read of the same close (minutes 3 and 5 on the 1-hour chart) reads it whole, or the bar is not
+      // judged at all. Other charts read as before (guard false)
+      const chartFetcher = (closeMs: number, stepMs: number, guard = false): Fetcher => async (url) => {
         const f = klineFileOf(url);
         if (!f || !klineFileEnded(f.date, nowMs)) {
           files.live++;
@@ -1070,6 +1083,8 @@ Deno.serve(async (req: Request) => {
           if (klineMemory.size >= KLINE_MEMORY_MAX) klineMemory.clear();
           klineMemory.set(k, body);
           await storeFile(f, body);
+        } else if (guard) {
+          files.hole++;
         }
         return body;
       };
@@ -1501,13 +1516,16 @@ Deno.serve(async (req: Request) => {
         if (!usable) await preload(c.pair, c.interval);
         // the chart's history read (the chart's own function), rounded as
         // drawn; #171: not from an answer GMO made before the close it is for
-        const fetcher = usable ? directFetcher(latestCloseMs(c.interval, nowMs), step, index) : chartFetcher(latestCloseMs(c.interval, nowMs), step);
+        const fetcher = usable
+          ? directFetcher(latestCloseMs(c.interval, nowMs), step, index)
+          : chartFetcher(latestCloseMs(c.interval, nowMs), step, isMacdhChart(c.pair, c.interval));
         const holes = files.hole;
         const quotes = await fetchLiveQuotes(c.pair, c.interval, nowMs, deadline, fetcher, HISTORY_BARS + 1);
         // (v43: nor a read that lacks a kept file, directFetcher's hole, as it
         // would judge 600 bars with a day left out: the chart is judged by a
         // later due run that reads it whole, or not at all, as when a read
-        // fails)
+        // fails; v51: chartFetcher's hole on a MACD fade chart, the pairs' '1h'
+        // charts read through it; gold's is Twelve Data's, not read here)
         if (!quotes || quotes.length === 0 || files.hole > holes) {
           reads.push({ pair: c.pair, interval: c.interval, error: maintenance ? "maintenance" : "unavailable" });
           continue;

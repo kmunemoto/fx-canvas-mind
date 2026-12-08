@@ -1886,7 +1886,7 @@ describe("#391 the shares' run and the database", () => {
     const fn = readFileSync("supabase/functions/signal-alerts/index.ts", "utf8");
     // (v40: the MACD email, the shares' too, is the fade; v41 on 15-minute bars; v42 on any share, up to 50; v43 moved
     // the five pairs' fade to 5-minute bars, the shares' as v42)
-    expect(fn).toContain('const FUNCTION_VERSION = "signal-alerts-v50-2026-12-07";');
+    expect(fn).toContain('const FUNCTION_VERSION = "signal-alerts-v51-2026-12-08";');
     // v42 (research/allstocks-prod-spec.md 4.2): the '15min' rows, paged by key
     expect(fn).toContain(
       "`signal_alert_subscriptions?rule=eq.stockmacd&interval=eq.15min&select=id,user_id,pair,interval,lang,rule&order=id.asc&limit=1000${after === null ? \"\" : `&id=gt.${encodeURIComponent(after)}`}`",
@@ -3176,7 +3176,7 @@ describe("v41 the shares' run: the real index.ts replayed over fake tables (spec
     world.failPlanFor.add("userB");
     const s0 = await fresh(after(I_BUY, 0));
     expect(s0).toMatchObject({ ok: true, mode: "stocks", subscriptions: 2, sent: 1, not_allowed: 1 });
-    expect(String(s0.version)).toMatch(/^signal-alerts-v50-/);
+    expect(String(s0.version)).toMatch(/^signal-alerts-v51-/);
     // (the follower whose lookup failed got no row: said, with no name)
     expect(readOf(s0)).toMatchObject({
       pair: SYM, due: iso(closeOf(I_BUY)), bars: I_BUY + 1, newest: dt(times[I_BUY]), close: closes[I_BUY], judged: true, signals: ["stockmacd:BUY"],
@@ -4399,7 +4399,7 @@ describe("v41 the shares' run: the real index.ts replayed over fake tables (spec
         world.subsFailAt = failAt;
         world.subsNotListAt = notListAt;
         const s = await fresh(after(I_BUY, 0));
-        expect(s, `${failAt} ${notListAt}`).toEqual({ ok: false, mode: "stocks", version: "signal-alerts-v50-2026-12-07", email_configured: true, error: "subscriptions_unread", took_ms: 0 });
+        expect(s, `${failAt} ${notListAt}`).toEqual({ ok: false, mode: "stocks", version: "signal-alerts-v51-2026-12-08", email_configured: true, error: "subscriptions_unread", took_ms: 0 });
         expect(world.yahoo).toEqual([]);
         expect(world.log.filter((x) => x.includes("signal_alert_stocks"))).toEqual([]);
         expect(world.sent).toEqual([]);

@@ -63,6 +63,14 @@
 // the run's share (MEASURED_PCT) and that the FADE_PCT rule has not been measured. fadeMeasuredLine stays buildable
 // for the two runs (its tests hold section 4.5's text) but is no mail's from v49.
 //
+// v51 (the owner, 2026-12-08: 「FX の通貨の判断を全部1時間足に変更して」, not measured first): all five pairs' emails
+// are judged on 1-hour bars (FADE_MAILED_TF_OF; indicators.ts MACDH_INTERVAL_OF says the same, and
+// src/test/macd-fade.test.ts holds the two together), at FADE_PCT as v49. No pair is mailed on 5-minute or 15-minute
+// bars any more: v43's FADE_MAILED_TF (the 5-minute chart, where no run is held) went with them. 〔mailedOn〕 now says
+// that all five pairs' emails are judged on 1-hour bars: the 1-hour run's paragraph says its numbers are the earlier
+// rule's on 1-hour bars, the 15-minute run's that they were measured on 15-minute bars, not on 1-hour bars. Still no
+// mail carries a measured paragraph (FADE_NOT_MEASURED): the 1-hour run was the 96% rule's, not the 100% one's.
+//
 // It imports nothing from the signal-alerts function (its indicators.ts imports this module, and the notes are built
 // while it loads: an import back would read indicators.ts's constants before they are set). Pure: no clock, no I/O.
 
@@ -224,23 +232,18 @@ export const FADE_MEASURED: Readonly<Record<FadeTf, FadeMeasured>> = {
   },
 };
 
-// v43: the chart all five pairs' emails are judged on, the same as the function's map for each of the five
-// (indicators.ts MACDH_INTERVAL_OF; src/test/macd-fade.test.ts pins the two together). Not a run's chart: nothing was
-// measured on it. (v41's FADE_MAILED_ON, which pairs were mailed on each run's chart, went with v43: its lists would
-// all be empty.) v46 (the owner, 2026-11-30: 「ユーロ円は15分足」): the chart of the four pairs still on 5-minute bars
-// (USD/JPY, AUD/JPY, EUR/USD, AUD/USD), where nothing is measured; EUR/JPY's emails are judged on 15-minute bars, the
-// 15-minute run's chart (FADE_MAILED_TF_OF below)
-export const FADE_MAILED_TF = "5min";
 // v46: each of the five pairs' email chart, the same as the function's map (indicators.ts MACDH_INTERVAL_OF;
-// src/test/macd-fade.test.ts pins the two together): EUR/JPY on 15-minute bars (the owner, 2026-11-30, not measured
-// first: 「量らなくていい、すぐ実装して これからも」, 2026-11-29), the other four on FADE_MAILED_TF. 〔mailedOn〕 is
-// written from it (mailedOnOf)
-export const FADE_MAILED_TF_OF: Readonly<Record<string, "5min" | "15min">> = {
-  "USD/JPY": "5min",
-  "EUR/JPY": "15min",
-  "AUD/JPY": "5min",
-  "EUR/USD": "5min",
-  "AUD/USD": "5min",
+// src/test/macd-fade.test.ts pins the two together). 〔mailedOn〕 is written from it (mailedOnOf). (v43's
+// FADE_MAILED_TF, the chart all five were mailed on, went with v51: v46 to v50 it was the four pairs' 5-minute chart.)
+// v51 (the owner, 2026-12-08: 「FX の通貨の判断を全部1時間足に変更して」, not measured first, as CLAUDE.md says for a
+// change of the emails' timeframe: 「量らなくていい、すぐ実装して これからも」, 2026-11-29): all five on 1-hour bars,
+// the 1-hour run's chart (its numbers are the earlier 96% rule's, not the emails' 100% rule's)
+export const FADE_MAILED_TF_OF: Readonly<Record<string, "5min" | "15min" | "1h">> = {
+  "USD/JPY": "1h",
+  "EUR/JPY": "1h",
+  "AUD/JPY": "1h",
+  "EUR/USD": "1h",
+  "AUD/USD": "1h",
 };
 
 // v49: the share the two runs of record were measured at, in percent (both runs': 96). A run at another share stops
@@ -367,8 +370,8 @@ const need = (v: number | null, what: string): number => {
 const hasRun = (tf: string): tf is FadeTf => Object.prototype.hasOwnProperty.call(FADE_MEASURED, tf);
 const runOf = (tf: string): FadeMeasured | undefined => (hasRun(tf) ? FADE_MEASURED[tf] : undefined);
 
-// the bar's word (section 4.5), from the run's chart (v43: and FADE_MAILED_TF's, for 〔mailedOn〕; no run is held on
-// it, so hasRun refuses a paragraph of it before any word is looked up): any other chart stops the build
+// the bar's word (section 4.5), from the run's chart (v43: and each email chart's, for 〔mailedOn〕; no run is held on
+// 5-minute bars, so hasRun refuses a paragraph of them before any word is looked up): any other chart stops the build
 const barWord = (tf: string, lang: FadeLang): string => {
   if (tf === "5min") return lang === "ja" ? "5分足" : "5-minute";
   if (tf === "15min") return lang === "ja" ? "15分足" : "15-minute";
@@ -383,7 +386,9 @@ const barWord = (tf: string, lang: FadeLang): string => {
 // FADE_MAILED_TF_OF, the pairs grouped by their email's chart in the run's order (USD/JPY, AUD/JPY, EUR/USD and
 // AUD/USD on 5-minute bars, then EUR/JPY on 15-minute bars), and the numbers said not to be measured on each email
 // chart other than the run's own (the 15-minute run's: not on 5-minute bars; the 1-hour run's: not on 5-minute or
-// 15-minute bars). A run pair with no email chart stops the build.
+// 15-minute bars). A run pair with no email chart stops the build. v51: one group, the five on 1-hour bars (the
+// 1-hour run's paragraph: every number measured on 1-hour bars, at the earlier rule; the 15-minute run's: measured on
+// 15-minute bars, not on 1-hour bars).
 const mailedOnOf = (m: FadeMeasured, tf: FadeTf, lang: FadeLang): string => {
   if (m.pairs.length !== 5) throw new Error(`the measured paragraph: 〔mailedOn〕 speaks of five pairs, the run holds ${m.pairs.length}`);
   const here = barWord(tf, lang);
