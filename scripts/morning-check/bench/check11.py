@@ -4,7 +4,7 @@ for each GMO day, and compare its LINE rows with what the simulation (production
 the price in (`paid`), the close, `entry_diff_ticks` 0, the rows a follower, the reasons of a not_mailable line and near_edge; per instrument and day, `expected_fires`.
 
 usage: python3 -I check11.py DATADIR --kind pairs|gold [--db NAME] [--load] [--from YYYYMMDD] [--to YYYYMMDD] [--saturdays] [--sql FILE] [--live-pairs MS] [--live-gold MS]
-       [--show KEY] [--quiet] [--prod-live MS]
+       [--show KEY] [--quiet]
 (the database: MC_PSQL, default "psql -h 127.0.0.1 -p 54351 -U postgres", and --db, default mc11p for the pairs and mc11g for gold. The go-live markers are replaced by
 --live-pairs / --live-gold, by default the bench's 2026-11-18 10:00 / 09:00 UTC, the same as sim11.ts.) Exit 1 on any difference.
 """
@@ -36,9 +36,8 @@ def psql(sql, *extra):
     return r.stdout
 
 
-# production's go-live constant (README v11.1, set 2026-11-18): the bench puts its own go-live instants in its place. v17 (README.md v17.3): --prod-live MS, the
-# constant of the statement under test (gold1h-v17: v50's go-live); the default is v11's, as before
-PROD_LIVE = opt("--prod-live", "1795003200000") + "::bigint"
+# production's go-live constant (README v11.1, set 2026-11-18): the bench puts its own go-live instants in its place
+PROD_LIVE = "1795003200000::bigint"
 
 
 def run(text, s, e):
