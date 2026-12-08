@@ -71,9 +71,11 @@ def main(live, src, out):
             "-- pairs1h-v18 (README.md v18; signal-alerts v51, 2026-12-08, the owner: 「FX の通貨の判断を全部1時間足に変更して」, not measured first) is",
             "-- pairs1h-v11 with the five pairs in syms (USD/JPY and AUD/USD added, each live_ms v51's go-live, " + live + "), the other macdx rows",
             f"-- counted on every interval, the share 0.96 made 1 (v49's 100%), the id made {ID15} and the RUN name 'pairs1h.sql v18', by",
-            "-- src/mkpairs1h.py, each change counted on the code lines. Every comment below this block is pairs1h-v11's: where it says 96%, fade96of120,",
-            "-- v11, three pairs, v40 or v40's go-live, read 100%, fade100of120, v15, the five pairs, v51 and v51's go-live. The 100% rule on the pairs'",
-            "-- 1-hour chart has not been measured.",
+            "-- src/mkpairs1h.py, each change counted on the code lines. Every comment below this block is pairs1h-v11's: where it gives the share 96% or",
+            f"-- fade96of120, read 100% and fade100of120; where it gives the id {ID11}, read {ID15}; where it",
+            f"-- gives the three pairs, read the five; where it gives v40's go-live ({LIVE40}, 2026-11-18 12:00 UTC), read v51's ({live}). File, part",
+            "-- and README section names (pairs-v11.sql, back2-v11, syms-pairs1h-v11.part, README.md v11.x) and the RUN name 'pairs1h.sql v11' in those",
+            "-- comments are pairs1h-v11's own; this statement's RUN name is 'pairs1h.sql v18'. The 100% rule on the pairs' 1-hour chart has not been measured.",
         ] + lines
     with open(out, "w", encoding="utf-8") as f:
         f.write("\n".join(lines))

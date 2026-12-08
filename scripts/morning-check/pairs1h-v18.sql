@@ -1,9 +1,11 @@
 -- pairs1h-v18 (README.md v18; signal-alerts v51, 2026-12-08, the owner: 「FX の通貨の判断を全部1時間足に変更して」, not measured first) is
 -- pairs1h-v11 with the five pairs in syms (USD/JPY and AUD/USD added, each live_ms v51's go-live, 1796724000000), the other macdx rows
 -- counted on every interval, the share 0.96 made 1 (v49's 100%), the id made macdx_12_26_9_w600_1h_fade100of120_in_v15 and the RUN name 'pairs1h.sql v18', by
--- src/mkpairs1h.py, each change counted on the code lines. Every comment below this block is pairs1h-v11's: where it says 96%, fade96of120,
--- v11, three pairs, v40 or v40's go-live, read 100%, fade100of120, v15, the five pairs, v51 and v51's go-live. The 100% rule on the pairs'
--- 1-hour chart has not been measured.
+-- src/mkpairs1h.py, each change counted on the code lines. Every comment below this block is pairs1h-v11's: where it gives the share 96% or
+-- fade96of120, read 100% and fade100of120; where it gives the id macdx_12_26_9_w600_1h_fade96of120_in_v11, read macdx_12_26_9_w600_1h_fade100of120_in_v15; where it
+-- gives the three pairs, read the five; where it gives v40's go-live (1795003200000, 2026-11-18 12:00 UTC), read v51's (1796724000000). File, part
+-- and README section names (pairs-v11.sql, back2-v11, syms-pairs1h-v11.part, README.md v11.x) and the RUN name 'pairs1h.sql v11' in those
+-- comments are pairs1h-v11's own; this statement's RUN name is 'pairs1h.sql v18'. The 100% rule on the pairs' 1-hour chart has not been measured.
 -- pairs1h-v11.sql  -  the morning check of the MACD fade e-mails on the 1-hour chart for the THREE PAIRS that stay on it (EUR/JPY, AUD/JPY, EUR/USD), rule v11.
 -- ONE read-only statement (WITH ... SELECT) for mcp__Supabase__execute_sql. Replace the two markers START_MS and END_MS (each written once, in double curly braces, in the first CTE) by the epoch
 -- milliseconds of the range: bars are judged by their OPEN time, START_MS <= open < END_MS; the Routine's day is (X-2d) 21:00 UTC .. (X-1d) 21:00 UTC,

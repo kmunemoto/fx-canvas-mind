@@ -25,8 +25,10 @@ shares (v16) are as before.
   the build): `syms` the five pairs (USD/JPY and AUD/USD added with v41's order and digits), each `live_ms` v51's go-live (`P1H_LIVE`); the other macdx rows counted
   on every interval (`not (a.interval = '1h' and a.rule = <the '1h' v15 id>)`, 1: a pair's `'5min'` or `'15min'` row shows in `other_macdx_1h_rule_rows`); the share
   0.96 -> 1 (8); the id v11 -> the `'1h'` v15 (2); the RUN row's `sql` `pairs1h.sql v18` (1). Afterwards no code line holds 0.96, fade96, `pairs1h.sql v11` or v40's
-  go-live. The full `.sql` gets a six-line header above pairs1h-v11's; **every other comment in it is pairs1h-v11's** (where it says 96%, fade96of120, v11, three
-  pairs, v40 or v40's go-live, read 100%, fade100of120, v15, the five pairs, v51 and v51's go-live).
+  go-live. The full `.sql` gets an eight-line header above pairs1h-v11's; **every other comment in it is pairs1h-v11's**: where it gives the share 96%, fade96of120,
+  the v11 id, the three pairs or v40's go-live, read 100%, fade100of120, the `'1h'` v15 id, the five pairs and v51's go-live; file, part and README section names and
+  the RUN name `pairs1h.sql v11` in those comments are pairs1h-v11's own (the header says so; narrowed 2026-12-08 after the review, the first header said to read
+  every "v11" as v15).
 - The 1-hour engine, guards, files and day's end are v11's (v40's), which ran for three pairs up to key 20261127. `pairs1h-v11`, `pairs4-v15`, `eurjpy15-v15` and
   every other file stay byte for byte.
 
@@ -51,8 +53,9 @@ of a pair counts its v51 `'1h'` rows and should equal `pairs1h-v18`'s `mail_rows
 `eurjpy15-v15`'s `other_macdx_1h_rule_rows` and `macdx_1h_rows_after_end_1h` count EUR/JPY's v51 `'1h'` rows and should both equal `pairs1h-v18`'s EUR/JPY
 `mail_rows`. From key 20261209 any `other_macdx_1h_rule_rows` of `pairs1h-v18` above 0 is a finding.
 
-**The 5-minute and 15-minute day files of key 20261208 may not be kept.** v51 reads the pairs' 1-hour chart only, and a day file is kept when something reads it after
-the day's end (key 20261207's 5-minute files of the four pairs were kept at 2026-12-08 00:00 UTC, while v50 was running; read 2026-12-08 about 11:55 UTC, `fetched_at`
+**The 5-minute and 15-minute day files of key 20261208 may not be kept.** v51 reads the pairs' 1-hour chart only (the pairs' subscriptions, read 2026-12-08 about
+12:50 UTC, rule and interval only: macdx `'5min'`, `'15min'` and `'1h'`, and spike `'1h'`; v51 reads macdx on `'1h'` only, and spike on `'1h'`), and a day file is
+kept when something reads it after the day's end (the app's chart may read one when someone opens it; not checked) (key 20261207's 5-minute files of the four pairs were kept at 2026-12-08 00:00 UTC, while v50 was running; read 2026-12-08 about 11:55 UTC, `fetched_at`
 only). If nothing reads key 20261208's 5-minute or 15-minute files after 21:00 UTC, `pairs4-v15` and `eurjpy15-v15` answer NO_DATA for that day (`no BID/ASK 5min
 file ...`, `... 15min file ...`), the part of that day before the switch is not recounted, and no later day can do it; the Routine then writes so (not as an
 unexpected miss) and writes the count of the signals after the switch as 「数えられない」, not 0. Not checked: whether they are kept (seen at the first Routine run).
@@ -98,18 +101,22 @@ string, and per pair the interval, newest, fade.fresh, fade.error and whether an
 **Run once on the production database** (2026-12-08 11:49 UTC, key 20261207: a whole day before the switch, to see the statement run on the real files):
 `pairs1h-v18.min.sql` with START_MS 1796590800000 and END_MS 1796677200000: RUN `pairs1h.sql v18`, `sql_md5` 71743001568fa416e02c2f478a3014d9 and 26,717
 characters, equal to the filled file's; `go_live_utc` 2026-12-08 10:00; elapsed 0.96 s. The five SUMMARY rows CHECK, each for `other_macdx_1h_rule_rows` only
-(USD/JPY 12, EUR/JPY 2, AUD/JPY 6, EUR/USD 5, AUD/USD 8: the pairs' v49 rows of that day, `'5min'` and EUR/JPY's `'15min'`, the same numbers as a separate count of
-`signal_alerts` by pair, interval and rule); for each pair files 70 of 70 (keys 20261028 to 20261207, BID and ASK), `history_ok`, 23 day bars (22:00 to 20:00 UTC),
+(USD/JPY 12, EUR/JPY 2, AUD/JPY 6, EUR/USD 5, AUD/USD 8: the pairs' v15 rows of that day, `'5min'` and EUR/JPY's `'15min'`, v49's up to its last answer at 15:23
+UTC and v50's from 15:24 UTC, not split by writer; the same numbers as a separate count of `signal_alerts` by pair, interval and rule); for each pair files 70 of 70 (keys 20261028 to 20261207, BID and ASK), `history_ok`, 23 day bars (22:00 to 20:00 UTC),
 one subscription. Two LINEs, both `not_mailable` `before_go_live` (EUR/USD SELL at the bar opened 10:00, USD/JPY BUY at the bar opened 14:00), as on any day before
 LIVE. Key 20261208 itself is first read by the Routine (its 1-hour files are kept after the day's end).
 
-**Files** (characters as Python counts them; md5 of the bytes): `pairs1h-v18.sql` 47,323, 5fbf2edd524390f042278ad1d4848b7e; `pairs1h-v18.min.sql` 26,713,
-cfa6fcd4bf4f14d5ebfb8c8b17ac00e9; `routine/prompt-v18.txt` PROMPT_CHARS characters, PROMPT_MD5. Every other `.sql` of this folder: byte for byte as before (`bash
-src/build.sh` on 2026-12-08: the md5 of every `.sql` before and after compared, and the v3.md5 check).
+**Files** (characters as Python counts them; md5 of the bytes): `pairs1h-v18.sql` 47,743, 70a08960fcd0c8e52b59716b56e9ce3d; `pairs1h-v18.min.sql` 26,713,
+cfa6fcd4bf4f14d5ebfb8c8b17ac00e9; `routine/prompt-v18.txt` 46,646 characters, 6523c819b105a69db3ddc073bf9bbf8e. Every other `.sql` of this folder: byte for byte as
+before but `gold1h-v17.sql`, whose header comment was narrowed (v17.4; its `.min.sql` is unchanged) (`bash src/build.sh` on 2026-12-08: the md5 of every `.sql`
+before and after compared, and the v3.md5 check). The review of 2026-12-08 (a workflow: four reviewers, each finding checked by two others) changed only comments of
+the full `.sql` files and the prompt; the `.min.sql` files the Routine sends are as benched and run above.
 
 ### v18.5 How the Routine sends it
 
-`routine/prompt-v18.txt` is prompt-v17 (v17, never installed: v17.5) made v18's by counted replacements (each found exactly as often as expected):
+`routine/prompt-v18.txt` is prompt-v17 (v17, never installed: v17.5) made v18's by `src/mkprompt18.py` (`python3 -I src/mkprompt18.py routine/prompt-v17.txt
+routine/prompt-v18.txt` in this folder; each replacement found exactly as often as expected, a count that does not match stops it and writes nothing; it is not
+part of `src/build.sh`):
 - v18: `pairs1h-v18` in step 2's list; the day's set chosen by START_MS (key 20261208, 1796677200000: `pairs4-v15`, `eurjpy15-v15`, `pairs1h-v18`, `gold1h-v17`,
   `stocks-v16`; from key 20261209, 1796763600000: `pairs1h-v18`, `gold1h-v17`, `stocks-v16`); the RUN `sql` value `pairs1h.sql v18` and its go-live; the switch day's
   reading (v18.1, with LIVE, END_5 and END_15 written in, and the NO_DATA of the 5-minute and 15-minute files); the report's pair lines (each pair 「（1時間足）」; on
@@ -117,6 +124,8 @@ src/build.sh` on 2026-12-08: the md5 of every `.sql` before and after compared, 
   to about 5 minutes, not seen on production yet); step 3 (d)'s list; Saturday mornings; and 「5ペアを1時間足にした後も」 in what is not measured.
 - The v17 review's fixes: key 20261207's gold30-v15 reading (v17.1, corrected) and the report's line for it (「数えられない」); step 5's interval for
   `net._http_response`, chosen by the chart of the bar looked at, not by its open time (the 30-minute bars opened 14:00 and 14:30 on 2026-12-07 are v49's `'30min'`).
+- The v18 review's fix: on key 20261208 the report's 5-minute and 15-minute lines take the signal count (`expected_fires`) and the missing count from the SUMMARY
+  less the pair's `missing` LINEs opened at or after 10:30 UTC (the SUMMARY counts the whole day); a LINE after 10:30 that is not `missing` is a finding.
 - Step 2's script was run for keys 20261207, 20261208 and 20261209 with the names of each set and others (reading this folder's files instead of `origin/main`, the
   only change): it gave each set's files and refused the others.
 
@@ -136,8 +145,10 @@ read on 2026-12-07 beside its `'30min'` twin); the `'30min'` rows stay and v50 r
   (`src/build.sh` v17), each change counted on the code lines (comment lines are left as they are; a count that does not match stops the build): the share 0.96 -> 1
   (8 times), the id v11 -> the '1h' v15 (3), the RUN row's `sql` `gold1h.sql v17` (1), `live_ms` v40's go-live -> v50's (`G1H_LIVE`, 1), and the other macdx rows
   read on `'30min'` too (1: `a.interval in ('1h', '30min')`, so a 30-minute row of v48 or v49 shows in `other_macdx_1h_rows` / `other_macdx_1h_rule_rows`).
-  Afterwards no code line holds 0.96, fade96, `gold.sql v11` or v40's go-live. The full `.sql` gets a five-line header above gold-v11's; **every other comment in it
-  is gold-v11's** (where it says 96%, fade96of120, v11, v40 or v40's go-live, read 100%, fade100of120, v15, v50 and v50's go-live).
+  Afterwards no code line holds 0.96, fade96, `gold.sql v11` or v40's go-live. The full `.sql` gets an eight-line header above gold-v11's; **every other comment in
+  it is gold-v11's**: where it gives the share 96%, fade96of120, the v11 id or v40's go-live, read 100%, fade100of120, the `'1h'` v15 id and v50's go-live; file,
+  part and README section names are gold-v11's own; gold-v11's line "THE GO-LIVE CONSTANT IS NOT SET YET" is no longer true (the header says so; narrowed
+  2026-12-08 after the v18 review, the first header was five lines and said to read every "v11" as v15).
 - `gold-v11`, `gold30-v15` and every other file stay byte for byte.
 
 ### v17.1 Which statements for which GMO day, the switch
@@ -199,8 +210,9 @@ the oldest kept was 18:06 UTC). So, unlike v15, **the constants were not read fr
   read (their answers had gone); no gold macdx row was written on key 20261207 (below), so neither shows in a mail.
 - v50's answers still kept, read twice (corrected 2026-12-08 after the v17 review; the first text merged the two reads): at 00:05 UTC the version string only, 744
   answers from 18:06 to 00:05 UTC, all `signal-alerts-v50-2026-12-07`; at 00:26 UTC, for gold only the fields interval, newest, fade.fresh, fade.error and whether an
-  entry (no price), the answers from 18:27 to 00:26 UTC: gold read on `'1h'` only (no `'30min'` read), the 1-hour bars opened 17:00 to 23:00 each judged from :01 to
-  :28 or :29, fade fresh, no error, no entry (444 other reads of those minutes skipped as `judged`).
+  entry (no price), the answers from 18:27 to 00:26 UTC: gold read on `'1h'` only (no `'30min'` read), the 1-hour bars opened 18:00 to 22:00 each judged from :01 to
+  :28 or :29 (of the bar opened 17:00 only its reads from 18:27 were in the answers read, of the bar opened 23:00 only those from 00:01 to 00:26), fade fresh, no
+  error, no entry (444 other reads of those minutes skipped as `judged`).
 - `signal_alerts` of key 20261207 (rule, side, status, bar time only): no gold macdx row.
 
 **Run once on the production database** (2026-12-08 01:01 UTC, key 20261207 over): `gold1h-v17.min.sql` with START_MS 1796590800000 and END_MS 1796677200000: RUN
@@ -208,7 +220,8 @@ the oldest kept was 18:06 UTC). So, unlike v15, **the constants were not read fr
 day bars (21:00 to 20:00), 1,004 bars before the day, `band_bars` 0, `expected_fires` 0, `mail_rows` 0, one subscription, `other_macdx_1h_rows` 0; no LINE. So no line
 of that day tested the go-live constant (no entry on either side of it).
 
-**Files** (characters as Python counts them; md5 of the bytes): `gold1h-v17.sql` 41,287, 0f9bb8481a56d838836228724866d894; `gold1h-v17.min.sql` 23,351,
+**Files** (characters as Python counts them; md5 of the bytes): `gold1h-v17.sql` 41,721, 321328909e9f6de9cc5dd9c2c7e258dd (the header narrowed on 2026-12-08 after
+the v18 review; first built as 41,287 characters, 0f9bb8481a56d838836228724866d894; the `.min.sql` is unchanged); `gold1h-v17.min.sql` 23,351,
 7f9be837550513d1ec7ebdf287b2aeba; `routine/prompt-v17.txt` 39,899 characters, 9bffbc51ad9ad5f24c31404aad2f6f02. Every other `.sql` of this folder: byte for byte as
 before (`bash src/build.sh` on 2026-12-08: the md5 of every `.sql` before and after compared, and the v3.md5 check), and a second build gave the same bytes.
 

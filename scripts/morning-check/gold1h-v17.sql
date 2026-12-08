@@ -1,7 +1,10 @@
 -- gold1h-v17 (README.md v17; signal-alerts v50, 2026-12-07, the owner: 「金の判断して1時間足にして」, not measured first) is gold-v11 with the share 0.96
 -- made 1 (v49's 100%), the id made macdx_12_26_9_w600_1h_fade100of120_in_v15, the RUN name 'gold1h.sql v17', live_ms made v50's
 -- go-live (1796652000000) and the other macdx rows counted on '30min' too, by src/mkgold1h.py, each change counted on the code lines. Every comment
--- below this block is gold-v11's: where it says 96%, fade96of120, v11, v40 or v40's go-live, read 100%, fade100of120, v15, v50 and v50's go-live.
+-- below this block is gold-v11's: where it gives the share 96% or fade96of120, read 100% and fade100of120; where it gives the id
+-- macdx_12_26_9_w600_1h_fade96of120_in_v11, read macdx_12_26_9_w600_1h_fade100of120_in_v15; where it gives v40's go-live (1795003200000 or 2026-11-18 12:00 UTC),
+-- read v50's (1796652000000). File, part and README section names (gold-v11.sql, back2-v11, README.md v11.x) are gold-v11's own; this
+-- statement's RUN name is 'gold1h.sql v17'. The line 'THE GO-LIVE CONSTANT IS NOT SET YET' below is gold-v11's and no longer true: the constant is set.
 -- The 100% rule on gold's 1-hour chart has not been measured.
 -- gold-v11.sql  -  the morning check of the MACD fade e-mails on the 1-hour chart for GOLD (XAU/USD), rule v11.
 -- ONE read-only statement (WITH ... SELECT) for mcp__Supabase__execute_sql. Replace the two markers START_MS and END_MS (each written once, in double curly braces, in the first CTE) by the epoch
