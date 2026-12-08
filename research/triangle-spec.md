@@ -862,8 +862,12 @@ repository.
   time, never a price; when a fetch fails, only the HTTP status, the byte count and `jq -c '.chart.error'`: **never the
   body**, so not stockmacd.yml's `head -c 300`, whose first 300 bytes may hold `meta.regularMarketPrice`); Dukascopy's
   hourly files fetched afresh with `python3 research/dukascopy.py --start <END's date> --end <the day before>
-  --hours-from 2023-10 --workers 4` (no minute file: the start is after the end; never `--report` or `--closes`, which
-  print prices), then, in a step that runs always, Dukascopy's folder (dukascopy.py writes research/.cache/dukascopy)
+  --hours-from 2023-10 --workers 2 --attempts 8 --budget-minutes 30` (no minute file: the start is after the end; never
+  `--report` or `--closes`, which print prices), in up to five passes: a pass fetches only the files not yet held (a
+  failed file is not written) and the month in progress again, until no file failed or was not started (the closing
+  JSON's `failed + notStarted` is 0), else the step stops. (The first real run, 2026-12-08 on a78a5f0, had one pass
+  with four workers: Dukascopy refused 112 of 243 requests, 17 of 78 files were given up, and MODE=real stopped on
+  "XAU/USD: no hourly row in 2024-06 after the join", before any result was written), then, in a step that runs always, Dukascopy's folder (dukascopy.py writes research/.cache/dukascopy)
   moved to research/out/dukascopy (`DUKA_DIR`), so no gold file is under research/.cache when the cache is saved;
   MODE=real (`--allow-net=forex-api.coin.z.com` for GMO's files read again); the GMO cache saved as
   `gmo-triangle-<run id>` (always) with the two paths `research/.cache/*` and `!research/.cache/dukascopy`, and restored

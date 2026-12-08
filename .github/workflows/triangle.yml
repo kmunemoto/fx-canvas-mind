@@ -132,7 +132,7 @@ jobs:
     needs: [syn]
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    timeout-minutes: 340
+    timeout-minutes: 355
     # the real job's constants: the defaults of both implementations (research/triangle-spec.md "Instruments and bars")
     env:
       LOAD_FROM: "2023-10-01T00:00:00Z"
@@ -231,14 +231,38 @@ jobs:
             sleep 1
           done
       # Dukascopy's hourly gold files fetched afresh (the earlier dukascopy-xau- caches are not restored): no minute
-      # file (the start is after the end), never --report or --closes (they print prices)
+      # file (the start is after the end), never --report or --closes (they print prices). In passes: a pass fetches
+      # only the files not yet held (a failed file is not written) and the month in progress again; up to five passes,
+      # until no file failed or was not started, else the step stops. The first real run (2026-12-08, one pass, four
+      # workers) had 112 of 243 requests refused and 17 of 78 files given up, and the study stopped on a month with no
+      # row. Printed: each file's path and what each try got, and each pass's counts; never a price
       - name: Dukascopy's hourly gold files (no price printed)
+        timeout-minutes: 150
         run: |
           set -eu
           start="${END:0:10}"
           end=$(date -u -d "$start - 1 day" +%F)
           echo "start $start end $end (no minute file), hourly from 2023-10"
-          python3 research/dukascopy.py --start "$start" --end "$end" --hours-from 2023-10 --workers 4
+          mkdir -p research/out
+          left=-1
+          for pass in 1 2 3 4 5; do
+            echo "pass $pass"
+            python3 research/dukascopy.py --start "$start" --end "$end" --hours-from 2023-10 --workers 2 --attempts 8 \
+              --budget-minutes 30 | tee research/out/dukascopy-pass.log
+            # the files not held after this pass: the closing JSON's failed + notStarted (counts only)
+            left=$(python3 -I -c 'import json, sys
+          t = open(sys.argv[1]).read().splitlines()
+          i = max(k for k, l in enumerate(t) if l == "{")
+          d = json.loads("\n".join(t[i:]))
+          print(d["failed"] + d["notStarted"])' research/out/dukascopy-pass.log)
+            echo "pass $pass: files not held $left"
+            [ "$left" = "0" ] && break
+            sleep $((pass * 60))
+          done
+          if [ "$left" != "0" ]; then
+            echo "::error::Dukascopy: $left hourly files not held after five passes"
+            exit 1
+          fi
       # always (also when a step before failed): dukascopy.py writes research/.cache/dukascopy; moved to DUKA_DIR, so
       # no gold file is under research/.cache when the cache is saved
       - name: Dukascopy's folder moved out of research/.cache
