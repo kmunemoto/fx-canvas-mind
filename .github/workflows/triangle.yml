@@ -6,16 +6,21 @@
 #   syn   on a push touching the study's files or the code they run, and by hand: two seeded walks (SEEDS 1,2) over a
 #         short period of its own, written as GMO's, Dukascopy's and Yahoo's files, read back through the real loaders,
 #         the look-ahead check, the hand cases, the worked examples, guides.csv, the counts, and the files held byte for
-#         byte against the walks in memory; then the Python on each walk and on guides.csv
+#         byte against the walks in memory; then the Python on each walk and on guides.csv; then walk 1 again with END
+#         a week earlier, its choice held against walk 1's (check 12 on made-up data)
 #   real  only by hand, after syn: GMO's 1-hour files (the caches, the last days read again), Yahoo's twelve share
 #         files and Dukascopy's hourly gold files (fetched here: GitHub's runners reach them, the development container
-#         cannot); the study and the Python; the same with END a week earlier and the Python; the driftless walks and the
-#         Python on walks 1 and 2 and null.json; the numbers
+#         cannot); the study and the Python; the same with END a week earlier and the Python; check 12 (the two runs'
+#         choice the same); the driftless walks and the Python on walks 1 and 2 and null.json; the numbers
 #
 # The repository and these logs are public: nothing printed holds a gold or share price level (R, pips, dollar
-# distances, percent, counts and times only; research/triangle-spec.md check 11). The data files are not uploaded, and
-# no gold price goes into a cache. Read-only: public files fetched, a report printed; it writes nothing to the
-# repository and holds no secret.
+# distances, percent rounded to two decimals, counts and times only; research/triangle-spec.md check 11). Uploaded are
+# null.json and each real run's rows-fxgold.csv (rows.csv's header and its fx and gold lines) only: no data file, and
+# no rows.csv or summary.json (a share's percent at full digits gives its entry back: the spec's "Files"); when a step
+# fails, only each real run's rows-fxgold-h1.csv (its lines of half 1: no half-2 number before every Python step
+# agrees, the spec's "The run of record"). No gold price goes into a cache: Dukascopy's folder is moved out of
+# research/.cache before the cache is saved. Read-only: public files fetched, a report printed; it writes nothing to
+# the repository and holds no secret.
 name: Research triangle
 
 on:
@@ -88,6 +93,29 @@ jobs:
             python3 -I research/triangle-check.py --gmo $OUT/walk$s/gmo --duka $OUT/walk$s/duka --yahoo $OUT/walk$s/yahoo --out $OUT/walk$s
           done
           python3 -I research/triangle-check.py --guides $OUT/guides.csv
+      # check 12 on made-up data: walk 1 made again with END a week earlier. Its files hold every GMO and Dukascopy row
+      # of walk 1's before that END; Yahoo's differ only in the last session before it (synthYahoo's closing point after
+      # the last whole weekday before END, and the meta naming that session): half 2, after L1, which the choice does
+      # not read (on 2026-12-08 one share bar of the twelve differed there, and the selection was the same both ways).
+      # So its selection must be walk 1's (compared as text, jq -cS; nothing printed but "same" or "differs"), as in the
+      # real job's run with END a week earlier
+      - name: Walk 1 again with END a week earlier, its choice held against walk 1's (check 12 on made-up data)
+        env:
+          MODE: synthetic
+          SEEDS: "1"
+          END: "2024-06-24T00:00:00Z"
+          OUT: research/out/triangle-syn-early
+        run: |
+          set -eu
+          deno run --v8-flags=--max-old-space-size=8192 --allow-read=. --allow-write=research/out --allow-env research/triangle.ts
+          a=$(jq -cS .selection research/out/triangle-syn/walk1/summary.json)
+          b=$(jq -cS .selection $OUT/walk1/summary.json)
+          if [ "$a" = "$b" ]; then
+            echo "check 12: same"
+          else
+            echo "check 12: differs"
+            exit 1
+          fi
       # kept when a step fails, to look into (the walks' made-up data files left out)
       - if: failure()
         uses: actions/upload-artifact@v4
@@ -97,6 +125,7 @@ jobs:
             research/out/triangle-syn/guides.csv
             research/out/triangle-syn/walk*/rows.csv
             research/out/triangle-syn/walk*/summary.json
+            research/out/triangle-syn-early/walk1/summary.json
           if-no-files-found: ignore
 
   real:
@@ -116,7 +145,8 @@ jobs:
       DRAWS: "1000"
       OUT: research/out/triangle
       GMO_DIR: research/.cache
-      DUKA_DIR: research/.cache/dukascopy
+      # dukascopy.py writes research/.cache/dukascopy; the folder is moved here before the cache is saved
+      DUKA_DIR: research/out/dukascopy
       YAHOO_DIR: research/out/yahoo
     steps:
       - uses: actions/checkout@v4
@@ -124,7 +154,8 @@ jobs:
         with:
           deno-version: v2.9.6
       # GMO's day files never change once the day has rolled; each restore only adds files (as macdfade15.yml's real
-      # job restores them, and this study's own)
+      # job restores them, and this study's own, last: restored with the same two paths it is saved with below, as
+      # actions/cache's version is a hash of the path list and a restore finds only a cache saved with the same list)
       - uses: actions/cache/restore@v4
         with:
           path: research/.cache
@@ -171,7 +202,9 @@ jobs:
           key: gmo-macdfade15-44535888012
       - uses: actions/cache/restore@v4
         with:
-          path: research/.cache
+          path: |
+            research/.cache/*
+            !research/.cache/dukascopy
           key: gmo-triangle-none
           restore-keys: gmo-triangle-
       # Yahoo's twelve files (not cached, not uploaded): printed are the count and the first and last time only; when a
@@ -206,6 +239,23 @@ jobs:
           end=$(date -u -d "$start - 1 day" +%F)
           echo "start $start end $end (no minute file), hourly from 2023-10"
           python3 research/dukascopy.py --start "$start" --end "$end" --hours-from 2023-10 --workers 4
+      # always (also when a step before failed): dukascopy.py writes research/.cache/dukascopy; moved to DUKA_DIR, so
+      # no gold file is under research/.cache when the cache is saved
+      - name: Dukascopy's folder moved out of research/.cache
+        if: always()
+        run: |
+          set -eu
+          mkdir -p research/out
+          if [ -d research/.cache/dukascopy ]; then
+            rm -rf research/out/dukascopy
+            mv research/.cache/dukascopy research/out/dukascopy
+            echo "moved to research/out/dukascopy"
+          else
+            echo "no research/.cache/dukascopy"
+          fi
+      # rows-fxgold.csv: rows.csv's header and its fx and gold lines (field 2, group), the artifact's only rows (a
+      # share's line is not uploaded: "Files"); rows-fxgold-h1.csv: the same with only the lines of half 1 (field 5,
+      # half), made in this step so that it exists even when a later step fails, and the only rows uploaded then
       - name: The study (its numbers go to files; none printed here)
         env:
           MODE: real
@@ -215,18 +265,23 @@ jobs:
             --allow-net=forex-api.coin.z.com --allow-read=. --allow-write=research/.cache,research/out --allow-env \
             research/triangle.ts
           sha256sum $OUT/rows.csv $OUT/summary.json
-      # always, and without Dukascopy's folder, so no gold price goes into a cache
+          awk -F, 'NR==1 || $2=="fx" || $2=="gold"' $OUT/rows.csv > $OUT/rows-fxgold.csv
+          awk -F, 'NR==1 || $5=="1"' $OUT/rows-fxgold.csv > $OUT/rows-fxgold-h1.csv
+          sha256sum $OUT/rows-fxgold.csv $OUT/rows-fxgold-h1.csv
+      # always, with the two paths the gmo-triangle restore above has: research/.cache's children less Dukascopy's
+      # folder (moved out above in any case). Not research/.cache with the `!` line: a directory matched whole is
+      # archived whole, never descended, so the `!` line would never apply
       - if: always()
         uses: actions/cache/save@v4
         with:
           path: |
-            research/.cache
+            research/.cache/*
             !research/.cache/dukascopy
           key: gmo-triangle-${{ github.run_id }}
       - name: The Python on the same files and rows (research/triangle-check.py)
         run: python3 -I research/triangle-check.py --gmo $GMO_DIR --duka $DUKA_DIR --yahoo $YAHOO_DIR --out $OUT
       # the same study with END a week earlier (the same files; the open trades valued a week earlier and that week's
-      # entries left out), and the Python on it
+      # entries left out), its rows-fxgold.csv and rows-fxgold-h1.csv made before the Python runs, and the Python on it
       - name: The study and the Python again, with END a week earlier
         env:
           MODE: real
@@ -238,7 +293,24 @@ jobs:
             --allow-net=forex-api.coin.z.com --allow-read=. --allow-write=research/.cache,research/out --allow-env \
             research/triangle.ts
           sha256sum $OUT/rows.csv $OUT/summary.json
+          awk -F, 'NR==1 || $2=="fx" || $2=="gold"' $OUT/rows.csv > $OUT/rows-fxgold.csv
+          awk -F, 'NR==1 || $5=="1"' $OUT/rows-fxgold.csv > $OUT/rows-fxgold-h1.csv
+          sha256sum $OUT/rows-fxgold.csv $OUT/rows-fxgold-h1.csv
           python3 -I research/triangle-check.py --gmo $GMO_DIR --duka $DUKA_DIR --yahoo $YAHOO_DIR --out $OUT
+      # check 12: the choice reads no bar after L1, so moving END inside half 2 must not move it. The two runs'
+      # `selection` compared as text (jq -cS); nothing printed but "same" or "differs" (no number is shown before every
+      # Python step agrees: the spec's "The run of record"). A difference stops the job.
+      - name: Check 12, the choice does not see half 2 (the two runs' selection compared)
+        run: |
+          set -eu
+          a=$(jq -cS .selection research/out/triangle/summary.json)
+          b=$(jq -cS .selection research/out/triangle-early/summary.json)
+          if [ "$a" = "$b" ]; then
+            echo "check 12: same"
+          else
+            echo "check 12: differs"
+            exit 1
+          fi
       # the driftless walks over the real job's own constants through the same code: walks 1 and 2 written as files
       # (research/out/triangle-null/walk1, walk2) with their rows.csv and summary.json, walks 3 to 10 in memory, and
       # walks 11 to 39 of the chosen variant's group (read from research/out/triangle/summary.json)
@@ -254,29 +326,28 @@ jobs:
           sha256sum $OUT/null.json $WALKS/walk1/rows.csv $WALKS/walk1/summary.json $WALKS/walk2/rows.csv $WALKS/walk2/summary.json
       - name: The Python on the null walks 1 and 2 and null.json
         run: python3 -I research/triangle-check.py --null $OUT/null.json --summary $OUT/summary.json --walks research/out/triangle-null
+      # null.json and the two runs' rows-fxgold.csv, nothing else: no rows.csv or summary.json (a share's percent at
+      # full digits gives its entry back: the spec's "Files"), no data file, no walk file
       - uses: actions/upload-artifact@v4
         with:
           name: triangle-${{ github.run_id }}
           path: |
-            research/out/triangle/rows.csv
-            research/out/triangle/summary.json
             research/out/triangle/null.json
-            research/out/triangle-early/rows.csv
-            research/out/triangle-early/summary.json
+            research/out/triangle/rows-fxgold.csv
+            research/out/triangle-early/rows-fxgold.csv
           if-no-files-found: error
-      # kept when a step fails, to look into (whatever study file was written; no data file, no walk file)
+      # kept when a step fails, to look into: only the rows-fxgold-h1.csv made so far, the fx and gold lines of half 1
+      # (no half-2 line and no summary.json: a stopped run's choice and call are not looked at, the spec's "The run of
+      # record")
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: triangle-failed-${{ github.run_id }}
           path: |
-            research/out/triangle/rows.csv
-            research/out/triangle/summary.json
-            research/out/triangle/null.json
-            research/out/triangle-early/rows.csv
-            research/out/triangle-early/summary.json
+            research/out/triangle/rows-fxgold-h1.csv
+            research/out/triangle-early/rows-fxgold-h1.csv
           if-no-files-found: ignore
-      - name: The numbers (the Python agreed)
+      - name: The numbers (every Python step agreed and check 12 held)
         env:
           MODE: print
           OUT_EARLY: research/out/triangle-early

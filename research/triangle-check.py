@@ -28,7 +28,9 @@ Usage (the constants LOAD_FROM, START, END, MID, SHARE_START, SHARE_MID, RULES_S
 not given: the real job's):
   python3 -I research/triangle-check.py --gmo DIR --duka DIR --yahoo DIR --out OUT
       DIR: <gmo>/<USD_JPY ...>/1hour/{bid,ask}/<day key>.json, <duka>/XAUUSD/h1/{BID,ASK}/<YYYY-MM>.json,
-      <yahoo>/<SYM>.json. OUT: the TypeScript's rows.csv and summary.json (read only).
+      <yahoo>/<SYM>.json. OUT: the TypeScript's rows.csv and summary.json (read only). In the real job
+      --gmo research/.cache --duka research/out/dukascopy --yahoo research/out/yahoo (the folders are given, never
+      assumed).
   python3 -I research/triangle-check.py --guides FILE
       check 5 (b): the 2,000 made-up windows' guides and ATRs against the TypeScript's guides.csv, as text.
   python3 -I research/triangle-check.py --null FILE --summary FILE --walks DIR
@@ -39,9 +41,12 @@ not given: the real job's):
   writes the Python's own rows.csv and summary.json (with --gmo, --duka, --yahoo) and guides.csv into DIR, compares
   nothing.
 Exit: 0 when everything is the same (last line TRIANGLE-CHECK AGREES); otherwise 1 (last line
-TRIANGLE-CHECK DISAGREES: n differences, after the first twenty). Printed: counts, times, R, percent, pips and the
-differences of fields that hold no gold or share price (check 11); an error this file did not write itself is printed
-as its exception type with the instrument and the time being read, never its message.
+TRIANGLE-CHECK DISAGREES: n differences, after the first twenty). Printed (check 11): counts, times, R, pips and a
+percent to at most two decimals, never a gold or share price level. A difference is printed with both values only in
+an fx or gold line of rows.csv whose half is 1 and in guides.csv (made-up numbers); in a shares line of rows.csv, or
+in an fx or gold line whose half is 2, with the line's sym, openAt, side, size and field and "differs", without the
+values; in summary.json or null.json by its place (the path of keys and indices) and "differs" only. An error this file did not write itself is printed as its exception type
+with the instrument and the time being read, never its message.
 """
 import argparse
 import bisect
@@ -805,10 +810,12 @@ class Inst:
 
     # ---- the judged bars
     def label(self, n):
-        """the next bar with flat 0 (m, or None) and the entry's label: shut when there is none or it opens more
-        than 1 hour after t[n]"""
+        """the next bar with flat 0 (m, or None) and the entry's label: shut when there is none, when it opens more
+        than 1 hour after t[n], or when n is a .T share's bar opening at 02:00 UTC (t[n] mod 86400000 == 7200000:
+        11:00 JST, it ends at 11:30 for the lunch break, though Yahoo stamps the next bar 03:00 UTC)"""
         m = self.nxt[n]
-        return m, m is None or self.t[m] - self.t[n] > HOUR
+        lunch = self.group == 'shares' and self.sym.endswith('.T') and self.t[n] % DAY == 2 * HOUR
+        return m, m is None or self.t[m] - self.t[n] > HOUR or lunch
 
     def judge(self, prob, require=True):
         N, t, h, l, c, flat = self.N, self.t, self.h, self.l, self.c, self.flat
@@ -1553,14 +1560,19 @@ def load_dataset(gmo, duka, yahoo, prob, log):
             extra = ('rows {rows}, unmatched {unmatched}, one side {oneSide}, flat hours friday {friday} sunday '
                      '{sunday} weekday {weekday}, fully closed {fullyClosed}').format(**st)
             if missing:
-                extra += f'; months with no row after the join: {", ".join(missing)} (the real run stops on this)'
+                extra += (f'; months with no row after the join: {", ".join(missing)} (the TypeScript\'s real run '
+                          f'stops on this; this check only notes it)')
         else:
             bars, nts, last_open = load_share(yahoo, inst.sym, inst.dc)
             extra = f'timestamps {nts}'
+            # noted, never stopped on: the TypeScript's real run stops on these before this check runs, and a walk's
+            # last bar opens before END by design (synthYahoo stops at the last whole weekday before END)
             if last_open is None or last_open < Env.END:
-                extra += '; its last bar opens before END (the real run stops on this; a walk does)'
+                extra += ('; its last bar opens before END (the TypeScript\'s real run stops on this, a walk does not; '
+                          'this check only notes it)')
             if nts < 1000:
-                extra += '; fewer than 1,000 timestamps (the real run stops on this)'
+                extra += ('; fewer than 1,000 timestamps (the TypeScript\'s real run stops on this; this check only '
+                          'notes it)')
         if not bars:
             raise InputError(f'{inst.sym}: no bars')
         inst.set_bars(bars)
@@ -1690,13 +1702,32 @@ class Diff:
             self.lines.append(msg)
 
 
-def short_repr(v):
-    s = repr(v)
-    return s if len(s) <= 120 else s[:117] + '...'
+def row_name(r):
+    """a rows.csv line named by its sym, openAt, side and size (none of them a price)"""
+    return f'{r[0]} {r[2]} {r[9]} size {r[22]}'
+
+
+ROW_SYMS = {s for s, _ in INSTR}
+ROW_SIZES = {js_str(x) for x in SHARE_TP + [FX_TP_PIPS, GOLD_TP_USD]}
+ROW_TIME = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z')
+ROW_HALF = COLS.index('half')
+
+
+def ts_row_name(a):
+    """a line of the TypeScript's named as row_name names it, only when those four cells are of the spec's form (a
+    line out of form may hold a price where its name would be)"""
+    if (len(a) == len(COLS) and a[0] in ROW_SYMS and ROW_TIME.fullmatch(a[2]) and a[9] in SIDES and
+            a[22] in ROW_SIZES):
+        return row_name(a)
+    return f'(a line not of the spec\'s form, {len(a)} cells)'
 
 
 def compare_rows(D, label, mine, text):
-    """rows.csv: the header verbatim, then each row cell by cell as text"""
+    """rows.csv: the header verbatim, then each row cell by cell as text. Check 11: both values are printed only in
+    an fx or gold line whose half is 1 (FX prices, gold's dollar distances: no gold price level); a difference in a
+    shares line (a share's percent at full digits gives its entry back: the spec's "Files"), or in an fx or gold line
+    whose half is 2 (not shown before every Python step agrees: "The run of record"), is printed with the line's sym,
+    openAt, side, size and field and the word "differs", without the values"""
     lines = text.split('\n')
     if lines and lines[-1] == '':
         lines.pop()
@@ -1705,7 +1736,11 @@ def compare_rows(D, label, mine, text):
     head = lines[0].split(',') if lines else []
     D.fields += len(COLS)
     if head != COLS:
-        D.bad(f'{label} rows.csv header differs: TS {",".join(head)} / the spec {",".join(COLS)}')
+        # the spec's own names only: a header that is not the spec's may be a data line
+        k = next((q for q in range(len(COLS)) if q >= len(head) or head[q] != COLS[q]), None)
+        at = (f'at column {k + 1} (the spec\'s {COLS[k]})' if k is not None else
+              f'(TS {len(head)} columns, the spec {len(COLS)})')
+        D.bad(f'{label} rows.csv header differs {at}')
     theirs = [ln.split(',') for ln in lines[1:]]
     if len(theirs) != len(mine):
         D.bad(f'{label} rows.csv: the row count differs: TS {len(theirs)} / Python {len(mine)}')
@@ -1713,19 +1748,23 @@ def compare_rows(D, label, mine, text):
         a = theirs[q] if q < len(theirs) else None
         b = [cell(x) for x in mine[q]] if q < len(mine) else None
         if a is None or b is None:
-            r = b if b is not None else a
-            D.bad(f'{label} rows.csv row {q + 1} ({r[0]} {r[2]} {r[9] if len(r) > 9 else ""}) differs: only in the '
-                  f'{"Python" if a is None else "TS"}')
+            name = row_name(b) if a is None else ts_row_name(a)
+            D.bad(f'{label} rows.csv row {q + 1} {name} differs: only in the {"Python" if a is None else "TS"}')
             continue
         D.fields += len(COLS)
         if a == b:
             continue
         if len(a) != len(COLS):
-            D.bad(f'{label} rows.csv row {q + 1} ({b[0]} {b[2]} {b[9]}) differs: TS has {len(a)} cells')
+            D.bad(f'{label} rows.csv row {q + 1} ({row_name(b)}) differs: TS has {len(a)} cells')
             continue
+        # the values only when both lines are the same fx or gold instrument (sym and group the same on both sides)
+        # and both are of half 1: a half-2 line's values are not shown before every Python step agrees ("The run of
+        # record"), so its difference is named as a shares line's is
+        values = (b[1] in ('fx', 'gold') and a[0] == b[0] and a[1] == b[1] and
+                  a[ROW_HALF] == '1' and b[ROW_HALF] == '1')
         for k, x, y in zip(COLS, a, b):
             if x != y:
-                D.bad(f'{label} rows.csv {b[0]} {b[2]} {b[9]} size {b[22]} {k} differs: TS {x!r} / Python {y!r}')
+                D.bad(f'{label} rows.csv {row_name(b)} {k} differs' + (f': TS {x!r} / Python {y!r}' if values else ''))
 
 
 def same_value(a, b):
@@ -1739,28 +1778,33 @@ def same_value(a, b):
 
 
 def compare_tree(D, where, theirs, mine):
-    """every field: the keys in their order, every number as the same double, every string, true, false, null"""
+    """every field: the keys in their order, every number as the same double, every string, true, false, null.
+    Check 11: summary.json and null.json (the only trees compared) hold half 2's numbers, which are not shown before
+    every Python step agrees ("The run of record"), and a share's percents at full digits: a difference is printed by
+    its place (the path of keys and indices) and the word "differs" only, never a value, a count or a TS key"""
     if isinstance(mine, dict):
         if not isinstance(theirs, dict):
-            D.bad(f'{where} differs: TS {short_repr(theirs)} / Python an object')
+            D.bad(f'{where} differs')
             return
         if list(theirs.keys()) != list(mine.keys()):
-            D.bad(f'{where} keys differ: TS {short_repr(list(theirs.keys()))} / Python {short_repr(list(mine.keys()))}')
+            D.bad(f'{where} differs')                    # the keys or their order
+            for k in mine:
+                if k not in theirs:
+                    D.bad(f'{where}.{k} differs')        # a key the Python has (its own name) and the TS has not
         for k, v in mine.items():
             if k in theirs:
                 compare_tree(D, f'{where}.{k}', theirs[k], v)
         return
     if isinstance(mine, list):
         if not isinstance(theirs, list) or len(theirs) != len(mine):
-            D.bad(f'{where} differs: TS {len(theirs) if isinstance(theirs, list) else short_repr(theirs)} items / '
-                  f'Python {len(mine)}')
+            D.bad(f'{where} differs')
             return
         for q, v in enumerate(mine):
             compare_tree(D, f'{where}[{q}]', theirs[q], v)
         return
     D.fields += 1
     if not same_value(theirs, mine):
-        D.bad(f'{where} differs: TS {short_repr(theirs)} / Python {short_repr(mine)}')
+        D.bad(f'{where} differs')
 
 
 def read_text(path):
@@ -1939,13 +1983,13 @@ def check_null(D, null_path, summary_path, walks_dir, prob):
     compare_tree(D, 'null.json meta.seeds', meta.get('seeds'), NULL_SEEDS)
     compare_tree(D, 'null.json meta.extraSeeds', meta.get('extraSeeds'), EXTRA_SEEDS)
     walks = N.get('walks')
+    # check 11: null.json's differences by their place only (see compare_tree)
     if not isinstance(walks, list) or len(walks) != len(NULL_SEEDS):
-        D.bad(f'null.json walks differs: not {len(NULL_SEEDS)} walks')
+        D.bad('null.json walks differs')
     else:
         for q, w in enumerate(walks):
-            if not isinstance(w, dict) or w.get('seed') != NULL_SEEDS[q]:
-                D.bad(f'null.json walks[{q}].seed differs: TS {short_repr(w.get("seed") if isinstance(w, dict) else w)}'
-                      f' / {NULL_SEEDS[q]}')
+            if not isinstance(w, dict) or not same_value(w.get('seed'), NULL_SEEDS[q]):
+                D.bad(f'null.json walks[{q}].seed differs')
         for k in (1, 2):
             compare_tree(D, f'null.json walks[{k - 1}]', walks[k - 1], mine[k][0])
     cw = N.get('chosenWalks')
@@ -1954,15 +1998,18 @@ def check_null(D, null_path, summary_path, walks_dir, prob):
         compare_tree(D, 'null.json call', N.get('call'), None)
         return
     if not isinstance(cw, dict):
-        D.bad('null.json chosenWalks differs: TS not an object')
+        D.bad('null.json chosenWalks differs')
         return
     for k in ('group', 'set', 'dir'):
         compare_tree(D, f'null.json chosenWalks.{k}', cw.get(k), chosen[k])
     compare_tree(D, 'null.json chosenWalks.seeds', cw.get('seeds'), NULL_SEEDS + EXTRA_SEEDS)
     ex, exp = cw.get('excess'), cw.get('excessPre')
     nall = len(NULL_SEEDS) + len(EXTRA_SEEDS)
+    if not (isinstance(ex, list) and len(ex) == nall):
+        D.bad('null.json chosenWalks.excess differs')
+    if not (isinstance(exp, list) and len(exp) == nall):
+        D.bad('null.json chosenWalks.excessPre differs')
     if not (isinstance(ex, list) and isinstance(exp, list) and len(ex) == nall and len(exp) == nall):
-        D.bad(f'null.json chosenWalks.excess or excessPre differs: not {nall} values')
         return
     for k in (1, 2):
         compare_tree(D, f'null.json chosenWalks.excess[{k - 1}]', ex[k - 1], mine[k][1])
@@ -2139,6 +2186,19 @@ def hand_cases():
     f = mini(10, [(x, (100.0,) * 4, (100.0,) * 4, (100.0,) * 4, 0) for x in ts])
     same('a share\'s last bar of a session', ([f.label(n) for n in range(3)], f.sess),
          ([(1, True), (2, False), (None, True)], [0, 0, 1]))
+    # a .T share's bar at 02:00 UTC (11:00 JST, ended at 11:30 by the lunch break) followed by its bar at 03:00 UTC
+    # (Yahoo's stamp; it opens at 12:30 JST): shut by the clock rule, though the next bar is stamped one hour later.
+    # The bars beside it, each followed one hour later, live: 01:00 and 03:00 (4063.T, made-up prices). Then a US
+    # share's bars (META at 13:30 and 14:30 UTC, each followed one hour later): live
+    ts = [fc.ms_of(x) for x in ('2025-03-04T01:00:00Z', '2025-03-04T02:00:00Z', '2025-03-04T03:00:00Z',
+                                '2025-03-04T04:00:00Z')]
+    f = mini(6, [(x, (100.0,) * 4, (100.0,) * 4, (100.0,) * 4, 0) for x in ts])
+    same('a .T share\'s bar at 02:00 UTC', ([f.label(n) for n in range(3)], f.t[1] % DAY),
+         ([(1, False), (2, True), (3, False)], 7200000))
+    ts = [fc.ms_of(x) for x in ('2025-03-04T13:30:00Z', '2025-03-04T14:30:00Z', '2025-03-04T15:30:00Z')]
+    f = mini(10, [(x, (100.0,) * 4, (100.0,) * 4, (100.0,) * 4, 0) for x in ts])
+    same('a US share\'s bar followed one hour later', ([f.label(n) for n in range(2)], f.sess),
+         ([(1, False), (2, False)], [0, 1, 2]))
     return bad
 
 

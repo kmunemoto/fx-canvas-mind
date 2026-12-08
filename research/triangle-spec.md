@@ -525,7 +525,7 @@ alone. The chosen variant's half-1 numbers are raised by the choice (the highest
   39; 11 to 39 only for the chosen group's instruments), each walk's half-2 `excess` found the same way. `walksMax` =
   the largest non-null of them; `walksN` = how many are non-null.
 - **"confirmed on the second half"** only when `aboveDraws` is true, `walksN >= 1` and `excess > walksMax` (strictly).
-  Otherwise **"not confirmed"**; with `walksN = 0` the print says the walks gave no band. The print shows `excess`,
+  Otherwise **"not confirmed"**; with `walksN = 0` the print says the walks gave no band (with no call to read, the reason that holds). The print shows `excess`,
   `walksMax`, `walksN`, `pUniform`, `pHour`, `pShift` and `aboveDraws`, so the call can be checked by hand from
   null.json's `call` (uploaded; summary.json is not: "Files") and the print.
 - The walks' condition alone passes a variant with no edge about 1 time in `N + 1` (1 in 40 with 39 walks; it would be
@@ -542,9 +542,13 @@ alone. The chosen variant's half-1 numbers are raised by the choice (the highest
 which every Python step agrees (the main run, the run with `END` a week earlier, and the null walks with null.json) and
 check 12 holds. Its chosen variant and its call are reported whatever later runs show. Every later real run is listed
 with its commit, what changed and its own choice and call. A real run that stopped before that is listed with its
-commit and the step that stopped it; its choice and call are not looked at: no result number is printed before every
-Python step agrees, rows.csv and summary.json are not uploaded, and the Python prints a difference in summary.json or
-null.json by its place only (check 11). A fix made after such a run is listed with what it changed. (The review of
+commit and the step that stopped it; its choice and call are not looked at: no result number and not the chosen variant is printed
+before every Python step agrees (MODE=null's extra walks name neither its group nor check 1's count of bars on them),
+rows.csv and summary.json are not uploaded, a run that fails uploads only its fx and gold lines of half 1
+(`rows-fxgold-h1.csv`: "Files"), and the Python prints a difference in summary.json or null.json by its place only and
+one in a half-2 line of rows.csv without its values (check 11). The null step's running time still grows with the
+chosen group's instruments (walks 11 to 39), and a check that fails on an extra walk names its instrument (check 11);
+neither is read. A fix made after such a run is listed with what it changed. (The review of
 2026-12-08: without this, a run that stopped could show the half-2 call before the run of record exists.)
 
 ## Files
@@ -556,8 +560,9 @@ digits give the fraction `x / E` back and with it the entry `E` in points (the r
 rows.csv on made-up walks at about 95% of the share signal bars; an open trade's `bPl` then gives the last close). So
 **rows.csv and summary.json are not uploaded**; the real job uploads null.json (R, counts and the walks' made-up
 numbers) and `rows-fxgold.csv`, made in the job from each run's rows.csv by keeping the header and the lines whose
-`group` is `fx` or `gold` (FX prices; gold's fields are dollar distances, which give no level), and nothing else. The
-print rounds (MODE=print). **Nothing is rounded in the files**:
+`group` is `fx` or `gold` (FX prices; gold's fields are dollar distances, which give no level), and nothing else.
+When a step fails, only `rows-fxgold-h1.csv`: rows-fxgold.csv's header and its lines whose `half` is 1 (no half-2
+number before every Python step agrees: "The run of record"). The print rounds (MODE=print). **Nothing is rounded in the files**:
 every number is the double as computed, written as JavaScript's `String()` writes it (rows.csv, guides.csv) or as
 `JSON.stringify` does (the JSON files). **No object key is a canonical array index** (JSON.stringify writes such keys
 first, whatever order they were put in); every object's keys are written in the order this file gives.
@@ -787,19 +792,21 @@ w,move,mainA,mainPa,mainB,mainPb,mainBroken,steepA,steepPa,steepB,steepPb,steepB
     over 15% (time and percent). The stops named above.
 11. **Messages and the public log.** Every message of either implementation, on success or failure (checks 1, 5, 6, 7,
     8, 9, every stop, the data lines), names the instrument, the bar's time, the field and, for a difference, the word
-    "differs". It prints a value only when the value is FX's or is a count, a time, R, pips, or a percent rounded to two decimals (a
-    share's percent at full digits gives its entry back: "Files"). It never prints a gold or share price, a line's level
-    or extreme, a bar's price, an entry, a target or an ATR in price units. Each
+    "differs". It prints a value only when the value is FX's or is a count, a time, R, pips, or a
+    percent rounded to two decimals (a share's percent at full digits gives its entry back: "Files"). It never prints a
+    gold or share price, a line's level or extreme, a bar's price, an entry, a target or an ATR in price units. Each
     implementation catches every error at its top level; an error it did not write itself is printed as its name
     (`error.name`, the Python's exception type) with the instrument and the time being read, never its message. The
-    Python prints a difference with both values only in an `fx` or `gold` line of rows.csv and in guides.csv (made-up
-    numbers); a difference in a `shares` line of rows.csv is printed with the line's `sym`, `openAt`, `side`, `size`
+    Python prints a difference with both values only in an `fx` or `gold` line of rows.csv whose `half` is 1 and in
+    guides.csv (made-up numbers); a difference in a `shares` line of rows.csv, or in an `fx` or `gold` line whose `half`
+    is 2, is printed with the line's `sym`, `openAt`, `side`, `size`
     and field and the word "differs", without the values; a difference in summary.json or null.json by its place (the
     path of keys and indices) and the word "differs" only (their half-2 numbers are not shown before every Python step
     agrees: "The run of record"). MODE=synthetic, MODE=real and MODE=null print only the data lines and the checks'
-    outcomes, never a result number; result numbers are printed by MODE=print only, after the Python has agreed.
+    outcomes, never a result number nor the chosen variant (MODE=null's extra walks name neither its group nor check 1's
+    count of bars on them, which would tell the group apart; a walk on which check 1 reads no bar fails); result numbers are printed by MODE=print only, after the Python has agreed.
 
-12. **The choice does not see half 2** (the real job, after the run with `END` a week earlier): its `selection` equals
+12. **The choice does not see half 2** (the real job, after the run with `END` a week earlier; the syn job on walk 1): its `selection` equals
     the main run's (`jq -cS .selection` of the two summary.json, compared as text; nothing printed but "same" or
     "differs"). The choice reads no bar after `L1`, so moving `END` inside half 2 must not move it. A difference stops
     the job.
@@ -842,7 +849,13 @@ repository.
   under "Code reused"), and by hand. Its constants: `LOAD_FROM` 2023-10-01T00:00:00Z, `START` 2024-01-01T00:00:00Z,
   `END` 2024-07-01T00:00:00Z, `MID` 2024-04-01T00:00:00Z, `SHARE_START` 2024-01-01T00:00:00Z, `SHARE_MID`
   2024-04-01T00:00:00Z, `RULES_SEEN` 2024-06-01T00:00:00Z. MODE=synthetic `SEEDS=1,2` (research/out/triangle-syn:
-  walk1, walk2 and guides.csv); then the Python on each walk and on guides.csv. A failure stops here.
+  walk1, walk2 and guides.csv); then the Python on each walk and on guides.csv; then check 12 on the walks:
+  MODE=synthetic `SEEDS=1` with `END` 2024-06-24T00:00:00Z (research/out/triangle-syn-early) and its walk 1's
+  `selection` compared with walk 1's as in the real job (made-up data: only "same" or "differs" printed all the same).
+  The walk with the earlier `END` is not a strict prefix of the other: GMO's and Dukascopy's rows before it are the
+  same, but synthYahoo writes a closing point after its last whole weekday and a meta naming that session, so each
+  Yahoo file differs and one share bar (4063.T 2024-06-21T05:00Z on walk 1, after the shares' `L1`) differs; nothing
+  the choice reads differs (checked 2026-12-08). A failure stops here.
 - **real**: **only by hand** (`workflow_dispatch`; `if: github.event_name == 'workflow_dispatch'`), after syn. In order:
   the GMO caches restored as macdfade15.yml's real job restores them (and `gmo-triangle-`); the twelve Yahoo files
   fetched into research/out/yahoo (four tries, at least 1,000 timestamps; printed: the count and the first and last
@@ -860,7 +873,7 @@ repository.
   with `END` 2026-11-28T00:00:00Z and `OUT` research/out/triangle-early, and the Python on it; check 12; MODE=null (it
   reads research/out/triangle/summary.json's chosen variant); the Python on the null walks 1 and 2 and null.json; the
   artifact (null.json and the two runs' `rows-fxgold.csv`: "Files"; no data file, no walk file, no summary.json, no
-  share line; when a step fails, only the `rows-fxgold.csv` made so far); MODE=print.
+  share line; when a step fails, only the `rows-fxgold-h1.csv` made so far: rows-fxgold.csv's lines of half 1); MODE=print.
 - **Public logs**: nothing printed holds a gold or share price level (R, pips, dollar distances, percent rounded to
   two decimals, counts, times); check 11. The data files, rows.csv and summary.json are not uploaded.
 
@@ -882,7 +895,9 @@ repository.
    `rWorstMean`), `excess`, `pUniform`, `pHour`, `pShift`, `aboveDraws`, `walksMax`, `walksN`, the call, and the next
    open's `pHour`; on a second line the same from `pre` ("without the weeks from RULES_SEEN on: the rules were made on
    charts from November 2026; not a second call"); `pUniform`, `pHour`, `pShift` to two decimals and `excess`, `walksMax` to six (so which side of 97.5 and which is
-   larger can be read); with `walksN = 0`, "not confirmed (the walks gave no band)"; then the chosen variant's (B) lines
+   larger can be read); with `walksN = 0`, "not confirmed (the walks gave no band)"; with no call to read,
+   "not confirmed" and the reason in brackets (no null.json, null.json for another run, null.json holding no call, or
+   its call for another variant); then the chosen variant's (B) lines
    at the close, its group, half 2, one a size, with every companion of item 5, marked "decides nothing"; the run's id
    and commit, and "the run of record is the first real run in which every Python step agrees and check 12 holds".
 5. **The exploration tables**, each line marked "exploration, not a result": per scope (23), half, set and direction:
@@ -902,8 +917,11 @@ repository.
 6. The triangle line: `lines.triangle / judged` and `triangleSignalBars / signalBars`, each instrument and in all, with
    "triangle here: ① and a ④ line both drawn; the lines are not tested for converging; ② breaks are included".
 7. The walks' band beside every real gap (`excess`, `paired`, `plGap`, `winGap`: the ten walks' lowest and highest),
-   printed right after the number it bounds and named (e.g. "hour excess −0.090 (walks' hour excess −0.090..+0.019)",
-   "plGap −3.589 (walks' plGap −4.85..+9.24)"); `excess` is the hour draws', so the uniform and shift parts carry no
+   printed right after the number it bounds, named and at that number's decimals (winGap and its band to two decimals;
+   e.g. "hour excess −0.090 (walks' hour excess −0.090..+0.019; on an edge at these digits: inside)", "plGap −3.589
+   (walks' plGap −4.850..+9.240)"): rounding keeps the order, so a number inside the band never reads as outside it;
+   where the number's shown digits equal an edge's, the band adds "on an edge at these digits:" and "inside", "below
+   the band" or "above the band", from the unrounded numbers; `excess` is the hour draws', so the uniform and shift parts carry no
    band and the header says so; and on how many walks `aboveDraws` was true.
 8. The marks of check 4.
 9. When the chosen group is `shares`: the chosen variant's numbers for `tse` and `us` apart, as exploration.
@@ -1001,3 +1019,10 @@ The owner's plan left these open; this file settles them so that both implementa
     its entry back), and the print rounds percent to two decimals (the review of 2026-12-08).
 19. A share stops the run at a bar-to-bar move over 30% (a split suspected); moves over 15% are listed.
 20. The scopes `tse` and `us` (exploration only).
+21. The review of 2026-12-08, before any real number (five reviewers, each finding put to a skeptic): gold's files went
+    into the cache (the `!` line had no effect); a share's percent at full digits gave its entry back; a stopped run
+    could show the half-2 call; the print's trade-days, bands, call header and the no-walks wording; Tokyo's pre-lunch
+    bar labelled `live`; gold's week-earlier comparison. Each was settled in this file first, then in both
+    implementations (the Python from this file's words), which agree again on the syn walks. One change to the Python
+    (which differences it prints with values, check 11) was made by an agent that had read the TypeScript for the
+    TypeScript's own fixes; it touches only what is printed, not any number held.

@@ -23,11 +23,14 @@
 // have no files to rebuild from (their bars are the generator's own; check 8 holds such a walk equal to the same walk
 // read back from its files).
 //   MODE=print      the numbers, from OUT/summary.json, OUT/null.json and OUT_EARLY/summary.json (END a week earlier),
-//                   only after the Python agreed (the workflow's order).
+//                   only after every Python step agreed and check 12 held (the workflow's order); every percent to at
+//                   most two decimals.
 //
-// SYNTHETIC, REAL and NULL print the data lines and the checks' outcomes only, never a result number, and nothing here
-// prints a gold or share price (check 11): the repository and its Actions logs are public. Nothing here changes the
-// chart or an email.
+// SYNTHETIC, REAL and NULL print the data lines and the checks' outcomes only, never a result number nor the chosen
+// variant (MODE=null's extra walks name neither its group nor check 1's count of bars on them, which would tell the
+// group apart: the spec's "The run of record"), and nothing here prints a gold or share price, nor a percent to more than two decimals (check 11: a share's percent at full digits
+// gives its entry back, so rows.csv and summary.json are not uploaded either): the repository and its Actions logs are
+// public. Nothing here changes the chart or an email.
 
 import { TREND_GUIDE, type GuideLine, type TrendGuide, trendGuide } from "../src/lib/trendGuide.ts";
 import { pineAtr } from "../supabase/functions/_shared/pine.ts";
@@ -868,6 +871,13 @@ const nextOf = (I: Inst, n: number): number => {
   for (let j = n + 1; j < I.N; j++) if (!I.flat[j]) return j;
   return -1;
 };
+// the entry's label (it reads the next bar's time: it describes the trade and is not part of the signal): shut when
+// the first bar after n with flat 0 (m) opens more than 1 hour after t[n], or there is none, or n is a .T share's bar
+// opening at 02:00 UTC (11:00 JST: it ends at 11:30 for the lunch break, and Yahoo stamps the next bar 03:00 UTC though
+// it opens at 12:30, so the time test alone would call it live); live otherwise
+const TSE_BEFORE_LUNCH = 2 * HOUR;
+const shutOf = (I: Inst, n: number, m: number): boolean =>
+  m < 0 || I.t[m] - I.t[n] > HOUR || (I.group === "shares" && I.sym.endsWith(".T") && I.t[n] % DAY === TSE_BEFORE_LUNCH);
 // the hour class: FX and gold the UTC hour of the open; a share its place in its session (its bars before it that day)
 const clsOf = (I: Inst, t: ArrayLike<number>, n: number): number => {
   if (I.group !== "shares") return Math.floor((t[n] % DAY) / HOUR);
@@ -924,7 +934,7 @@ const studyOf = (I: Inst): Study => {
     s.tri[q] = mk.tri ? 1 : 0;
     const m = nextOf(I, n);
     s.m[q] = m;
-    s.shut[q] = m < 0 || I.t[m] - I.t[n] > HOUR ? 1 : 0;
+    s.shut[q] = shutOf(I, n, m) ? 1 : 0;
     s.cls[q] = clsOf(I, I.t, n);
     const share = I.group === "shares";
     const Eb = share ? Math.round(I.c[n] * I.scale) : I.pac[n];
@@ -1874,9 +1884,11 @@ const handInst = (sym: string, ii: number, t0: number, rows: number[][], spread:
 const handCases = (bad: (m: string) => void): number => {
   let n = 0;
   const T0 = Date.parse("2024-02-05T10:00:00Z");
-  const want = (name: string, got: Record<string, unknown>, exp: Record<string, unknown>) => {
+  // `share`: a share's case prints a difference without its values (check 11: a share's percent at full digits gives
+  // its entry back; these are made-up, but no message prints one)
+  const want = (name: string, got: Record<string, unknown>, exp: Record<string, unknown>, share = false) => {
     n++;
-    for (const k of Object.keys(exp)) if (got[k] !== exp[k]) bad(`hand case "${name}": ${k} differs (${String(got[k])}, by hand ${String(exp[k])})`);
+    for (const k of Object.keys(exp)) if (got[k] !== exp[k]) bad(`hand case "${name}": ${k} differs${share ? "" : ` (${String(got[k])}, by hand ${String(exp[k])})`}`);
   };
   // USD/JPY in points; the ask 2 points above the bid; Ap 100 points (10 pips)
   const Ap = 100;
@@ -1930,7 +1942,7 @@ const handCases = (bad: (m: string) => void): number => {
   {
     const I = handInst("4063.T", 6, T0, [[0, 30000, 30000, 30000, 30000], [1, 30000, 30080, 29900, 30050]], 0);
     const b = followB(I, 0, 1, BUY, Math.round(I.c[0] * I.scale), 0.25);
-    want("share at size 0.25", b, { out: TP, pl: 0.25, mae: (100 * 100) / 30000, bars: 1, hours: 1 });
+    want("share at size 0.25", b, { out: TP, pl: 0.25, mae: (100 * 100) / 30000, bars: 1, hours: 1 }, true);
   }
   // at the next open, a BUY whose entry bar's bid low reaches its stop: the signal bar 0, the next bar 1 opens at the
   // ask 150010 (the entry); its bid low 149905 (105 against): sl at bar 1, no gap, xBars 1
@@ -1954,17 +1966,24 @@ const handCases = (bad: (m: string) => void): number => {
     const rows119 = rowsOf([s]).split("\n").some((r) => r.includes(`,${isoZ(t0 + 119 * HOUR)},`));
     want("gold flat hour where a line breaks", { judged119, rows119, flatSkipped: s.flatSkipped, base: s.Q }, { judged119: false, rows119: false, flatSkipped: 1, base: 1 });
   }
+  // the entry's label as the study sets it (shutOf, with the next bar nextOf finds)
+  const lab = (I: Inst, k: number) => (shutOf(I, k, nextOf(I, k)) ? "shut" : "live");
   // a share's last bar of a session: bars 00:00 to 06:00 UTC, then the next day's 00:00; the 06:00 bar is shut (the
   // next bar opens 18 hours later), the 05:00 bar live; the 06:00 bar's hour class 6 (its place in the session)
   {
     const day = Date.parse("2024-02-05T00:00:00Z");
     const rows = [0, 1, 2, 3, 4, 5, 6, 24].map((h) => [h, 30000, 30010, 29990, 30000]);
     const I = handInst("4063.T", 6, day, rows, 0);
-    const lab = (k: number) => {
-      const m = nextOf(I, k);
-      return m < 0 || I.t[m] - I.t[k] > HOUR ? "shut" : "live";
-    };
-    want("share's last bar of a session", { at6: lab(6), at5: lab(5), cls6: clsOf(I, I.t, 6), cls7: clsOf(I, I.t, 7) }, { at6: "shut", at5: "live", cls6: 6, cls7: 0 });
+    want("share's last bar of a session", { at6: lab(I, 6), at5: lab(I, 5), cls6: clsOf(I, I.t, 6), cls7: clsOf(I, I.t, 7) }, { at6: "shut", at5: "live", cls6: 6, cls7: 0 });
+  }
+  // a .T share's bar at 02:00 UTC (11:00 JST, ending at the 11:30 lunch break) followed by its bar at 03:00 UTC: shut by
+  // the clock rule, though the next bar opens only 1 hour later; its 01:00 bar, followed at 02:00, live. A US share's
+  // bar (META at 14:30 UTC) followed one hour later by the next: live
+  {
+    const day = Date.parse("2024-02-05T00:00:00Z");
+    const tse = handInst("4063.T", 6, day, [0, 1, 2, 3, 4].map((h) => [h, 30000, 30010, 29990, 30000]), 0);
+    const us = handInst("META", 10, day + 14 * HOUR + 30 * 60000, [0, 1, 2].map((h) => [h, 50000, 50010, 49990, 50000]), 0);
+    want(".T bar before the lunch break; a US share's bar an hour before the next", { tse2: lab(tse, 2), tse2next: nextOf(tse, 2), tse1: lab(tse, 1), us0: lab(us, 0), us0next: nextOf(us, 0) }, { tse2: "shut", tse2next: 3, tse1: "live", us0: "live", us0next: 1 });
   }
   return n;
 };
@@ -2030,10 +2049,10 @@ const checkLookAhead = async (s: Study, rebuild: ((cut: number) => Promise<Inst>
     // (ii) the arrays cut after n
     const cut = { t: I.t.subarray(0, n + 1), h: I.h.subarray(0, n + 1), l: I.l.subarray(0, n + 1), c: I.c.subarray(0, n + 1), bc: I.bc.subarray(0, n + 1), ac: I.ac.subarray(0, n + 1) };
     if (readAt(I, cut, n) !== full) bad(`${here}: the reading on the arrays cut after the bar differs`);
-    // (iii) every price of every bar after n moved by a factor of its own (mulberry32(99), one a bar, in order)
+    // (iii) every price of every bar after n that the reading takes (the chart's high, low and close and the bid and ask
+    // closes) moved by a factor of its own bar (mulberry32(99), one a bar, in order); the opens and the bid and ask highs
+    // and lows are not handed to it, and the times are not moved
     const rnd = mulberry32(LOOK_SEED);
-    // (the reading takes the chart's high, low and close, the bid and ask closes and the times: those are the prices
-    // moved; the others are not handed to it)
     const moved = { t: I.t, h: I.h.slice(), l: I.l.slice(), c: I.c.slice(), bc: I.bc.slice(), ac: I.ac.slice() };
     for (let j = n + 1; j < I.N; j++) {
       const f = 1 + (rnd() - 0.5) * 0.1;
@@ -2263,6 +2282,9 @@ const walkEntryOf = (seed: number, sum: Summary) => {
 
 const f2 = (v: Num | undefined, k = 2) => (v === null || v === undefined ? "-" : v.toFixed(k));
 const sg = (v: Num | undefined, k = 3) => (v === null || v === undefined ? "-" : `${v >= 0 ? "+" : ""}${v.toFixed(k)}`);
+// the decimals of a value in a scope's unit: a share's percent to at most two (check 11: a share's percent at full
+// digits gives its entry back), pips and dollars as asked
+const dOf = (unit: Unit, k: number) => (unit === "pct" ? Math.min(k, 2) : k);
 const EXPLORE = "(exploration, not a result)";
 
 interface NullFile {
@@ -2320,11 +2342,67 @@ const sameMeta = (a: Record<string, unknown>, b: Record<string, unknown>) => {
 const printAll = (s: Summary, nul: NullFile | null, early: Summary | null) => {
   const say = (x: string) => console.log(x);
   const nulOk = nul && sameMeta(nul.meta, s.meta as unknown as Record<string, unknown>) ? nul : null;
-  // 1. the data lines (check 10, as summary.json holds them)
-  say("== 1. the data (no price)");
+
+  // the walks' band (the lowest and highest of the walks of NULL_SEEDS), printed right after the number it bounds and
+  // named: the hour excess and paired (halves 1 and 2 at the close), plGap and winGap ((B) at the close, the whole
+  // period); the walks' excess is the hour draws', so the uniform and shift excess have none. The band is shown at the
+  // decimals of the number it bounds (rounding keeps the order, so a number inside the band never reads as outside
+  // it); where the number's shown digits equal an edge's, the band also says which side the number is on, from the
+  // unrounded numbers
+  const bandText = (label: string, vs: number[], x: Num, k: number) => {
+    if (!vs.length) return ` (walks' ${label} -)`;
+    const lo = Math.min(...vs);
+    const hi = Math.max(...vs);
+    const r = (v: number) => Number(v.toFixed(k));
+    const edge = x !== null && (r(x) === r(lo) || r(x) === r(hi));
+    const side = x === null ? "" : x < lo ? "below the band" : x > hi ? "above the band" : "inside";
+    return ` (walks' ${label} ${sg(lo, k)}..${sg(hi, k)}${edge ? `; on an edge at these digits: ${side}` : ""})`;
+  };
+  const band = (sc: string, name: SetName, d: Dir | null, h: "h1" | "h2", f: "excess" | "paired", x: Num) => {
+    if (!nulOk) return "";
+    const vs = nulOk.walks.map((w) => {
+      const g = (w.gaps as Record<string, Record<string, { flow: Record<string, { excess: Num }>; fade: Record<string, { excess: Num }>; paired: Record<string, Num> }>>)[sc][name];
+      return f === "paired" ? g.paired[h] : g[d!][h].excess;
+    }).filter((v): v is number => v !== null);
+    return bandText(f === "paired" ? "paired" : "hour excess", vs, x, 3);
+  };
+  // `k` the decimals the (B) line shows the gap at
+  const bBand = (sc: string, name: SetName, d: Dir, key: string, f: "plGap" | "winGap", x: Num, k: number) => {
+    if (!nulOk) return "";
+    const vs = nulOk.walks.map((w) => (w.gaps as Record<string, Record<string, Record<string, { b: Record<string, Record<string, Num>> }>>>)[sc][name][d].b[key]?.[f] ?? null).filter((v): v is number => v !== null);
+    return bandText(f, vs, x, k);
+  };
+  // winGap (percent points of trades) to two decimals, its band the same
+  const WIN_GAP_K = 2;
+  const gaLine = (g: GA, A: AObj, unit: Unit) => `trades ${g.trades} (BUY ${g.buy}, SELL ${g.sell}) apart ${g.overlapped === null ? "-" : g.trades - g.overlapped} (mean ${sg(g.apartRWorstMean)}) sameHour ${g.sameHour ?? "-"} shut ${g.entryShut}; win ${f2(g.winWorst, 1)}/${f2(g.winBest, 1)}%; R ${sg(g.rWorstMean)}/${sg(g.rBestMean)} mix ${sg(g.rWorstMix)} (BUY ${sg(A.base.BUY.rWorstMean)}, SELL ${sg(A.base.SELL.rWorstMean)}); in the unit ${sg(g.plWorstMean, dOf(unit, 3))}/${sg(g.plBestMean, dOf(unit, 3))}; open ${g.open} R sum ${sg(g.openRSum, 2)}; bars median ${f2(g.barsMedian, 1)}; cost ${f2(g.costMean, 3)}`;
+  const days = (x: Num) => f2(x === null ? null : x / 24, 0);
+  // what every (B) line says: take profit, no stop; the entry it was made at; the trade-days held of its own GB
+  const common = (x: GB, unit: Unit, next: boolean) => `take profit, no stop; limit orders not filled: 0 (every entry at ${next ? "the next bar's open" : "the close"}); swap, financing and dividends not counted: ${days(x.hoursHeld)} trade-days held (BUY ${days(x.hoursHeldBuy)}, SELL ${days(x.hoursHeldSell)})${unit === "pct" ? "; no spread, commission or dividend; at 0.1% the spread may be much of the target (not measured)" : ""}`;
+  // a (B) line; `wb`, `pb` the walks' winGap and plGap bands (the whole period at the close only)
+  const bLine = (x: GB, base: { BUY: GB; SELL: GB }, unit: Unit, wb: string, pb: string) => {
+    const k = dOf(unit, 3);
+    const k1 = dOf(unit, 1);
+    return `trades ${x.trades} (BUY ${x.buy}, SELL ${x.sell}); win ${f2(x.win, 1)}% mix ${f2(x.winMix, 1)} winGap ${sg(x.winGap, WIN_GAP_K)}${wb}; P/L a trade ${sg(x.plMean, k)} ${unit} mix ${sg(x.plMix, k)} plGap ${sg(x.plGap, k)}${pb}; open: mean ${sg(x.openPlMean, k)} mix ${sg(x.openPlMeanMix, k)}, ${x.open} (${f2(x.openShare, 1)}% mix ${f2(x.openShareMix, 1)}), sum ${sg(x.openPlSum, k1)}, worst ${sg(x.openPlWorst, k1)}; mae max ${f2(x.maeMax, k1)}; tp hours median ${f2(x.tpHoursMedian, 0)} max ${f2(x.tpHoursMax, 0)}; open hours median ${f2(x.openHoursMedian, 0)} (BUY ${f2(x.openHoursMedianBuy, 0)}, SELL ${f2(x.openHoursMedianSell, 0)}) max ${f2(x.openHoursMax, 0)}; baselines BUY win ${f2(base.BUY.win, 1)}% P/L ${sg(base.BUY.plMean, k)}, SELL win ${f2(base.SELL.win, 1)}% P/L ${sg(base.SELL.plMean, k)}`;
+  };
+  // a scope's (B) at the close: the line with its bands, beside it the run with END a week earlier, and the companions
+  const bClose = (sc: ScopeOut, h: "h1" | "h2" | "all", name: SetName, d: Dir, key: string) => {
+    const x = sc.halves[h].b[key][name][d];
+    const e = early ? early.scopes.find((z) => z.scope === sc.scope)?.halves[h].b[key]?.[name][d] ?? null : null;
+    const wb = h === "all" ? bBand(sc.scope, name, d, key, "winGap", x.winGap, WIN_GAP_K) : "";
+    const pb = h === "all" ? bBand(sc.scope, name, d, key, "plGap", x.plGap, dOf(sc.unit, 3)) : "";
+    return `${bLine(x, sc.halves[h].b[key].base, sc.unit, wb, pb)}; END a week earlier: P/L ${sg(e?.plMean, dOf(sc.unit, 3))} open ${e ? e.open : "-"} sum ${sg(e?.openPlSum, dOf(sc.unit, 1))}; ${common(x, sc.unit, false)}`;
+  };
+
+  // 1. the data lines (check 10, as summary.json holds them): each instrument's last bar in this run and in the run with
+  // END a week earlier
+  say("== 1. the data (no price; every percent in this print to at most two decimals)");
   say(`meta ${JSON.stringify(s.meta)}`);
+  say(early ? `the run with END a week earlier: ${OUT_EARLY}/summary.json (END ${early.meta.end})` : `the run with END a week earlier: no ${OUT_EARLY}/summary.json`);
   for (const I of s.instruments) {
-    say(`${I.sym} (${I.group}): bars ${I.bars} ${I.first} .. ${I.last}; judged ${I.judged} from ${I.from} to ${I.to} (half 1 ${I.judgedH1}, half 2 ${I.judgedH2}; live ${I.judgedLive}, shut ${I.judgedShut}; no next bar ${I.noNext}); short ${I.short}, flat hours skipped ${I.flatSkipped}; the last bar of half 1 opens ${I.lastH1}${I.bigMoves !== null ? `; moves over 15% ${I.bigMoves}` : ""}${I.gold ? `; gold ${JSON.stringify(I.gold)}` : ""}`);
+    const e = early ? early.instruments.find((x) => x.sym === I.sym) ?? null : null;
+    const apart = e && I.last !== null && e.last !== null ? `, ${f2((Date.parse(I.last) - Date.parse(e.last)) / HOUR, 0)} hours apart` : "";
+    say(`${I.sym} (${I.group}): bars ${I.bars} ${I.first} .. ${I.last} (its last bar in the run with END a week earlier ${e ? e.last : "-"}${apart}); judged ${I.judged} from ${I.from} to ${I.to} (half 1 ${I.judgedH1}, half 2 ${I.judgedH2}; live ${I.judgedLive}, shut ${I.judgedShut}; no next bar ${I.noNext}); short ${I.short}, flat hours skipped ${I.flatSkipped}; the last bar of half 1 opens ${I.lastH1}${I.bigMoves !== null ? `; moves over 15% ${I.bigMoves}` : ""}${I.gold ? `; gold ${JSON.stringify(I.gold)}` : ""}`);
+    if (I.group === "gold") say(`${I.sym}: gold ends at its own last hour when Dukascopy has no file for END's month yet: its two runs then differ by less than a week, and its week-earlier comparison spans only from the early END to its last bar`);
   }
   if (nul && !nulOk) say(`null.json is for another run (its meta differs from summary.json's): the walks are not shown`);
   // 2. what chance alone gives
@@ -2366,7 +2444,7 @@ const printAll = (s: Summary, nul: NullFile | null, early: Summary | null) => {
       M++;
       if (c.ex < Math.min(...vs) || c.ex > Math.max(...vs)) outside++;
     }
-    say(`outside the walks' range: ${outside} of ${M} (about 2 in ${nulOk.walks.length + 1} with no edge)`);
+    say(`outside the walks' range (the hour excess): ${outside} of ${M} (about 2 in ${nulOk.walks.length + 1} with no edge)`);
     say(`the draws on the walks (check 3): aboveDraws true on ${nulOk.walks.filter((w) => w.confirm && w.confirm.aboveDraws).length} of ${nulOk.walks.length} walks (a walk has nothing to find: each such walk is a false call by the draws alone)`);
     for (const kind of ["pUniform", "pHour", "pShift"] as const) {
       let all = 0, hi = 0, lo = 0;
@@ -2389,32 +2467,30 @@ const printAll = (s: Summary, nul: NullFile | null, early: Summary | null) => {
   for (const c of s.selection.candidates) say(`${c.group.padEnd(6)} ${c.set.padEnd(11)} ${c.dir}: trades ${c.trades} crossMid ${c.crossMid} rCutMean ${sg(c.rCutMean)} rCutDrawMean ${sg(c.rCutDrawMean)} rCutDrawSd ${f2(c.rCutDrawSd, 4)} score ${sg(c.score)}`);
   const ch = s.selection.chosen;
   say(ch ? `chosen: ${ch.group} ${ch.set} ${ch.dir} (trades ${ch.trades}, score ${sg(ch.score)}); its half-1 numbers are chosen on half 1 (raised by the choice)` : "chosen: none (no variant with a score); nothing is confirmed");
-  // 4. the call
-  say("== 4. the call (half 2, the chosen variant's group, at the close)");
+  // 4. the call: on (A); then the chosen variant's (B), deciding nothing
+  say("== 4. the call (half 2, the chosen variant's group, at the close): the call is on (A): take profit and stop at ATR × 1, in R; not the owner's way (no stop), whose (B) decides nothing");
   const F = s.confirm;
-  const call = nulOk?.call ?? null;
+  // null.json's call, when it is for summary.json's chosen variant
+  const call0 = nulOk?.call ?? null;
+  const call = call0 && F && call0.group === F.group && call0.set === F.set && call0.dir === F.dir ? call0 : null;
+  if (call0 && !call) say("null.json's call is for another variant than summary.json's: not shown");
+  // with no call to read, or walksN 0, the call is not confirmed; the bracket gives the reason that holds: "the walks
+  // gave no band" only for walksN 0
+  const noCall = !nul ? `no ${OUT}/null.json` : !nulOk ? "null.json is for another run" : !call0 ? "null.json holds no call" : !call ? "null.json's call is for another variant" : null;
+  const verdict = (c: { confirmed: boolean; walksN: number } | null, yes: string) => (c && c.walksN >= 1 ? (c.confirmed ? yes : "not confirmed") : `not confirmed (${c ? "the walks gave no band" : noCall})`);
   if (F) {
-    const sc = s.scopes[GROUP_ZI[F.group]].halves.h2.a.base;
-    say(`${F.group} ${F.set} ${F.dir}: trades ${F.trades} (BUY ${F.buy}, SELL ${F.sell}); rWorstMean ${sg(F.rWorstMean)} rWorstMix ${sg(F.rWorstMix)} (BUY baseline ${sg(sc.BUY.rWorstMean)}, SELL ${sg(sc.SELL.rWorstMean)}); excess ${sg(F.excess)}; pUniform ${f2(F.pUniform, 1)} pHour ${f2(F.pHour, 1)} pShift ${f2(F.pShift, 1)} aboveDraws ${F.aboveDraws}; walksMax ${sg(call?.walksMax)} walksN ${call ? call.walksN : "-"}: ${call ? (call.confirmed ? "confirmed on the second half" : `not confirmed${call.walksN === 0 ? " (the walks gave no band)" : ""}`) : "no walks: no call"}; the next open's pHour ${f2(F.nextPHour, 1)}`);
-    say(`  without the weeks from RULES_SEEN on (the rules were made on charts from November 2026; not a second call): trades ${F.pre.trades} rWorstMean ${sg(F.pre.rWorstMean)} excess ${sg(F.pre.excess)} pUniform ${f2(F.pre.pUniform, 1)} pHour ${f2(F.pre.pHour, 1)} pShift ${f2(F.pre.pShift, 1)} aboveDraws ${F.pre.aboveDraws} walksMax ${sg(call?.pre.walksMax)} walksN ${call ? call.pre.walksN : "-"}: ${call ? (call.pre.confirmed ? "confirmed" : "not confirmed") : "-"}`);
+    const base = s.scopes[GROUP_ZI[F.group]].halves.h2.a.base;
+    // pUniform, pHour and pShift to two decimals, excess and walksMax to six: which side of 97.5 and which is larger
+    say(`${F.group} ${F.set} ${F.dir}: trades ${F.trades} (BUY ${F.buy}, SELL ${F.sell}); rWorstMean ${sg(F.rWorstMean)} rWorstMix ${sg(F.rWorstMix)} (BUY baseline ${sg(base.BUY.rWorstMean)}, SELL ${sg(base.SELL.rWorstMean)}); excess ${sg(F.excess, 6)}; pUniform ${f2(F.pUniform)} pHour ${f2(F.pHour)} pShift ${f2(F.pShift)} aboveDraws ${F.aboveDraws}; walksMax ${sg(call?.walksMax, 6)} walksN ${call ? call.walksN : "-"}: ${verdict(call, "confirmed on the second half")}; the next open's pHour ${f2(F.nextPHour)} (decides nothing)`);
+    say(`  without the weeks from RULES_SEEN on (the rules were made on charts from November 2026; not a second call): trades ${F.pre.trades} rWorstMean ${sg(F.pre.rWorstMean)} excess ${sg(F.pre.excess, 6)} pUniform ${f2(F.pre.pUniform)} pHour ${f2(F.pre.pHour)} pShift ${f2(F.pre.pShift)} aboveDraws ${F.pre.aboveDraws} walksMax ${sg(call?.pre.walksMax, 6)} walksN ${call ? call.pre.walksN : "-"}: ${verdict(call ? call.pre : null, "confirmed")}`);
+    // the chosen variant's (B) at the close, its group, half 2, one line a size, with every companion of the tables
+    const zs = s.scopes[GROUP_ZI[F.group]];
+    for (const key of Object.keys(zs.halves.h2.b)) say(`${zs.scope} h2 ${F.set} ${F.dir} (B) ${key} close: ${bClose(zs, "h2", F.set, F.dir, key)}; (B) decides nothing`);
   } else say("no chosen variant: no call");
-  say(`run ${env("GITHUB_RUN_ID", "-")} commit ${env("GITHUB_SHA", "-")}; the run of record is the first real run whose Python check agrees`);
+  say(`run ${env("GITHUB_RUN_ID", "-")} commit ${env("GITHUB_SHA", "-")}; the run of record is the first real run in which every Python step agrees and check 12 holds`);
   // 5. the exploration tables
   say(`== 5. the exploration tables ${EXPLORE}`);
-  const band = (sc: string, name: SetName, d: Dir | null, h: "h1" | "h2", f: "excess" | "paired") => {
-    if (!nulOk) return "";
-    const vs = nulOk.walks.map((w) => {
-      const x = (w.gaps as Record<string, Record<string, { flow: Record<string, { excess: Num }>; fade: Record<string, { excess: Num }>; paired: Record<string, Num> }>>)[sc][name];
-      return f === "paired" ? x.paired[h] : x[d!][h].excess;
-    }).filter((x): x is number => x !== null);
-    return vs.length ? ` [walks ${sg(Math.min(...vs))}..${sg(Math.max(...vs))}]` : " [walks -]";
-  };
-  const bBand = (sc: string, name: SetName, d: Dir, key: string, f: "plGap" | "winGap") => {
-    if (!nulOk) return "";
-    const vs = nulOk.walks.map((w) => (w.gaps as Record<string, Record<string, Record<string, { b: Record<string, Record<string, Num>> }>>>)[sc][name][d].b[key]?.[f] ?? null).filter((x): x is number => x !== null);
-    return vs.length ? ` [walks ${sg(Math.min(...vs), 2)}..${sg(Math.max(...vs), 2)}]` : " [walks -]";
-  };
-  const gaLine = (g: GA, A: AObj) => `trades ${g.trades} (BUY ${g.buy}, SELL ${g.sell}) apart ${g.overlapped === null ? "-" : g.trades - g.overlapped} (mean ${sg(g.apartRWorstMean)}) sameHour ${g.sameHour ?? "-"} shut ${g.entryShut}; win ${f2(g.winWorst, 1)}/${f2(g.winBest, 1)}%; R ${sg(g.rWorstMean)}/${sg(g.rBestMean)} mix ${sg(g.rWorstMix)} (BUY ${sg(A.base.BUY.rWorstMean)}, SELL ${sg(A.base.SELL.rWorstMean)}); in the unit ${sg(g.plWorstMean)}/${sg(g.plBestMean)}; open ${g.open} R sum ${sg(g.openRSum, 2)}; bars median ${f2(g.barsMedian, 1)}; cost ${f2(g.costMean, 3)}`;
+  say(nulOk ? `the walks' band (the lowest and highest of the ${nulOk.walks.length} walks of NULL_SEEDS) is printed right after the number it bounds, named and at that number's decimals (where the digits equal an edge's, "on an edge at these digits" says which side the number is on): the hour excess and paired (halves 1 and 2), plGap and winGap ((B) at the close, the whole period); the walks' excess is the hour draws', so the walks give no band for the uniform and shift excess` : "no driftless walks for this run: no band beside any number");
   for (const sc of s.scopes) {
     for (const h of ["h1", "h2", "all"] as const) {
       const H = sc.halves[h];
@@ -2422,21 +2498,22 @@ const printAll = (s: Summary, nul: NullFile | null, early: Summary | null) => {
         const g = H.a[name][d];
         const q = H.rand ? H.rand[name][d] : null;
         const raised = ch && h === "h1" && sc.scope === ch.group && name === ch.set && d === ch.dir ? " chosen on half 1 (raised by the choice)" : "";
-        const kinds = q ? (["uniform", "hour", "shift"] as const).map((k) => `${k} ${q[k] ? `${sg(q[k]!.excess)} p${f2(q[k]!.pRWorst, 1)}` : "-"}`).join(", ") : "";
-        say(`${sc.scope} ${h} ${name} ${d} (A) close: ${gaLine(g, H.a)}; draws' cost ${f2(q?.hour?.costDrawMean, 3)}; ${kinds}${h !== "all" ? band(sc.scope, name, d, h, "excess") : ""}; paired ${sg(H.a[name].paired)}${h !== "all" ? band(sc.scope, name, null, h, "paired") : ""}${raised} ${EXPLORE}`);
-        say(`${sc.scope} ${h} ${name} ${d} (A) live only: ${gaLine(H.aLive[name][d], H.aLive)} ${EXPLORE}`);
+        const kinds = q && h !== "all"
+          ? "; " + (["uniform", "hour", "shift"] as const).map((k) => {
+            const r = q[k];
+            return `${k} excess ${r ? `${sg(r.excess)}${k === "hour" ? band(sc.scope, name, d, h, "excess", r.excess) : ""} pRWorst ${f2(r.pRWorst)}` : "-"}`;
+          }).join(", ")
+          : "";
+        say(`${sc.scope} ${h} ${name} ${d} (A) close: ${gaLine(g, H.a, sc.unit)}; draws' cost ${f2(q?.hour?.costDrawMean, 3)}${kinds}; paired ${sg(H.a[name].paired)}${h !== "all" ? band(sc.scope, name, null, h, "paired", H.a[name].paired) : ""}${raised} ${EXPLORE}`);
+        say(`${sc.scope} ${h} ${name} ${d} (A) live only: ${gaLine(H.aLive[name][d], H.aLive, sc.unit)} ${EXPLORE}`);
         const qn = H.randNext ? H.randNext[name][d] : null;
-        say(`${sc.scope} ${h} ${name} ${d} (A) next open: ${gaLine(H.aNext[name][d], H.aNext)}${qn ? `; hour ${qn.hour ? `${sg(qn.hour.excess)} p${f2(qn.hour.pRWorst, 1)}` : "-"}` : ""} ${EXPLORE}`);
-        for (const [key, B] of Object.entries(H.b)) {
-          const b = B[name][d];
-          const e = early ? early.scopes.find((x) => x.scope === sc.scope)?.halves[h].b[key]?.[name][d] ?? null : null;
-          const unit = sc.unit;
-          const days = (x: Num) => f2(x === null ? null : x / 24, 0);
-          const common = `take profit, no stop; limit orders not filled: 0 (every entry at the close); swap, financing and dividends not counted: ${days(b.hoursHeld)} trade-days held (BUY ${days(b.hoursHeldBuy)}, SELL ${days(b.hoursHeldSell)})${sc.unit === "pct" ? "; no spread, commission or dividend; at 0.1% the spread may be much of the target (not measured)" : ""}`;
-          const bLine = (x: GB, BBase: { BUY: GB; SELL: GB }) => `trades ${x.trades} (BUY ${x.buy}, SELL ${x.sell}); win ${f2(x.win, 1)}% mix ${f2(x.winMix, 1)} gap ${sg(x.winGap, 1)}; P/L a trade ${sg(x.plMean)} ${unit} mix ${sg(x.plMix)} gap ${sg(x.plGap)}; open: mean ${sg(x.openPlMean)} mix ${sg(x.openPlMeanMix)}, ${x.open} (${f2(x.openShare, 1)}% mix ${f2(x.openShareMix, 1)}), sum ${sg(x.openPlSum, 1)}, worst ${sg(x.openPlWorst, 1)}; mae max ${f2(x.maeMax, 1)}; tp hours median ${f2(x.tpHoursMedian, 0)} max ${f2(x.tpHoursMax, 0)}; open hours median ${f2(x.openHoursMedian, 0)} (BUY ${f2(x.openHoursMedianBuy, 0)}, SELL ${f2(x.openHoursMedianSell, 0)}) max ${f2(x.openHoursMax, 0)}; baselines BUY win ${f2(BBase.BUY.win, 1)}% P/L ${sg(BBase.BUY.plMean)}, SELL win ${f2(BBase.SELL.win, 1)}% P/L ${sg(BBase.SELL.plMean)}`;
-          say(`${sc.scope} ${h} ${name} ${d} (B) ${key} close: ${bLine(b, B.base)}${h === "all" ? bBand(sc.scope, name, d, key, "plGap") + bBand(sc.scope, name, d, key, "winGap") : ""}; END a week earlier: P/L ${sg(e?.plMean)} open ${e ? e.open : "-"} sum ${sg(e?.openPlSum, 1)}; ${common} ${EXPLORE}`);
-          say(`${sc.scope} ${h} ${name} ${d} (B) ${key} live only: ${bLine(H.bLive[key][name][d], H.bLive[key].base)}; ${common} ${EXPLORE}`);
-          say(`${sc.scope} ${h} ${name} ${d} (B) ${key} next open: ${bLine(H.bNext[key][name][d], H.bNext[key].base)}; ${common} ${EXPLORE}`);
+        say(`${sc.scope} ${h} ${name} ${d} (A) next open: ${gaLine(H.aNext[name][d], H.aNext, sc.unit)}${qn ? `; hour excess ${qn.hour ? `${sg(qn.hour.excess)} pRWorst ${f2(qn.hour.pRWorst)}` : "-"}` : ""} ${EXPLORE}`);
+        for (const key of Object.keys(H.b)) {
+          say(`${sc.scope} ${h} ${name} ${d} (B) ${key} close: ${bClose(sc, h, name, d, key)} ${EXPLORE}`);
+          const xl = H.bLive[key][name][d];
+          say(`${sc.scope} ${h} ${name} ${d} (B) ${key} live only: ${bLine(xl, H.bLive[key].base, sc.unit, "", "")}; ${common(xl, sc.unit, false)} ${EXPLORE}`);
+          const xn = H.bNext[key][name][d];
+          say(`${sc.scope} ${h} ${name} ${d} (B) ${key} next open: ${bLine(xn, H.bNext[key].base, sc.unit, "", "")}; ${common(xn, sc.unit, true)} ${EXPLORE}`);
         }
       }
     }
@@ -2454,7 +2531,7 @@ const printAll = (s: Summary, nul: NullFile | null, early: Summary | null) => {
   say(`all: triangle windows ${tj} of ${j} (${f2(j ? (100 * tj) / j : null, 1)}%), triangle signal bars ${ts} of ${sb} (${f2(sb ? (100 * ts) / sb : null, 1)}%)`);
   // 7. the walks' calibration
   say("== 7. the walks");
-  say(nulOk ? `the walks' band is printed beside every gap above ([walks lo..hi], the ${nulOk.walks.length} walks of NULL_SEEDS); aboveDraws true on ${nulOk.walks.filter((w) => w.confirm && w.confirm.aboveDraws).length} walks` : "no walks");
+  say(nulOk ? `the walks' band is printed above right after each number it bounds ("(walks' ... lo..hi)", the ${nulOk.walks.length} walks of NULL_SEEDS): the hour excess, paired, plGap and winGap; none for the uniform and shift excess; aboveDraws true on ${nulOk.walks.filter((w) => w.confirm && w.confirm.aboveDraws).length} of ${nulOk.walks.length} walks` : "no walks");
   // 8. check 4's marks
   say("== 8. near 100% (check 4)");
   let marks = 0;
@@ -2476,7 +2553,7 @@ const printAll = (s: Summary, nul: NullFile | null, early: Summary | null) => {
     say(`== 9. the chosen variant on tse and us ${EXPLORE}`);
     for (const name of ["tse", "us"]) {
       const sc = s.scopes.find((x) => x.scope === name)!;
-      for (const h of ["h1", "h2"] as const) say(`${name} ${h} ${ch.set} ${ch.dir}: ${gaLine(sc.halves[h].a[ch.set][ch.dir], sc.halves[h].a)} ${EXPLORE}`);
+      for (const h of ["h1", "h2"] as const) say(`${name} ${h} ${ch.set} ${ch.dir}: ${gaLine(sc.halves[h].a[ch.set][ch.dir], sc.halves[h].a, sc.unit)} ${EXPLORE}`);
     }
   }
 };
@@ -2580,7 +2657,11 @@ const nullRun = async () => {
       for (const ii of members) compared += (await checkLookAhead(studies[ii]!, null, bad)).compared;
       markSameHour(studies);
       chosenExcess(studies);
-      console.log(`extra walk ${seed} (${ch.group} only, in memory): check 1 on ${compared} bars (the arrays whole, cut and moved; no files to rebuild from); done (${((performance.now() - t0) / 1000).toFixed(0)} s)`);
+      // neither the group nor check 1's count of bars is printed (the count tells the group apart): the choice is not
+      // shown before every Python step agrees (the spec's "The run of record"); a walk on which check 1 read no bar
+      // fails instead
+      if (compared === 0) bad(`extra walk ${seed}: check 1 read no bar`);
+      console.log(`extra walk ${seed} (the chosen variant's group only, in memory): check 1 on its bars (the arrays whole, cut and moved; no files to rebuild from); done (${((performance.now() - t0) / 1000).toFixed(0)} s)`);
     }
   }
   if (st.fail) throw new Stop(`${st.fail} checks failed: null.json not written`);
