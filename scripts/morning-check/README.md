@@ -95,8 +95,13 @@ before gold's go-live `before_go_live`), and `check12.py OUT --kind gold --load 
   `ok` in sim12.ts, **DIFFS 0** (6 days, 13 lines); LIVE 11:00 (1796900400000): the entry `not_mailable` `before_go_live`, **DIFFS 0**. Its teeth: `ot <= live_ms`
   at 10:45 gives **DIFFS 1**, and the close time `ot + 900000 < live_ms` at 11:00 gives **DIFFS 2**. structure19.py also counts `case when j2.ot < j2.live_ms then
   'before_go_live' end` once (with `<=` in its place it reports a problem).
-- Not run: gold15-v19 on the production database (no run of it there yet: the main session's to do, on key 20261210 once it is over, as v18.4); other seeds; the
-  statement against Twelve Data's real 15-minute bars (the bench's bars are a random walk); the Routine's whole prompt end to end.
+- On the production database, once (2026-12-10 12:25 UTC, key 20261209, the day before gold's 15-minute go-live, to see the statement work on the real row;
+  docs §8.163): RUN `sql_md5` 97178ccf6797357509d3ab05078fb295 and `sql_chars` 24,830, the filled file less its last newline (the file with it: 24,831; the
+  Routine sends the newline too, as cat shows it), `range_is_one_gmo_day` true, go-live and end 2026-12-10 09:30. SUMMARY OK: the stored row 1,056 bars (899
+  before the day), 96 bars in the day, 96 windows, 7 band bars, 5 expected entries, all 5 `not_mailable` `before_go_live`, mail rows 0, subscriptions 1, other
+  macdx rows 0, switch gap and overlap 0. No row of `signal_alerts` was there to match (gold 15-minute mails start with key 20261210).
+- Not run: gold15-v19 on production on a day with gold 15-minute mails (the first is key 20261210, read by the Routine on 2026-12-11); other seeds; the
+  Routine's whole prompt end to end.
 
 ### v19.4 The go-live constant, files and md5
 
