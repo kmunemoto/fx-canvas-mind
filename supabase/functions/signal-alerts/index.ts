@@ -585,9 +585,11 @@ import type { Candle } from "../analyze/indicators.ts";
 // any more (the 5-minute direct read, kline-direct.ts, reads nothing). Gold and the shares are as in v50.
 // v52 (the owner, 2026-12-10: 「金の命令の判断15分足も追加して」, not measured first): gold's MACD fade on its 15-minute
 // chart too, its 1-hour chart kept (indicators.ts MACDH_MORE_CHARTS_OF, read with MACDH_INTERVAL_OF through
-// macdhChartsOf). Gold's 15-minute bars are Twelve Data's, the chart the run already reads for gold's other rules
-// (stored live_chart_fallback row first, else Twelve Data), judged from a minute after each quarter-hour close until the
-// next close (twelveCloseDue looks at the newest close only), mailed under macdx_12_26_9_w600_15min_fade100of120_in_v15
+// macdhChartsOf). Gold's 15-minute bars are Twelve Data's, a chart offered to gold's other rules and, like theirs, read
+// only while followed (stored live_chart_fallback row first, else Twelve Data); on 2026-12-07/08 only gold '1h' was read
+// (docs §8.160), so v52 most likely adds this read (about 96 to 192 Twelve Data reads a weekday, counted from the code,
+// not measured). Judged from a minute after each quarter-hour close until the next close (twelveCloseDue looks at the
+// newest close only), mailed under macdx_12_26_9_w600_15min_fade100of120_in_v15
 // at v49's 100%. Its follows are new '15min' rows beside the '1h' ones (a twin of each gold '1h' 'macdx' row added by
 // hand before the release; both are read: two mail streams). The fade's followers are matched by chart (pair and
 // interval), so a gold chart followed only under another rule is not fade-judged for a follower of the other gold chart.

@@ -461,9 +461,11 @@ export const MACDH_INTERVAL_OF: Readonly<Record<string, MacdhChart>> = {
 };
 // v52 (the owner, 2026-12-10: 「金の命令の判断15分足も追加して」, not measured
 // first): the charts a pair is judged on besides its MACDH_INTERVAL_OF one.
-// Gold's '15min': Twelve Data's 15-minute bars, the chart the run already
-// reads for gold's other rules (GOLD_ALERT_INTERVALS, isIndicatorChart), read
-// from a minute after each quarter-hour close until the next close
+// Gold's '15min': Twelve Data's 15-minute bars, a chart offered to gold's
+// other rules (GOLD_ALERT_INTERVALS, isIndicatorChart) and read only while
+// someone follows it (on 2026-12-07/08 the run read gold '1h' only, docs
+// §8.160, so v52's '15min' rows most likely add this read; not measured),
+// read from a minute after each quarter-hour close until the next close
 // (twelveCloseDue looks at the newest close only, so freshFor("15min"), 20
 // minutes, never binds), judged and mailed apart from its '1h' chart under
 // the '15min' id (macdx_12_26_9_w600_15min_fade100of120_in_v15, the id

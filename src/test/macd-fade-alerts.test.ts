@@ -1229,12 +1229,16 @@ const world = {
   gold15: null as null | { bars: Row[]; fetched_at: string },
   gmoCalls: 0,
   // v41: Twelve Data's key given to the run (the env), its time_series answers (the newest bar it holds: an index of
-  // `times`), how many times it was read, and the day's counts taken
+  // `times`; v52: -1, it answers an error, as its 15-minute series below), how many times it was read, and the day's
+  // counts taken
   twelveKey: false,
   twelveUpTo: -1,
   // v52: the newest bar Twelve Data's 15-minute series of gold holds (an index of gtimes15); -1: it answers an error,
   // as up to v51 (no gold 15-minute series was served)
   twelveUpTo15: -1,
+  // v52: the grid that series lays its bars on (null: gtimes15; the full-hour scenario's grid of its own, so that both
+  // gold charts can be read from Twelve Data at the same full hour)
+  twelveGrid15: null as null | number[],
   twelveCalls: 0,
   twelveCredits: 0,
   // v48: each Twelve Data read as "symbol|interval|outputsize"; the intervals of gold's live_chart_fallback reads
@@ -1275,7 +1279,7 @@ const world = {
 const resetWorld = () => {
   Object.assign(world, {
     subs: [], alerts: [], sent: [], gold: null, gold15: null, gmoCalls: 0, reads: [], requests: [], unrouted: [], ids: 0, failAlertsRead: false,
-    twelveKey: false, twelveUpTo: -1, twelveUpTo15: -1, twelveCalls: 0, twelveCredits: 0, twelveAsked: [], goldReadIntervals: [], goldPostIntervals: [],
+    twelveKey: false, twelveUpTo: -1, twelveUpTo15: -1, twelveGrid15: null, twelveCalls: 0, twelveCredits: 0, twelveAsked: [], goldReadIntervals: [], goldPostIntervals: [],
     me: "userM", subPosts: [], subDeletes: [],
     failIndex: null, indexRows: null, indexCalls: [], gmoDelayOnce: 0, klineGets: [], dbBytes: 0,
     failPreload: false, gmoAsked: [],
@@ -1335,11 +1339,11 @@ const goldBars15 = (i: number, grid: number[] = gtimes15) =>
     return { datetime: dt(grid[k]), open, high: Math.max(open, gcloses[k]), low: Math.min(open, gcloses[k]), close: gcloses[k] };
   });
 const goldStored15 = (i: number, readAt: number, grid: number[] = gtimes15) => ({ bars: goldBars15(i, grid), fetched_at: iso(readAt) });
-// v52: a 15-minute grid whose bar i opens at `open`, the 699 bars before it on the open hours (shut as above), 15
-// minutes apart: the same closes by index, ending at another time
-const grid15Ending = (i: number, open: number) => {
+// v52: a 15-minute grid whose bar i opens at `open`, the n - 1 bars before it (699 unless asked) on the open hours (shut
+// as above), 15 minutes apart: the same closes by index, ending at another time
+const grid15Ending = (i: number, open: number, n = 700) => {
   const g: number[] = [];
-  for (let t = open, k = i; k >= i - 699; t -= GSTEP15) {
+  for (let t = open, k = i; k > i - n; t -= GSTEP15) {
     if (!shut(t)) {
       g[k] = t;
       k--;
@@ -1435,15 +1439,16 @@ const fakeFetch = async (input: string | URL | Request, init?: RequestInit): Pro
   }
   // Twelve Data's time_series of gold's 1-hour bars, newest first, up to bar world.twelveUpTo. v48: its 30-minute
   // series (interval=30min); any other interval is recorded and answered with an error. v50: its 1-hour series again
-  // (GOLD_IV). v52: and its 15-minute series (GOLD_IV15), up to bar world.twelveUpTo15 (an error while that is -1)
+  // (GOLD_IV). v52: and its 15-minute series (GOLD_IV15), up to bar world.twelveUpTo15, on world.twelveGrid15 (gtimes15
+  // while that is null); each series answers an error while its newest bar is -1 (a read that fails)
   if (url.startsWith("https://api.twelvedata.com/time_series")) {
     world.twelveCalls++;
     const u = new URL(url);
     const iv = u.searchParams.get("interval");
     world.twelveAsked.push(`${u.searchParams.get("symbol")}|${iv}|${u.searchParams.get("outputsize")}`);
-    const served = iv === GOLD_IV || (iv === GOLD_IV15 && world.twelveUpTo15 >= 0);
+    const served = (iv === GOLD_IV && world.twelveUpTo >= 0) || (iv === GOLD_IV15 && world.twelveUpTo15 >= 0);
     if (u.searchParams.get("symbol") !== "XAU/USD" || !served) return reply({ status: "error", message: "not here" });
-    const bars = iv === GOLD_IV15 ? goldBars15(world.twelveUpTo15) : goldBars(world.twelveUpTo);
+    const bars = iv === GOLD_IV15 ? goldBars15(world.twelveUpTo15, world.twelveGrid15 ?? gtimes15) : goldBars(world.twelveUpTo);
     const values = bars.reverse().map((b) => ({ datetime: b.datetime, open: String(b.open), high: String(b.high), low: String(b.low), close: String(b.close) }));
     return reply({ meta: { symbol: "XAU/USD", interval: iv }, values, status: "ok" });
   }
@@ -2263,6 +2268,43 @@ describe("v43 the fade in the function, each pair on its own chart (the five pai
       clean();
     });
 
+    // v52 (review): a read that fails is tried again while the close is due, as the screen's note says (「読み込みそのもの
+    // が失敗した時は、1時間足は確定から30分まで…読み直します」「1時間足は確定から30分…を過ぎた足は送りません」); nothing
+    // stamps the stored row on a failure, so each fresh instance reads again and each read is counted for the day
+    it("a read that fails (Twelve Data's error answer): twelve_unavailable each minute 1 to 29 by fresh instances, each read counted for the day, nobody mailed; at minutes 31 and 32 the bar is not looked at, though Twelve Data has it then; a failure then a good read: judged and mailed once", async () => {
+      const close = gtimes[G_SELL] + GSTEP;
+      const said = (s: Summary) => (s.reads ?? []).filter((r) => r.pair === "XAU/USD").map((r) => r.skipped ?? r.error ?? "judged");
+      world.subs = [goldFollow("userA")];
+      world.twelveKey = true;
+      world.gold = goldStored(G_SELL - 1, close - 30_000);
+      world.twelveUpTo = -1;
+      for (let m = 1; m <= 29; m++) expect(said(await fresh(close + m * MIN + 2_000)), `minute ${m}`).toEqual(["twelve_unavailable"]);
+      expect(world.twelveCalls).toBe(29);
+      expect(world.twelveCredits).toBe(29);
+      expect(world.goldPostIntervals).toEqual([]);
+      expect(world.sent).toEqual([]);
+      expect(world.alerts).toEqual([]);
+      world.twelveUpTo = G_SELL;
+      for (const m of [31, 32]) expect(said(await fresh(close + m * MIN + 2_000)), `minute ${m}`).toEqual([]);
+      expect(world.twelveCalls).toBe(29);
+      expect(world.sent).toEqual([]);
+      clean();
+      // a failure at minute 1, a good read at minute 3 (a fresh instance: the stored row was not stamped by the failure)
+      resetWorld();
+      world.subs = [goldFollow("userA")];
+      world.twelveKey = true;
+      world.gold = goldStored(G_SELL - 1, close - 30_000);
+      world.twelveUpTo = -1;
+      expect(said(await fresh(close + MIN + 2_000))).toEqual(["twelve_unavailable"]);
+      world.twelveUpTo = G_SELL;
+      expect(goldRead(await fresh(close + 3 * MIN + 2_000))).toMatchObject({ newest: iso(gtimes[G_SELL]), fade: { fresh: true, entry: "SELL", price: gcloses[G_SELL] } });
+      expect(mails()).toEqual([`userA: ${subjectJa("金", "SELL", "1h")}`]);
+      await fresh(close + 5 * MIN + 2_000);
+      expect(world.twelveCalls).toBe(2);
+      expect(world.sent).toHaveLength(1);
+      clean();
+    });
+
     it("a '5min' or '30min' gold row is not followed under 'macdx' (gold's charts are '15min' and '1h' from v52; v43: 「金は1時間足で判断して」): nothing read for it, nobody mailed; v48 and v49: nor its '1h' row, gold on its 30-minute chart; v50: nor its '30min' row (v48 and v49's chart), gold on its 1-hour chart again; up to v51 nor its '15min' row (v52: followed, below)", async () => {
       world.subs = [
         { user_id: "userB", pair: "XAU/USD", interval: "5min", lang: "ja", rule: "macdx" },
@@ -2432,6 +2474,41 @@ describe("v43 the fade in the function, each pair on its own chart (the five pai
       clean();
     });
 
+    // (review) a read that fails is tried again while the close is due, as the screen's note says (「読み込みそのものが
+    // 失敗した時は、…15分足は確定から15分まで、1〜3分おきに読み直します」「15分足は確定から15分を過ぎた足は送りません」);
+    // nothing stamps the stored row on a failure, so each fresh instance reads again and each read is counted for the day
+    it("a read that fails (Twelve Data's error answer): twelve_unavailable each minute 1 to 14 by fresh instances, each read counted for the day, nobody mailed; at minutes 16 and 20 the next bar is due and this one is never judged; a failure then a good read: judged and mailed once", async () => {
+      const close = gtimes15[G_SELL] + GSTEP15;
+      world.subs = [gold15Follow("userA")];
+      world.twelveKey = true;
+      world.gold15 = goldStored15(G_SELL - 1, close - 30_000);
+      world.twelveUpTo15 = -1;
+      for (let m = 1; m <= 14; m++) expect(gold15Said(await fresh(close + m * MIN + 2_000)), `minute ${m}`).toEqual(["twelve_unavailable"]);
+      expect(world.twelveCalls).toBe(14);
+      expect(world.twelveCredits).toBe(14);
+      expect(world.goldPostIntervals).toEqual([]);
+      expect(world.sent).toEqual([]);
+      expect(world.alerts).toEqual([]);
+      world.twelveUpTo15 = G_SELL;
+      for (const m of [16, 20]) expect(gold15Said(await fresh(close + m * MIN + 2_000)), `minute ${m}`).not.toContain("judged");
+      expect(world.sent).toEqual([]);
+      clean();
+      // a failure at minute 1, a good read at minute 3 (a fresh instance: the stored row was not stamped by the failure)
+      resetWorld();
+      world.subs = [gold15Follow("userA")];
+      world.twelveKey = true;
+      world.gold15 = goldStored15(G_SELL - 1, close - 30_000);
+      world.twelveUpTo15 = -1;
+      expect(gold15Said(await fresh(close + MIN + 2_000))).toEqual(["twelve_unavailable"]);
+      world.twelveUpTo15 = G_SELL;
+      expect(goldRead15(await fresh(close + 3 * MIN + 2_000))).toMatchObject({ newest: iso(gtimes15[G_SELL]), fade: { fresh: true, entry: "SELL", price: gcloses[G_SELL] } });
+      expect(mails()).toEqual([`userA: ${subjectJa("金", "SELL", "15min")}`]);
+      await fresh(close + 5 * MIN + 2_000);
+      expect(world.twelveCalls).toBe(2);
+      expect(world.sent).toHaveLength(1);
+      clean();
+    });
+
     // both gold charts close at each full hour: the 1-hour bar G_SELL (a SELL) closes at `hour`, and a 15-minute grid of
     // its own is laid so that the 15-minute bar G_BUY (a BUY) closes there too (the same closes by index)
     const hour = gtimes[G_SELL] + GSTEP;
@@ -2478,6 +2555,83 @@ describe("v43 the fade in the function, each pair on its own chart (the five pai
       expect(world.sent).toHaveLength(5);
       expect(world.twelveCalls).toBe(0);
       expect(new Set(world.goldReadIntervals)).toEqual(new Set(["eq.15min", "eq.1h"]));
+      clean();
+    });
+
+    // (review) both gold charts read from Twelve Data in the one run a minute after the full hour: two of the run's
+    // reads (TWELVE_READS_PER_RUN, 3), the 15-minute series first; neither starves the other
+    it("both gold charts at a full hour with no stored rows: both read from Twelve Data in the one run a minute after the hour (the 15-minute series first, two of the run's reads), each judged and mailed then, each kept under its own chart", async () => {
+      world.subs = [goldFollow1h("userA"), gold15Follow("userA"), goldFollow1h("userC", "en"), gold15Follow("userC", "en"), gold15Follow("userB")];
+      world.twelveKey = true;
+      world.twelveUpTo = G_SELL;
+      world.twelveUpTo15 = G_BUY;
+      world.twelveGrid15 = q2;
+      const s1 = await fresh(hour + MIN + 2_000);
+      expect(world.twelveCalls).toBe(2);
+      expect(world.twelveAsked).toEqual(["XAU/USD|15min|1400", "XAU/USD|1h|1400"]);
+      expect(s1.twelve_reads).toBe(2);
+      expect(world.goldPostIntervals).toEqual(["15min", "1h"]);
+      expect((s1.reads ?? []).filter((r) => r.pair === "XAU/USD").map((r) => r.interval)).toEqual(["15min", "1h"]);
+      expect(goldRead1h(s1)).toMatchObject({ newest: iso(gtimes[G_SELL]), fade: { fresh: true, entry: "SELL", price: gcloses[G_SELL] } });
+      expect(goldRead15(s1)).toMatchObject({ newest: iso(q2[G_BUY]), fade: { fresh: true, entry: "BUY", price: gcloses[G_BUY] } });
+      expect(mails().sort()).toEqual(
+        [
+          `userA: ${subjectJa("金", "SELL", "1h")}`,
+          `userC: ${subjectEn("XAU/USD", "SELL", "1h")}`,
+          `userA: ${subjectJa("金", "BUY", "15min")}`,
+          `userB: ${subjectJa("金", "BUY", "15min")}`,
+          `userC: ${subjectEn("XAU/USD", "BUY", "15min")}`,
+        ].sort(),
+      );
+      clean();
+    });
+
+    it("both gold charts at a full hour, each stored row a bar short (both stored before the close): both read from Twelve Data in the one run a minute after the hour (the 15-minute series first), each judged and mailed then; nothing read again, nobody mailed twice, at minute 2", async () => {
+      // q2's grid one bar longer (701 bars ending at G_BUY), so that a stored row of 700 can end at G_BUY - 1
+      const q3 = grid15Ending(G_BUY, hour - GSTEP15, 701);
+      expect(q3[G_BUY]).toBe(q2[G_BUY]);
+      expect(q3[G_BUY - 699]).toBe(q2[G_BUY - 699]);
+      world.subs = [goldFollow1h("userA"), gold15Follow("userA")];
+      world.twelveKey = true;
+      world.gold = goldStored(G_SELL - 1, hour - 30_000);
+      world.gold15 = goldStored15(G_BUY - 1, hour - 30_000, q3);
+      world.twelveUpTo = G_SELL;
+      world.twelveUpTo15 = G_BUY;
+      world.twelveGrid15 = q3;
+      const s1 = await fresh(hour + MIN + 2_000);
+      expect(world.twelveCalls).toBe(2);
+      expect(world.twelveAsked).toEqual(["XAU/USD|15min|1400", "XAU/USD|1h|1400"]);
+      expect(s1.twelve_reads).toBe(2);
+      expect(goldRead15(s1)).toMatchObject({ newest: iso(q2[G_BUY]), fade: { fresh: true, entry: "BUY" } });
+      expect(goldRead1h(s1)).toMatchObject({ newest: iso(gtimes[G_SELL]), fade: { fresh: true, entry: "SELL" } });
+      expect(mails().sort()).toEqual([`userA: ${subjectJa("金", "BUY", "15min")}`, `userA: ${subjectJa("金", "SELL", "1h")}`].sort());
+      expect(world.goldPostIntervals).toEqual(["15min", "1h"]);
+      await fresh(hour + 2 * MIN + 2_000);
+      expect(world.twelveCalls).toBe(2);
+      expect(world.sent).toHaveLength(2);
+      clean();
+    });
+
+    // (review) the one setup where an instance's memory matters: both gold charts swept by one warm instance. Its
+    // judged bar is kept by pair and chart (judgedBar, `${pair}|${interval}`); keyed by pair alone, each minute would
+    // read both stored rows again and judge again. (Not a test of twelvePhaseOf: both gold charts' phases are 0.)
+    it("one warm instance keeps each gold chart's judged bar apart (judgedBar by pair and chart): a minute after the full hour both judged and mailed; the next minute both skipped as judged, no gold row read; a minute after the next quarter hour the 15-minute chart judges its next bar while the 1-hour chart stays judged; nobody mailed twice", async () => {
+      world.subs = [goldFollow1h("userA"), gold15Follow("userA")];
+      world.gold = goldStored(G_SELL, hour + 61_000);
+      world.gold15 = goldStored15(G_BUY, hour + 61_000, q2);
+      const h = await instance();
+      const said = (s: Summary) => (s.reads ?? []).filter((r) => r.pair === "XAU/USD").map((r) => `${r.interval}:${r.skipped ?? r.newest}`);
+      expect(said(await sweep(h, hour + MIN + 2_000))).toEqual([`15min:${iso(q2[G_BUY])}`, `1h:${iso(gtimes[G_SELL])}`]);
+      expect(mails().sort()).toEqual([`userA: ${subjectJa("金", "BUY", "15min")}`, `userA: ${subjectJa("金", "SELL", "1h")}`].sort());
+      const rowReads = world.goldReadIntervals.length;
+      expect(said(await sweep(h, hour + 2 * MIN + 2_000))).toEqual(["15min:judged", "1h:judged"]);
+      expect(world.goldReadIntervals).toHaveLength(rowReads);
+      world.gold15 = goldStored15(G_BUY + 1, hour + 15 * MIN + 61_000, grid15Ending(G_BUY + 1, hour));
+      expect(said(await sweep(h, hour + 16 * MIN + 2_000))).toEqual([`15min:${iso(hour)}`, "1h:judged"]);
+      expect(said(await sweep(h, hour + 29 * MIN + 2_000))).toEqual(["15min:judged", "1h:judged"]);
+      expect(world.sent).toHaveLength(2);
+      expect(alertsOf(N15)).toHaveLength(1);
+      expect(alertsOf(N1H)).toHaveLength(1);
       clean();
     });
 
