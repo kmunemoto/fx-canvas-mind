@@ -164,16 +164,28 @@ describe("the sales page's texts on the MACD fade (research/macdfade15min-prod-s
     en: once(OTHER_46.en, "(the MACD fade too, at 5-minute closes on USD/JPY, AUD/JPY, EUR/USD and AUD/USD, 15-minute closes on EUR/JPY and 1-hour closes on gold)", "(the MACD fade too, at 1-hour closes on USD/JPY, EUR/JPY, AUD/JPY, EUR/USD, AUD/USD and gold)"),
   };
 
+  // v52 (signal-alerts v52; the owner, 2026-12-10: 「金の命令の判断15分足も追加して」, not measured first, as CLAUDE.md
+  // says for a change of the emails' timeframe): gold's emails on its 15-minute bars too, its 1-hour bars kept. v51's
+  // OTHER with that change, found once (OTHER_51 kept as a record, no longer the page's); FAQ_WIN and HONEST name no
+  // gold chart and stay v51's
+  const OTHER_52 = {
+    ja: once(OTHER_51.ja, "金は1時間足の確定で判定します）", "金は1時間足の確定で、金は15分足の確定でも判定します）"),
+    en: once(OTHER_51.en, "AUD/USD and gold)", "AUD/USD and gold, and at 15-minute closes on gold too)"),
+  };
+
   // v50 (signal-alerts v50; the owner, 2026-12-07: 「金の判断して1時間足にして」): gold's emails on 1-hour bars again, so
   // the text was v46's again (OTHER_46), and v48's (OTHER_48) gone. v51: the three texts are v51's (FAQ_WIN_51,
-  // HONEST_51, OTHER_51); v46's (v50's) are gone
-  it("are word for word section 5's with v43's changes (and v46's; v48's, then v50's back to v46's; v51's), with the 〔adverse〕 chosen", () => {
+  // HONEST_51, OTHER_51); v46's (v50's) are gone. v52: OTHER is v52's (OTHER_52), v51's gone; FAQ_WIN and HONEST v51's
+  it("are word for word section 5's with v43's changes (and v46's; v48's, then v50's back to v46's; v51's; v52's), with the 〔adverse〕 chosen", () => {
     expect(answer(ja, "勝率はどのくらいですか？")).toBe(FAQ_WIN_51.ja);
     expect(answer(en, "What is the win rate?")).toBe(FAQ_WIN_51.en);
     expect(ja.lp.honestBody).toBe(HONEST_51.ja);
     expect(en.lp.honestBody).toBe(HONEST_51.en);
-    expect(answer(ja, "他のツールと何が違いますか？")).toBe(OTHER_51.ja);
-    expect(answer(en, "How is it different from other tools?")).toBe(OTHER_51.en);
+    expect(answer(ja, "他のツールと何が違いますか？")).toBe(OTHER_52.ja);
+    expect(answer(en, "How is it different from other tools?")).toBe(OTHER_52.en);
+    // v52: v51's OTHER is not the page's any more
+    expect(answer(ja, "他のツールと何が違いますか？")).not.toBe(OTHER_51.ja);
+    expect(answer(en, "How is it different from other tools?")).not.toBe(OTHER_51.en);
     // v50's (v46's) and v48's are not the page's any more
     expect(answer(ja, "勝率はどのくらいですか？")).not.toBe(FAQ_WIN_46.ja);
     expect(answer(en, "What is the win rate?")).not.toBe(FAQ_WIN_46.en);
@@ -186,20 +198,35 @@ describe("the sales page's texts on the MACD fade (research/macdfade15min-prod-s
     for (const t of [FAQ_WIN.ja, HONEST.ja, FAQ_WIN_43.ja, HONEST_43.ja, FAQ_WIN_46.ja, HONEST_46.ja, FAQ_WIN_51.ja, HONEST_51.ja]) expect(t).toContain(ADVERSE.ja);
     for (const t of [FAQ_WIN.en, HONEST.en, FAQ_WIN_43.en, HONEST_43.en, FAQ_WIN_46.en, HONEST_46.en, FAQ_WIN_51.en, HONEST_51.en]) expect(t).toContain(`${ADVERSE.en} `);
     // v41's per-pair words are gone from them
-    for (const t of [OTHER_46.ja, OTHER_51.ja]) expect(t).not.toContain("ペアごとに15分足か1時間足");
-    for (const t of [OTHER_46.en, OTHER_51.en]) expect(t).not.toContain("by pair");
-    // v46: no text says the five pairs' emails are all judged on 5-minute bars (v51's neither)
-    for (const t of [FAQ_WIN_46.ja, HONEST_46.ja, OTHER_46.ja, FAQ_WIN_51.ja, HONEST_51.ja, OTHER_51.ja]) expect(t).not.toMatch(/5ペアのメールを判定する5分足|5ペアは5分足/);
-    for (const t of [FAQ_WIN_46.en, HONEST_46.en, OTHER_46.en, FAQ_WIN_51.en, HONEST_51.en, OTHER_51.en]) expect(t).not.toMatch(/emails on the five pairs are judged on 5-minute|5-minute closes on the five pairs/);
+    for (const t of [OTHER_46.ja, OTHER_51.ja, OTHER_52.ja]) expect(t).not.toContain("ペアごとに15分足か1時間足");
+    for (const t of [OTHER_46.en, OTHER_51.en, OTHER_52.en]) expect(t).not.toContain("by pair");
+    // v46: no text says the five pairs' emails are all judged on 5-minute bars (v51's and v52's neither)
+    for (const t of [FAQ_WIN_46.ja, HONEST_46.ja, OTHER_46.ja, FAQ_WIN_51.ja, HONEST_51.ja, OTHER_51.ja, OTHER_52.ja]) expect(t).not.toMatch(/5ペアのメールを判定する5分足|5ペアは5分足/);
+    for (const t of [FAQ_WIN_46.en, HONEST_46.en, OTHER_46.en, FAQ_WIN_51.en, HONEST_51.en, OTHER_51.en, OTHER_52.en]) expect(t).not.toMatch(/emails on the five pairs are judged on 5-minute|5-minute closes on the five pairs/);
     // v51: no pair and no gold on a 5-minute, 15-minute or 30-minute chart (the 15-minute bars named are the measured
-    // run's: 「15分足と1時間足」 / "15-minute and (on) 1-hour bars", and 〔adverse〕's 「15分足では、」 / "On 15-minute bars, ")
+    // run's: 「15分足と1時間足」 / "15-minute and (on) 1-hour bars", and 〔adverse〕's 「15分足では、」 / "On 15-minute bars, ").
+    // v52: gold on its 15-minute chart too (OTHER_52's 「金は15分足の確定でも」 / "15-minute closes on gold too", taken
+    // out with the run's words below); no pair on it. 「5分足」 / "5-minute" are matched only where no "1" is before
+    // them (up to v51 /5分足/ and /5-minute/ also matched 「15分足」 and "15-minute", which no v51 text had left)
     const runOut = (t: string) =>
       [ADVERSE.ja, `${ADVERSE.en} `, "15分足と1時間足", "on 15-minute and 1-hour bars", "on 15-minute and on 1-hour bars"].reduce((x, k) => x.split(k).join(""), t);
-    for (const t of [FAQ_WIN_51.ja, HONEST_51.ja, OTHER_51.ja]) expect(runOut(t), t.slice(0, 40)).not.toMatch(/5分足|30分足/);
-    for (const t of [FAQ_WIN_51.en, HONEST_51.en, OTHER_51.en]) expect(runOut(t), t.slice(0, 40)).not.toMatch(/5-minute|30-minute/);
+    const goldOut = (t: string) => ["金は15分足の確定でも", "at 15-minute closes on gold too"].reduce((x, k) => x.split(k).join(""), runOut(t));
+    for (const t of [FAQ_WIN_51.ja, HONEST_51.ja, OTHER_51.ja, OTHER_52.ja]) expect(runOut(t), t.slice(0, 40)).not.toMatch(/(?<!1)5分足|30分足/);
+    for (const t of [FAQ_WIN_51.en, HONEST_51.en, OTHER_51.en, OTHER_52.en]) expect(runOut(t), t.slice(0, 40)).not.toMatch(/(?<!1)5-minute|30-minute/);
+    // v52: 「15分足」 / "15-minute" only beside gold (none left once gold's words and the run's are taken out)
+    for (const t of [FAQ_WIN_51.ja, HONEST_51.ja, OTHER_52.ja]) expect(goldOut(t), t.slice(0, 40)).not.toContain("15分足");
+    for (const t of [FAQ_WIN_51.en, HONEST_51.en, OTHER_52.en]) expect(goldOut(t), t.slice(0, 40)).not.toContain("15-minute");
+    expect(runOut(OTHER_52.ja)).toContain("金は15分足の確定でも判定します");
+    expect(runOut(OTHER_52.en)).toContain("at 15-minute closes on gold too");
     // (the check finds what it is for: v50's texts name the four pairs' 5-minute and EUR/JPY's 15-minute bars)
-    for (const t of [FAQ_WIN_46.ja, HONEST_46.ja, OTHER_46.ja]) expect(runOut(t)).toMatch(/5分足/);
-    for (const t of [FAQ_WIN_46.en, HONEST_46.en, OTHER_46.en]) expect(runOut(t)).toMatch(/5-minute/);
+    for (const t of [FAQ_WIN_46.ja, HONEST_46.ja, OTHER_46.ja]) expect(runOut(t)).toMatch(/(?<!1)5分足/);
+    for (const t of [FAQ_WIN_46.en, HONEST_46.en, OTHER_46.en]) expect(runOut(t)).toMatch(/(?<!1)5-minute/);
+    // (and the "1" before it is all that is let through: 「15分足」 / "15-minute" alone do not match)
+    expect("ユーロ/円は15分足").not.toMatch(/(?<!1)5分足/);
+    expect("15-minute closes").not.toMatch(/(?<!1)5-minute/);
+    // (and 「15分足」 beside a pair is caught: v50's OTHER names EUR/JPY's)
+    expect(goldOut(OTHER_46.ja)).toContain("15分足");
+    expect(goldOut(OTHER_46.en)).toContain("15-minute");
     // v51: the five pairs' emails named on 1-hour bars, and the emails' current rule said not to be measured (CLAUDE.md:
     // what is not measured is said to be not measured)
     for (const t of [FAQ_WIN_51.ja, HONEST_51.ja]) {
@@ -212,6 +239,9 @@ describe("the sales page's texts on the MACD fade (research/macdfade15min-prod-s
     }
     expect(OTHER_51.ja).toContain("ドル/円・ユーロ/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルと金は1時間足の確定で判定します");
     expect(OTHER_51.en).toContain("at 1-hour closes on USD/JPY, EUR/JPY, AUD/JPY, EUR/USD, AUD/USD and gold");
+    // v52: the five pairs and gold at 1-hour closes as v51, and gold at 15-minute closes too
+    expect(OTHER_52.ja).toContain("ドル/円・ユーロ/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルと金は1時間足の確定で、金は15分足の確定でも判定します");
+    expect(OTHER_52.en).toContain("at 1-hour closes on USD/JPY, EUR/JPY, AUD/JPY, EUR/USD, AUD/USD and gold, and at 15-minute closes on gold too");
   });
 
   it("the honesty section on the page shows its text (v51's)", () => {
@@ -292,8 +322,8 @@ describe("the sales page's texts on the MACD fade (research/macdfade15min-prod-s
     const BACK_JA = /(必ず|いずれ|きっと|そのうち|やがて)[^。]{0,8}戻|戻ってく|戻ってき|戻るはず|戻ります/;
     const BACK_EN =
       /\b(always|will|surely|certainly|eventually)\s+(come|comes|go|goes)\s+back\b|\b(always|will|surely|certainly|eventually)\s+(return|returns|recover|recovers)\b|\bcomes?\s+back\s+(eventually|in\s+the\s+end)\b/i;
-    // (v51: and v51's three, ja and en)
-    for (const t of [FAQ_WIN.ja, HONEST.ja, OTHER.ja, FAQ_WIN.en, HONEST.en, OTHER.en, FAQ_WIN_43.ja, HONEST_43.ja, OTHER_43.ja, FAQ_WIN_43.en, HONEST_43.en, OTHER_43.en, FAQ_WIN_46.ja, HONEST_46.ja, OTHER_46.ja, FAQ_WIN_46.en, HONEST_46.en, OTHER_46.en, FAQ_WIN_51.ja, HONEST_51.ja, OTHER_51.ja, FAQ_WIN_51.en, HONEST_51.en, OTHER_51.en]) {
+    // (v51: and v51's three, ja and en; v52: and v52's OTHER)
+    for (const t of [FAQ_WIN.ja, HONEST.ja, OTHER.ja, FAQ_WIN.en, HONEST.en, OTHER.en, FAQ_WIN_43.ja, HONEST_43.ja, OTHER_43.ja, FAQ_WIN_43.en, HONEST_43.en, OTHER_43.en, FAQ_WIN_46.ja, HONEST_46.ja, OTHER_46.ja, FAQ_WIN_46.en, HONEST_46.en, OTHER_46.en, FAQ_WIN_51.ja, HONEST_51.ja, OTHER_51.ja, FAQ_WIN_51.en, HONEST_51.en, OTHER_51.en, OTHER_52.ja, OTHER_52.en]) {
       // no percent; the four forbidden-number patterns (both charts' runs, v40's, the durations, the per-pair comparison)
       expect(t).not.toMatch(/\d+(\.\d+)?\s?%/);
       for (const p of FORBIDDEN_NUMBERS) expect(t, p.source.slice(0, 30)).not.toMatch(p);
