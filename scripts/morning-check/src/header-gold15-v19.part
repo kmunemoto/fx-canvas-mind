@@ -1,0 +1,22 @@
+-- gold15-v19.sql  -  the morning check of the MACD fade e-mails on the 15-minute chart for GOLD (XAU/USD), at 100%, beside gold's 1-hour chart (signal-alerts v52).
+-- ONE read-only statement (WITH ... SELECT) for mcp__Supabase__execute_sql. Replace the two markers START_MS and END_MS (each written once, in double curly braces, in the first CTE) by the epoch
+-- milliseconds of the range: bars are judged by their OPEN time, START_MS <= open < END_MS; the Routine's day is (X-2d) 21:00 UTC .. (X-1d) 21:00 UTC,
+-- END_MS = START_MS + 86400000. Nothing else is to be edited.
+-- It is gold-v12.sql (gold on the 15-minute chart, never sent, README.md v12) made v52's by src/mkgold15.py, each change counted there: the share 0.96 -> 1 (v49's
+-- 100%), the rule id macdx_12_26_9_w600_15min_fade100of120_in_v15 (the id EUR/JPY's 15-minute rows held under v49 and v50; a row's pair tells them apart), the RUN
+-- row's name 'gold15.sql v19', live_ms and end_1h_ms set (below), and gold's '1h' rows under the '1h' v15 id (gold1h-v17's rows: v52 judges and mails gold's 1-hour
+-- chart beside this one) left out of other_macdx_1h_rule_rows and macdx_1h_rows_after_end_1h. THE COMMENTS BELOW THIS HEADER ARE gold-v12.sql's, unchanged: where they
+-- say 96%, fade96of120, v41 or the v12 id, read 100%, fade100of120, v52 and the 15-minute v15 id; where they say GO_LIVE_MS_GOLD and END_1H_MS_GOLD are placeholders
+-- to be set at the release, they are set here; where they speak of v40's 1-hour form and its end, gold's 1-hour chart is NOT switched off by v52 (README.md v19).
+-- It recounts the rule (signal-alerts v52, the owner's instruction of 2026-12-10 to judge gold's MACD fade on 15-minute bars as well, not measured first: at a closed
+-- 15-MINUTE bar, the MACD line, the blue line, is itself the top / bottom edge of the MACD pane of the newest 120 bars and was not one bar earlier in the same 600-bar
+-- window; the FADE side: top -> SELL, bottom -> BUY; the price in is the bar's close; no stop and no target) from the closed bars of the ONE stored row
+-- public.live_chart_fallback (XAU/USD, 15min; Twelve Data's 15-minute series), and compares the expected entries with public.signal_alerts (pair XAU/USD, kind
+-- signal, interval 15min, the 15-minute v15 id).
+-- live_ms (GO_LIVE_MS_GOLD, the open of the first 15-minute bar v52 judged for gold) and end_1h_ms (END_1H_MS_GOLD) are both set by src/build.sh (v19) to
+-- 1796895000000 (2026-12-10 09:30 UTC: v51 last answered at 09:53:00 UTC, v52 first at 09:54:00 UTC and judged gold's 15-minute bar opened 09:30). As gold's 1-hour
+-- chart stays judged, end_1h_ms = live_ms only makes switch_gap_bars and switch_overlap_bars 0 on every day; macdx_1h_rows_after_end_1h counts gold's '1h' macdx rows
+-- of another id than the '1h' v15 one whose bar closed after live_ms (a finding above 0). Bars that opened before live_ms are not v52's: not_mailable before_go_live.
+-- The row is the LATEST read: production judged each bar on the row as it was 1 to 15 minutes after the close (the newest close only, from a minute after it until
+-- the next close). No user_id / event_id / e-mail is read; nothing is written. The 100% rule on gold's 15-minute chart has not been measured.
+-- Result: the same columns as gold-v12.sql: row_type (RUN | SUMMARY | LINE), instrument, bar_open_utc, side, verdict, data (json). See README.md (sections v19, v15, v12, v11 and v7).

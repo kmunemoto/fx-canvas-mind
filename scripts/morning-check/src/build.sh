@@ -186,5 +186,23 @@ if [ -z "$P1H_LIVE" ]; then echo "build.sh: P1H_LIVE (v18) is not set yet: set i
 python3 -I mkpairs1h.py "$P1H_LIVE" $O/pairs1h-v11.sql $O/pairs1h-v18.sql
 python3 -I mkpairs1h.py "$P1H_LIVE" $O/pairs1h-v11.min.sql $O/pairs1h-v18.min.sql
 
+# ---- v19 (signal-alerts v52, the owner 2026-12-10: 「金の命令の判断15分足も追加して」: gold's MACD fade judged and mailed on its 15-minute chart BESIDE its 1-hour
+#      chart (gold1h-v17 stays as it is), read from Twelve Data's 15-minute series stored under (XAU/USD, '15min'), judged from a minute after the close until the
+#      next close, at v49's 100%, under the '15min' v15 id macdx_12_26_9_w600_15min_fade100of120_in_v15 (EUR/JPY's under v49 and v50; a row's pair tells them apart);
+#      see ../README.md v19): gold15-v19 is gold-v12's statement built from gold-v12's parts as gold30-v14 is (G30_PARTS above, its own header
+#      header-gold15-v19.part, SQLNAME gold15.sql, RUN_OTHER_PAIRS empty), made v52's by mkgold15.py (each change counted on the code lines; no code line keeps
+#      0.96, fade96, the v12 id or its RUN name; no marker left but START_MS and END_MS): live_ms and end_1h_ms both G15_LIVE (gold's 1-hour chart is not
+#      switched off, so the switch's fields are 0 on every day), the share 0.96 made 1, the id and the RUN name v52's, and gold's '1h' rows under the '1h' v15 id
+#      (gold1h-v17's) left out of the other rows and the 1-hour rows after the end. G15_LIVE: the open (epoch ms) of the first 15-minute bar v52 judged for gold:
+#      2026-12-10 09:30 UTC (v51 last answered at 09:53:00 UTC; v52 first at 09:54:00 and judged gold's 15-minute bar opened 09:30, fresh, no entry; README.md v19).
+#      Every file above stays byte for byte. ----
+G15_LIVE=1796895000000
+if [ -z "$G15_LIVE" ]; then echo "build.sh: G15_LIVE (v19) is not set yet: set it as README.md v19 says" >&2; exit 1; fi
+$A $O/gold15-v19.tmp.sql     header-gold15-v19.part $G30_PARTS --sub SQLNAME=gold15.sql --sub RUN_OTHER_PAIRS=
+python3 -I mkgold15.py "$G15_LIVE" $O/gold15-v19.tmp.sql $O/gold15-v19.sql
+$A $O/gold15-v19.min.tmp.sql                        $G30_PARTS --sub SQLNAME=gold15.sql --sub RUN_OTHER_PAIRS= --strip
+python3 -I mkgold15.py "$G15_LIVE" $O/gold15-v19.min.tmp.sql $O/gold15-v19.min.sql
+rm -f $O/gold15-v19.tmp.sql $O/gold15-v19.min.tmp.sql
+
 # ---- v3 must be unchanged ----
 md5sum -c v3.md5
