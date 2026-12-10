@@ -171,7 +171,7 @@ describe("v42 dry run: 50 made-up shares through a Tokyo and a US session (resea
     expect(res.status).toBe(200);
     const s = JSON.parse(await res.text()) as Summary;
     // (v43 moved the five pairs' fade to 5-minute bars; the shares' run is v42's)
-    expect(s).toMatchObject({ ok: true, mode: "stocks", version: "signal-alerts-v51-2026-12-08" });
+    expect(s).toMatchObject({ ok: true, mode: "stocks", version: "signal-alerts-v52-2026-12-10" });
     return s;
   };
   const reset = (delayMs: number, shares: string[] = SHARES) => {
