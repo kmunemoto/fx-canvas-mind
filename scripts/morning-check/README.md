@@ -148,7 +148,13 @@ run writes `git show origin/main:scripts/morning-check/routine/prompt-v19.txt` t
 differs or the file cannot be read, reports that and checks nothing; the rules the short prompt keeps (read-only, no user_id / e-mail / event_id, no cron.job
 command or vault, no docs, git fetch / show only, the Routine unchanged, no workflows, say what was not measured) stay as they are. Until it is installed, the
 Routine reads key 20261210 with prompt-v18: gold's 15-minute mails of that day are then not recounted (prompt-v18 lists them under (d) as mails outside the check).
-**Not installed yet** (written 2026-12-10).
+**Installed** on 2026-12-10 15:54:10 UTC (the trigger updated by the main session after PR #317 was squash-merged at 15:53:49 UTC, main c1b1c9d, and
+`git show origin/main:docs/OPERATIONS.md | grep '^### 8.163'` found the heading), the same way as v16 and v18 (v16.5, v18.5): the trigger's short prompt (renamed
+「毎朝の照合（MACD の逆張り・確定100%・5ペアは1時間足、金は1時間足と15分足、株は銘柄ごとの時間足・火〜土）」) points at `routine/prompt-v19.txt` with its md5
+d7c924b0db7b0653fcf01f3b996f4847; the run writes `git show origin/main:scripts/morning-check/routine/prompt-v19.txt` to a temporary file, checks its md5, reads it
+whole and follows it. The readback of the installed short prompt matched what was sent (compared by eye, not by a program), and its step 1 run in the main session
+gave that md5; `wc -m` printed 90,154 in the session's shell, which sets no locale (it then counts bytes), and 51,325 with `LC_ALL=C.UTF-8` (v18.5's 46,646 was
+counted the second way). The first run that reads key 20261210 is Friday 2026-12-11 00:16 UTC.
 
 ## v18. The five pairs on their 1-hour chart (written 2026-12-08, with signal-alerts v51)
 
