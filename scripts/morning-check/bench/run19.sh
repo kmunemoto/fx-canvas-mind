@@ -10,6 +10,8 @@
 #   the teeth, on the first seed's 100% rows: gold-v12 (96%, v12's id) and gold15-v19 with only the share put back to 0.96 must give differences
 #   rows changed on purpose, on the first seed (scen19.py): gold's '1h' v15 rows and '30min' rows leave every answer as it was; without mkgold15.py's two changes of
 #   the other rows they would not; a '1h' row of v11's id and a '15min' row of v12's id show
+#   the go-live edge (seed 7 whatever the seeds given): the go-live moved onto the bar opened 2026-12-10 10:45 UTC and onto the next one, with the two off-by-one
+#   changes of the comparison as its teeth
 # Needs python3, deno and a scratch PostgreSQL (16 or later) whose user may create databases: MC_PSQL, default "psql -h 127.0.0.1 -p 54361 -U postgres".
 # IT DROPS AND CREATES THE DATABASE mc19g THERE (the tables of schema-v11.sql). Nothing here touches the project's database.
 #   bash run19.sh [SEED ...]        (default: 5 3 1 7)
@@ -58,4 +60,41 @@ echo "-- gold15-v19 with only the share put back to 0.96 (8 places):"
 check "$WORK/g$first" --sql "$WORK/gold15-v19-share096.min.sql" --quiet | grep -E '^gold: ' || true
 echo "== rows changed on purpose (seed $first)"
 python3 -I scen19.py --db mc19g --from "$FROM" --live "$G15_LIVE"
+# The go-live edge (after scen19.py, which needs seed $first's rows loaded). No seed puts an entry on the bar opened at G15_LIVE or the one before it, so the
+# comparison `ot < live_ms` is tried with a go-live moved onto seed 7's entry on the bar opened 2026-12-10 10:45 UTC: LIVE 10:45 must make that entry ok and
+# LIVE 11:00 must make it not_mailable before_go_live, in sim12.ts and in the statement (gold15-v19 with its two G15_LIVE constants, live_ms and end_1h_ms, set
+# to LIVE). Its teeth: `<=` in place of `<` must give differences at 10:45, and the close time `ot + 900000 <` must give differences at 11:00.
+echo "== the go-live edge (seed 7, its entry on the bar opened 2026-12-10 10:45 UTC; keys 20261207 to 20261212)"
+EDGE_BAR=1796899500000
+for live in 1796899500000 1796900400000; do
+  mkdir -p "$WORK/e$live"
+  python3 -I gen_gold19.py 7 "$WORK/e$live" > /dev/null
+  $DENO run -A sim12.ts "$WORK/e$live" "$live" "$live" > /dev/null
+  if [ "$live" = "$EDGE_BAR" ]; then mut=le; else mut=close; fi
+  python3 -I - ../gold15-v19.min.sql "$WORK" "$live" "$G15_LIVE" "$WORK/e$live/expect.json" "$EDGE_BAR" "$mut" <<'PY'
+import json, sys
+src, work, live, g15, expect, edge, mut = sys.argv[1:8]
+t = open(src, encoding="utf-8").read()
+assert t.count(g15) == 2, t.count(g15)
+t = t.replace(g15, live)
+open(f"{work}/gold15-edge{live}.min.sql", "w", encoding="utf-8").write(t)
+old = "case when j2.ot < j2.live_ms then 'before_go_live' end"
+assert t.count(old) == 1, t.count(old)
+new = {"le": "case when j2.ot <= j2.live_ms then 'before_go_live' end", "close": "case when j2.ot + 900000 < j2.live_ms then 'before_go_live' end"}[mut]
+open(f"{work}/gold15-edge{live}-{mut}.min.sql", "w", encoding="utf-8").write(t.replace(old, new))
+e = [x for x in json.load(open(expect)) if x["bar"] == int(edge)]
+want = ("ok", "") if live == edge else ("not_mailable", "before_go_live")
+assert len(e) == 1 and (e[0]["verdict"], e[0]["why"]) == want, e
+print(f"sim: the entry on the bar opened 10:45 with LIVE {live}: {want[0]} {want[1]}".rstrip())
+PY
+  echo "-- gold15-v19 with LIVE $live:"
+  python3 -I check12.py "$WORK/e$live" --kind gold --db mc19g --saturdays --from 20261207 --to 20261212 --live-gold "$live" --end-gold "$live" --load \
+    --sql "$WORK/gold15-edge$live.min.sql" --quiet | grep -E '^gold: '
+  echo "-- the teeth, the same with the comparison changed ($mut), must give differences:"
+  if python3 -I check12.py "$WORK/e$live" --kind gold --db mc19g --saturdays --from 20261207 --to 20261212 --live-gold "$live" --end-gold "$live" \
+    --sql "$WORK/gold15-edge$live-$mut.min.sql" --quiet > "$WORK/edge$live-$mut.out"; then
+    grep -E '^gold: ' "$WORK/edge$live-$mut.out"; echo "the teeth gave no difference"; exit 1
+  fi
+  grep -E '^gold: ' "$WORK/edge$live-$mut.out"
+done
 echo "work files: $WORK"

@@ -5,7 +5,8 @@ slot and no macdx_15min_rows_other_pairs; outside quoted strings no `;` and none
 revoke / copy / call / set / do / execute / merge; the Routine's own check of step 2 (1) of the prompt (the same words with into, user_id, event_id, email, vault,
 cron, auth, pg_, lo_, dblink, http, net.; starts with "with", ends with a newline); and mkgold15.py's changes in place: the 15-minute chart's constants kept
 (900000 fourteen times, '15min' five times, the stored row (XAU/USD, '15min')), no 0.96, no fade96, no v12 id, the '15min' v15 id three times, the '1h' v15 id
-twice (the other rows and the 1-hour rows after the end leave it out), the RUN name 'gold15.sql v19' once, the share 1 eight times.
+twice (the other rows and the 1-hour rows after the end leave it out), the RUN name 'gold15.sql v19' once, the share 1 eight times; and the go-live comparison
+`j2.ot < j2.live_ms` (a bar opened before live_ms is before_go_live) once, as run19.sh's edge step tries it.
 
 usage: python3 -I structure19.py [DIR] [--live MS]      (DIR: the folder of the statements, default ..; --live: G15_LIVE, default 1796895000000)
 Exit 1 on any problem.
@@ -67,6 +68,7 @@ for pat, n in (
     (re.escape(f"a.interval = '1h' and a.rule like 'macdx%' and a.rule <> '{ID1H}'"), 1),
     (r"'gold15\.sql v19'", 1),
     (r"'30min'", 0),
+    (re.escape("case when j2.ot < j2.live_ms then 'before_go_live' end"), 1),
 ):
     if len(re.findall(pat, m)) != n:
         probs.append(f"{pat} x{len(re.findall(pat, m))} (want {n})")

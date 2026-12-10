@@ -88,6 +88,13 @@ before gold's go-live `before_go_live`), and `check12.py OUT --kind gold --load 
     keys, `macdx_1h_rows_after_end_1h` above 0 on the 16 keys whose `'1h'` row closed after G15_LIVE. So the two changes are what keep s1 quiet.
   - s3: a gold `'1h'` row under v11's id (96%) on key 20261215: CHECK `macdx_1h_rows_after_end_1h=1; other_macdx_1h_rule_rows=1`. s4: a gold `'15min'` row under
     v12's id (96%) on key 20261216: CHECK `other_macdx_1h_rule_rows=1`, `macdx_1h_rows_after_end_1h` 0.
+- The go-live edge (run19.sh's last step and one more structure19.py check, added after the review on 2026-12-10, rerun the same day with the whole run19.sh: exit
+  0). No seed has an entry on the bar opened at G15_LIVE (09:30 UTC) or on the one before it (09:15), so the comparison `ot < live_ms` at the go-live was not tried
+  by the steps above. The edge step takes seed 7 (its entry on the bar opened 2026-12-10 10:45 UTC) and moves the go-live onto that bar and onto the next one: sim12.ts
+  with LIVE, and gold15-v19 with its two G15_LIVE constants (live_ms, end_1h_ms) set to LIVE, keys 20261207 to 20261212. LIVE 10:45 (1796899500000): the entry
+  `ok` in sim12.ts, **DIFFS 0** (6 days, 13 lines); LIVE 11:00 (1796900400000): the entry `not_mailable` `before_go_live`, **DIFFS 0**. Its teeth: `ot <= live_ms`
+  at 10:45 gives **DIFFS 1**, and the close time `ot + 900000 < live_ms` at 11:00 gives **DIFFS 2**. structure19.py also counts `case when j2.ot < j2.live_ms then
+  'before_go_live' end` once (with `<=` in its place it reports a problem).
 - Not run: gold15-v19 on the production database (no run of it there yet: the main session's to do, on key 20261210 once it is over, as v18.4); other seeds; the
   statement against Twelve Data's real 15-minute bars (the bench's bars are a random walk); the Routine's whole prompt end to end.
 
@@ -99,7 +106,7 @@ v51 (`signal-alerts-v51-2026-12-08`) last answered at 09:53:00 UTC and v52 (`sig
 written here.)
 
 **Files** (characters as Python counts them; md5 of the bytes): `gold15-v19.sql` 46,832, e1533aa44706d62d54b268a5ce03c0eb; `gold15-v19.min.sql` 24,827,
-77a14f78b1fa9e3d9c8972f4b98e5056; `routine/prompt-v19.txt` 50,981 characters, 6cb298a0ae01bbc36767e26751ec138f. New: `src/mkgold15.py`,
+77a14f78b1fa9e3d9c8972f4b98e5056; `routine/prompt-v19.txt` 51,325 characters, d7c924b0db7b0653fcf01f3b996f4847. New: `src/mkgold15.py`,
 `src/header-gold15-v19.part`, `src/mkprompt19.py`, `bench/structure19.py`, `bench/gen_gold19.py`, `bench/scen19.py`, `bench/run19.sh`; changed: `src/build.sh` (the
 v19 block only). Every other file of this folder: byte for byte as before.
 
@@ -118,12 +125,19 @@ folder; each replacement found exactly as often as expected, a count that does n
   gold15-v19 is not sent, the line limit of an ordinary day from key 20261210 (18, for the two gold 15-minute lines), and 「金の15分足を足した後も」 in what is not
   measured. Also: the Saturday reading's last judgeable Friday bar for 15 minutes (20:30 UTC, as the bench shows: the bar opened 20:45 closes in the weekend window);
   Tuesday 2026-12-15's 「先週金曜」, key 20261211, is a v19 day (prompt-v18 said v18).
+- After the review (2026-12-10), two more: (1) gold15-v19's reading says that one gold `'1h'` macdx row not under the `'1h'` v15 id is counted by two or three
+  counts (gold15-v19's `other_macdx_1h_rule_rows` and gold1h-v17's `other_macdx_1h_rule_rows`; and, when its bar closed after 2026-12-10 09:30 UTC, which is every
+  such row from key 20261211, gold15-v19's `macdx_1h_rows_after_end_1h` too: `late1h` is a part of `othr` there, since end_1h_ms = live_ms; v19.3 s3 shows it), so
+  the report does not add them up and writes such a row once, with the names and values of the counts it is in; (2) the v17 rule's sentence on gold's sends,
+  「日の鍵 20261208 からは gold1h-v17 だけを送る」, became 「日の鍵 20261208・20261209 は gold1h-v17 だけを送る（日の鍵 20261210 からは gold15-v19.min.sql も送る。v19）」
+  (only the text: step 2 (1) chooses the files by START_MS). The SQL did not change.
 - Step 1's and step 2's scripts were run for X = 2026-12-10, 12-11, 12-12 and 12-15 (step 1) and for keys 20261209, 20261210 and 20261211 with the names of each set
   and others (step 2, reading this folder's files instead of `origin/main`, the only change): key 20261209 gave pairs1h-v18, gold1h-v17 and stocks-v16 and refused
   gold15-v19; keys 20261210 and 20261211 gave the four and refused gold30-v15 and pairs4-v15; gold15-v19 filled is 24,831 characters.
 
-**To install** (after this folder reaches main; before the first 00:16 UTC run that reads key 20261210, Friday 2026-12-11 00:16 UTC): update the Routine's short prompt
-the same way as v16 and v18 (v16.5, v18.5) so that it points at `routine/prompt-v19.txt` with its md5 **6cb298a0ae01bbc36767e26751ec138f** (50,981 characters): the
+**To install** (after this folder and docs §8.163 reach main: prompt-v19's list of rules names §8.163, which was not on main when this was written, so first check
+that `git show origin/main:docs/OPERATIONS.md | grep '^### 8.163'` finds the heading; before the first 00:16 UTC run that reads key 20261210, Friday 2026-12-11 00:16
+UTC): update the Routine's short prompt the same way as v16 and v18 (v16.5, v18.5) so that it points at `routine/prompt-v19.txt` with its md5 **d7c924b0db7b0653fcf01f3b996f4847** (51,325 characters): the
 run writes `git show origin/main:scripts/morning-check/routine/prompt-v19.txt` to a temporary file, checks its md5, reads it whole and follows it, and when the md5
 differs or the file cannot be read, reports that and checks nothing; the rules the short prompt keeps (read-only, no user_id / e-mail / event_id, no cron.job
 command or vault, no docs, git fetch / show only, the Routine unchanged, no workflows, say what was not measured) stay as they are. Until it is installed, the

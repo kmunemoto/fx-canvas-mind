@@ -1,7 +1,8 @@
 """prompt-v19 from prompt-v18 (README v19.5): gold's MACD fade judged and mailed on its 15-minute chart beside its 1-hour chart (signal-alerts v52, the owner
 2026-12-10: 「金の命令の判断15分足も追加して」, not measured first): gold15-v19 in step 2's list and in the day sets from key 20261210 (V20_FROM), its RUN row,
-its reading (and the reading of key 20261210), its place in step 3's order and in (d), its bar length, step 5's interval, and the report's lines. Everything
-else stays byte for byte. Each replacement found exactly the counted number of times; a count that does not match stops it and writes nothing.
+its reading (and the reading of key 20261210), its place in step 3's order and in (d), its bar length, step 5's interval, and the report's lines; the note that one stray gold '1h' row
+(not the '1h' v15 id) is counted by two or three of the counts (gold15-v19's other rows and 1-hour rows after the end, gold1h-v17's other rows), so the report writes it
+once; and the v17 rule's sentence on gold's sends (gold1h-v17 alone on keys 20261208 and 20261209 only). Everything else stays byte for byte. Each replacement found exactly the counted number of times; a count that does not match stops it and writes nothing.
 usage: python3 -I mkprompt19.py IN OUT"""
 import sys
 
@@ -37,6 +38,10 @@ rep("見る決まり（docs の v41・v43 を出した記録と §8.158・§8.15
     "日の鍵 20261210 からは、金は gold1h-v17.min.sql と gold15-v19.min.sql の両方を送る（下の「金の15分足〈gold15-v19〉の読み方」）。"
     "金の15分足の100%の決まりは、まだ何も測っていない（メールにも画面にもそう書いてある）。\n")
 
+# 2b. the v17 rule's sentence on gold's sends: true for keys 20261208 and 20261209 only (from key 20261210 gold15-v19 is sent too)
+rep("日の鍵 20261208 からは gold1h-v17 だけを送る。",
+    "日の鍵 20261208・20261209 は gold1h-v17 だけを送る（日の鍵 20261210 からは gold15-v19.min.sql も送る。v19）。")
+
 # 3. which statements for which day (the rules' list)
 rep("START_MS が 1796763600000 以上（日の鍵 20261209 以後。v18）なら pairs1h-v18・gold1h-v17・stocks-v16。",
     "START_MS が 1796850000000 以上（日の鍵 20261210 以後。v19）なら pairs1h-v18・gold1h-v17・gold15-v19・stocks-v16。"
@@ -55,7 +60,10 @@ rep("\n金の30分足（gold30-v14。日の鍵 20261202 から）の読み方（
     "・switch_gap_bars と switch_overlap_bars は、どの日も 0 のはず（end_1h_utc が go_live_utc と同じなので。0 でなければ見つけたこととして書く）。\n"
     "・other_macdx_1h_rule_rows（金の '1h'・'15min' の macdx の行のうち、'15min' の15分足の v15 の ID の行でも、'1h' の1時間足の v15 の ID の行〈gold1h-v17 が数え直す行〉でもないもの。96% の ID の行も入る。名前は前の版のまま）と、"
     "macdx_1h_rows_after_end_1h（金の '1h' の macdx の行のうち、1時間足の v15 の ID でなく、2026-12-10 09:30 UTC より後に確定したもの）は、どの日も 0 でなければ見つけたこととして書く。"
-    "金は1時間足と15分足の両方で判定するので、金の1時間足の v15 の行は、どちらの数にも入らない（食い違いではない）。金の '30min' の行は、gold15-v19 は数えない（gold1h-v17 の other_macdx_1h_rule_rows が数える）。\n"
+    "金は1時間足と15分足の両方で判定するので、金の1時間足の v15 の行は、どちらの数にも入らない（食い違いではない）。金の '30min' の行は、gold15-v19 は数えない（gold1h-v17 の other_macdx_1h_rule_rows が数える）。"
+    "金の '1h' の macdx の行で1時間足の v15 の ID でないものは、gold15-v19 の other_macdx_1h_rule_rows と gold1h-v17 の other_macdx_1h_rule_rows の両方に入り、"
+    "そのうち 2026-12-10 09:30 UTC より後に確定したもの（日の鍵 20261211 からは全部）は gold15-v19 の macdx_1h_rows_after_end_1h にも入る（同じ行を2つか3つの数で数える）。"
+    "報告では数を足し合わせず、同じ行は1つの見つけたこととして、入った数の名前と値を添えて書く。\n"
     "・gold15-v19 の購読は金の '15min' の macdx の行だけを数える（'1h' の行は gold1h-v17 が数える）。"
     "確定から送るまでの秒数（lag）は、約1分〜14分の間のはず（確定の1分後から次の足の確定までの読みで判定するため。本番ではまだ見ていない。数字はそのまま書く）。\n"
     "・金の15分足を足した日（日の鍵 20261210）の読み方: v51 の最後の答えは 2026-12-10 09:53:00 UTC、v52 の最初の答えは 09:54:00 UTC で、v52 が最初に判定した金の15分足は 09:30 UTC に始まる足（09:45 UTC に確定）。"
@@ -134,7 +142,8 @@ rep("「5ペアの新しい形（1時間足・確定100%・逆張り）の判定
 rep("5ペアを1時間足にした後も、何も測っていない）",
     "5ペアを1時間足にした後も、金の15分足を足した後も、何も測っていない）")
 
-for left in ("（日の鍵 20261209 以後。v18）", "・日の鍵 20261209 以後（v18）", "例: 日の鍵 20261209 以後は", "20261211〈v18 の日〉", "else: send = ('pairs1h-v18', 'gold1h-v17', 'stocks-v16')"):
+for left in ("（日の鍵 20261209 以後。v18）", "・日の鍵 20261209 以後（v18）", "例: 日の鍵 20261209 以後は", "20261211〈v18 の日〉", "else: send = ('pairs1h-v18', 'gold1h-v17', 'stocks-v16')",
+             "日の鍵 20261208 からは gold1h-v17 だけを送る"):
     if left in s:
         sys.exit(f"left: {left!r}")
 with open(out, "w", encoding="utf-8") as o:
