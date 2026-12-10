@@ -100,8 +100,9 @@ before gold's go-live `before_go_live`), and `check12.py OUT --kind gold --load 
   Routine sends the newline too, as cat shows it), `range_is_one_gmo_day` true, go-live and end 2026-12-10 09:30. SUMMARY OK: the stored row 1,056 bars (899
   before the day), 96 bars in the day, 96 windows, 7 band bars, 5 expected entries, all 5 `not_mailable` `before_go_live`, mail rows 0, subscriptions 1, other
   macdx rows 0, switch gap and overlap 0. No row of `signal_alerts` was there to match (gold 15-minute mails start with key 20261210).
-- Not run: gold15-v19 on production on a day with gold 15-minute mails (the first is key 20261210, read by the Routine on 2026-12-11); other seeds; the
-  Routine's whole prompt end to end.
+- Not run: gold15-v19 on production on a day on which v52 judged gold's 15-minute chart (the first is key 20261210; at 15:25 UTC that day no gold 15-minute
+  row of `signal_alerts` was there yet, so whether that day has a gold 15-minute mail is not known; the Routine reads that key on 2026-12-11 00:16 UTC with
+  gold15-v19 only if prompt-v19 is installed by then, v19.5); other seeds; the Routine's whole prompt end to end.
 
 ### v19.4 The go-live constant, files and md5
 
