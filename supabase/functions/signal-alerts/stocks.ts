@@ -178,6 +178,21 @@ export const STOCKMACD_CHART_CHOSEN: Readonly<Record<string, string>> = {};
 export const STOCKMACD_DEFAULT_CHART: StockmacdChart = "1h";
 // v53: the day the owner chose it for every share (the mail's item 10 says it), UTC
 export const STOCKMACD_DEFAULT_CHOSEN = "2026-12-11";
+// v53 (the review of 2026-12-11): the UTC day v53 starts. A share's daily note (signal_alert_stocks: the newest bar's
+// open and the count of its closed bars, which the screen compares with 600 and labels with the share's chart) is
+// written once a UTC day (stockNoteDue); on this day v52 had already noted the Tokyo shares on their v52 charts (5-,
+// 15- or 30-minute bars for every share but the six on 1-hour bars) before v53 started, and nothing in a note says
+// which chart it counted. So on this one day every read writes the share's note again, on its 1-hour bars; from the
+// next UTC day on, once a day as before. It must be the deploy's UTC day: if the deploy moves to another day, this
+// moves with it (and so do STOCKMACD_DEFAULT_CHOSEN and the screen's dates)
+export const STOCKMACD_NOTES_REDONE_ON = "2026-12-11";
+// v42 (spec 2.3, 4.2): whether a read at `nowMs` writes the share's daily note, given the stored note's noted_at
+// (epoch ms as the run keeps it, or its ISO text; null: none): when there is none or it is of another UTC day than
+// `nowMs`'s. v53: and at every read on STOCKMACD_NOTES_REDONE_ON
+export const stockNoteDue = (notedAt: number | string | null, nowMs: number): boolean => {
+  const day = new Date(nowMs).toISOString().slice(0, 10);
+  return notedAt === null || new Date(notedAt).toISOString().slice(0, 10) !== day || day === STOCKMACD_NOTES_REDONE_ON;
+};
 // A share's chart: its entry in STOCKMACD_CHART_OF, else the 15-minute one (the map's own entries only, so no name
 // of Object.prototype reads as a share's). v53: else STOCKMACD_DEFAULT_CHART, the 1-hour one, so every share's, the
 // 22's and any share of the search's

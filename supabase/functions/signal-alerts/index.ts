@@ -171,6 +171,7 @@ import {
   stockCloseDue,
   stockFadeClose,
   stockNameClean,
+  stockNoteDue,
   stockSweepOf,
   stockmacdChartOf,
   type StockBar,
@@ -2049,7 +2050,6 @@ Deno.serve(async (req: Request) => {
       // v42 (spec 2.3, 4.2): the daily notes kept while the loop reads (one a share a UTC day, whatever the instance: the
       // day is the stored noted_at's), written in one request after it
       const notes: JsonRecord[] = [];
-      const noteDay = new Date(nowMs).toISOString().slice(0, 10);
       // The fade on one share at a read whose newest closed bar is to be
       // judged (`closed`: its closed bars, oldest first; `newest`: the newest
       // of them): (1) not fresh (it ended more than STOCK_FRESH_MS ago):
@@ -2158,9 +2158,12 @@ Deno.serve(async (req: Request) => {
         // open of the newest bar Yahoo gave and the count of its closed bars
         // (stockSweepOf gives no closed bars for noSession, so the count is
         // taken from got.bars); none when the stored rows were not read
+        // (v53: and at every read on the day v53 starts, stocks.ts
+        // STOCKMACD_NOTES_REDONE_ON, so a note v52 wrote that day on a share's
+        // v52 chart is counted again on its 1-hour bars: stockNoteDue)
         if (stored && got.bars.length > 0) {
           const notedAt = stored.get(sym)?.notedAt ?? null;
-          if (notedAt === null || new Date(notedAt).toISOString().slice(0, 10) !== noteDay) {
+          if (stockNoteDue(notedAt, nowMs)) {
             notes.push({
               pair: sym,
               last_bar_at: new Date(got.bars[got.bars.length - 1].open_ms).toISOString(),

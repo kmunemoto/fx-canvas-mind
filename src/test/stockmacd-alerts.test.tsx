@@ -59,6 +59,7 @@ import {
   STOCKMACD_CHART_CHOSEN,
   STOCKMACD_DEFAULT_CHART,
   STOCKMACD_DEFAULT_CHOSEN,
+  STOCKMACD_NOTES_REDONE_ON,
   STOCKMACD_FADE_VERSION_OF,
   STOCKMACD_INTERVALS,
   STOCKMACD_PAIRS,
@@ -80,6 +81,7 @@ import {
   stockFadeClose,
   stockNameClean,
   stockNameOf,
+  stockNoteDue,
   stockSweepOf,
   stockmacdChartOf,
   stockmacdRuleId,
@@ -2656,6 +2658,21 @@ describe("v42 the stock MACD tab: the count, the search, the refusals and the ow
     expect(screen.getByTestId(`stockmacd-stale-${OWN}`).textContent).toBe("The newest bar the app could read from Yahoo is from 2026-11-11 (Japan time)");
     expect(screen.getByTestId(`stockmacd-short-${OWN}`).textContent).toBe("412 15-minute bars could be read from Yahoo; not judged until there are 600");
     expect(cell("7203.T").textContent).toBe("7203.TToyota Motor");
+    // (the 15分足 / 15-minute pins above are a block with no `charts`, as a v42 server sent it.) v53: the block as the
+    // function sends it, every share of `pairs` with its chart ("1h"): the short-bars note names the 1-hour bars
+    cleanup();
+    const v53 = () =>
+      status(
+        block({ pairs: [...STOCKMACD_PAIRS, OWN], charts: Object.fromEntries([...STOCKMACD_PAIRS, OWN].map((p) => [p, stockmacdChartOf(p)])), followed: 24, shares: { [OWN]: share({ bars: 412 }) } }),
+        [OWN],
+      );
+    render(<SignalAlertSettings call={async () => v53()} loadSearch={async () => []} />);
+    await open();
+    expect(screen.getByTestId(`stockmacd-short-${OWN}`).textContent).toBe("Yahoo から読めた1時間足が412本で、600本に届くまで判定しません");
+    cleanup();
+    rtlRender(<LocaleProvider initial="en"><SignalAlertSettings call={async () => v53()} loadSearch={async () => []} /></LocaleProvider>);
+    await open();
+    expect(screen.getByTestId(`stockmacd-short-${OWN}`).textContent).toBe("412 1-hour bars could be read from Yahoo; not judged until there are 600");
   });
 
   it("untick: the own share's box sends set off; the answer no longer has it, so its row leaves the table", async () => {
@@ -4652,6 +4669,32 @@ describe("v41 the shares' run: the real index.ts replayed over fake tables (spec
       // PostgREST does)
       expect(world.stockWriteAsks).toEqual(Array(2).fill("?on_conflict=pair resolution=merge-duplicates,return=minimal"));
       clean();
+    });
+
+    it("v53 stockNoteDue: none stored or another UTC day, a note; the same UTC day, none; on STOCKMACD_NOTES_REDONE_ON (the day v53 starts), a note at every read, even over one written that day", () => {
+      expect(STOCKMACD_NOTES_REDONE_ON).toBe("2026-12-11");
+      expect(STOCKMACD_NOTES_REDONE_ON).toBe(STOCKMACD_DEFAULT_CHOSEN);
+      const at = (s: string) => Date.parse(s);
+      // an ordinary day: once
+      expect(stockNoteDue(null, at("2026-12-10T04:00:30Z"))).toBe(true);
+      expect(stockNoteDue("2026-12-09T00:15:30.000Z", at("2026-12-10T04:00:30Z"))).toBe(true);
+      expect(stockNoteDue("2026-12-10T00:15:30.000Z", at("2026-12-10T04:00:30Z"))).toBe(false);
+      expect(stockNoteDue("2026-12-14T01:00:30.000Z", at("2026-12-14T06:30:30Z"))).toBe(false);
+      // the day v53 starts: a note v52 wrote at 00:15 UTC on a share's 15-minute bars is written again on the 1-hour
+      // ones, and every later read that day writes it again
+      expect(stockNoteDue("2026-12-11T00:15:30.000Z", at("2026-12-11T04:00:30Z"))).toBe(true);
+      expect(stockNoteDue("2026-12-11T04:00:30.000Z", at("2026-12-11T05:00:30Z"))).toBe(true);
+      expect(stockNoteDue(null, at("2026-12-11T05:00:30Z"))).toBe(true);
+      // the run keeps noted_at as epoch ms (index.ts readStored): the same answers
+      expect(stockNoteDue(at("2026-12-10T00:15:30Z"), at("2026-12-10T04:00:30Z"))).toBe(false);
+      expect(stockNoteDue(at("2026-12-11T00:15:30Z"), at("2026-12-11T04:00:30Z"))).toBe(true);
+      // the UTC day is the note's and the read's (00:00 UTC on 12-12 is another day)
+      expect(stockNoteDue("2026-12-11T20:00:30.000Z", at("2026-12-12T00:00:30Z"))).toBe(true);
+      expect(stockNoteDue("2026-12-12T00:00:30.000Z", at("2026-12-12T00:30:30Z"))).toBe(false);
+      // the run decides by it (index.ts: no day of its own)
+      const run = readFileSync("supabase/functions/signal-alerts/index.ts", "utf8");
+      expect(run).toContain("if (stockNoteDue(notedAt, nowMs)) {");
+      expect(run).not.toContain("noteDay");
     });
 
     it("a failing note write leaves the judgment as it was (logged without its URL); a failing read of signal_alert_stocks: the code alone in the mail, no note, the judgment as it was", async () => {
