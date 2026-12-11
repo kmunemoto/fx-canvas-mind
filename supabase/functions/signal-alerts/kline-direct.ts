@@ -37,7 +37,8 @@ export interface KeptSum {
 // charts read their kept day files as v40 to v42 did, index.ts preload).
 // v52 (gold's MACD fade on '15min' too, macdhChartsOf): still none; gold's
 // bars are Twelve Data's, and this read is GMO's 5-minute bars only. v53
-// (every pair and gold on '1h' only): still none
+// (every pair and gold on '1h' only): still none. v54 (gold on '30min', the
+// five pairs on '1h'): still none
 export const isKlineDirectChart = (pair: unknown, interval: unknown): boolean =>
   interval === "5min" && isMacdhChart(pair, interval);
 
