@@ -36,6 +36,7 @@
 // every share's '15min' row. Nothing of v53 is measured.
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach, afterEach } from "vitest";
 import { readFileSync, readdirSync, statSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { render as rtlRender, screen, fireEvent, waitFor, act, cleanup, type RenderResult } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { LocaleProvider } from "@/lib/i18n";
@@ -1367,6 +1368,46 @@ describe("v45 the 30-minute chart: 8306.T, 7203.T and MSFT (stocks.ts STOCKMACD_
       for (const lang of ["ja", "en"] as const) expect(() => renderStockMail(sig(sym, iv, "2026-11-16T04:30:00Z", len * MIN), lang), `${sym} ${iv}`).toThrow(`the stock MACD email: ${sym} is not judged on "${iv}" (its chart is 1h)`);
     }
   });
+
+  // v54 (the owner, 2026-12-11: 「やっぱり金は30分足で判断して」): only gold's fade moved (to its 30-minute bars); the
+  // shares' mails are v53's byte for byte. The digests (sha-256 of the subject, a newline and the text, the first 16
+  // hex digits) were taken from v53's code (f0ee979's indicators.ts and stocks.ts) on these same signals: eight shares
+  // (four Tokyo ones, one at the lunch break, one at the closing auction; four US ones, one at New York's last bar), a
+  // BUY and a SELL each, ja and en, on their 1-hour bars (the made wave's entries, no real price)
+  it("v54: the shares' mails are v53's byte for byte (the digests of v53's code)", () => {
+    const V53_SHARE_MAILS: Record<string, string> = {
+      "4063.T BUY ja": "3fcaf71d69e90db5", "4063.T BUY en": "4a6a709c91b0b0d2", "4063.T SELL ja": "958f3d8823a58aa4", "4063.T SELL en": "a75ef0f2815c5618",
+      "7203.T BUY ja": "f6dc00f65c6ddc33", "7203.T BUY en": "f5ec521698fb6f52", "7203.T SELL ja": "c7c3fbf0b7141c40", "7203.T SELL en": "062976ee3bb5d077",
+      "8306.T BUY ja": "0865ae26c6081bee", "8306.T BUY en": "efd340eededf162f", "8306.T SELL ja": "c6ff16f218fa5e7d", "8306.T SELL en": "86ddcaa31f683b48",
+      "9983.T BUY ja": "ac1e7e87143b90f1", "9983.T BUY en": "40e8d160b440621f", "9983.T SELL ja": "30e9ae4530f70c1b", "9983.T SELL en": "1f24816923ac6f55",
+      "AAPL BUY ja": "292af8796f424fb6", "AAPL BUY en": "e1c0b5afd40d0a44", "AAPL SELL ja": "763ceb66ac5e1f59", "AAPL SELL en": "d2ace3a9ed7eed75",
+      "TSLA BUY ja": "0ac802cde1af75a8", "TSLA BUY en": "9e01107179b89a07", "TSLA SELL ja": "67eccacf142301c3", "TSLA SELL en": "de021fe64923b9c5",
+      "MSFT BUY ja": "05dc90def4bfb1da", "MSFT BUY en": "461e4b63785c182a", "MSFT SELL ja": "c89e41391c8cb1aa", "MSFT SELL en": "ee7d433a428df483",
+      "NVDA BUY ja": "c47502f0590cb476", "NVDA BUY en": "84368dc1a1bff243", "NVDA SELL ja": "2adde922e27dbc8c", "NVDA SELL en": "35762ca711883211",
+    };
+    const digest = (m: { subject: string; text: string }) => createHash("sha256").update(`${m.subject}\n${m.text}`).digest("hex").slice(0, 16);
+    const cases: Array<[string, string]> = [
+      ["4063.T", "2026-11-16T04:00:00Z"],
+      ["7203.T", "2026-11-16T02:00:00Z"],
+      ["8306.T", "2026-11-16T06:00:00Z"],
+      ["9983.T", "2026-11-16T00:00:00Z"],
+      ["AAPL", "2026-11-16T18:30:00Z"],
+      ["TSLA", "2026-11-16T20:30:00Z"],
+      ["MSFT", "2026-11-16T14:30:00Z"],
+      ["NVDA", "2026-11-16T16:30:00Z"],
+    ];
+    const got: Record<string, string> = {};
+    for (const [sym, open] of cases) {
+      const o = at(open);
+      for (const i of [F_BUY, F_SELL]) {
+        const sig = fadeSignal("stockmacd", sym, "1h", fEntryAt(i)!, { openMs: o, closeMs: stockBarEnd(sym, o, null, "1h"), close: 100.5, price: 100.5 });
+        for (const lang of ["ja", "en"] as const) got[`${sym} ${sig.side} ${lang}`] = digest(renderStockMail(sig, lang));
+      }
+    }
+    expect(got).toEqual(V53_SHARE_MAILS);
+    // (the signals are a BUY and a SELL, so the 32 digests are all there)
+    expect(Object.keys(got)).toHaveLength(32);
+  });
 });
 
 describe("v41 the share bars the fade's tests stand on (found with the shared code)", () => {
@@ -2011,7 +2052,7 @@ describe("#391 the shares' run and the database", () => {
     const fn = readFileSync("supabase/functions/signal-alerts/index.ts", "utf8");
     // (v40: the MACD email, the shares' too, is the fade; v41 on 15-minute bars; v42 on any share, up to 50; v43 moved
     // the five pairs' fade to 5-minute bars, the shares' as v42)
-    expect(fn).toContain('const FUNCTION_VERSION = "signal-alerts-v53-2026-12-11";');
+    expect(fn).toContain('const FUNCTION_VERSION = "signal-alerts-v54-2026-12-11";');
     // v42 (research/allstocks-prod-spec.md 4.2): the '15min' rows, paged by key
     expect(fn).toContain(
       "`signal_alert_subscriptions?rule=eq.stockmacd&interval=eq.15min&select=id,user_id,pair,interval,lang,rule&order=id.asc&limit=1000${after === null ? \"\" : `&id=gt.${encodeURIComponent(after)}`}`",
@@ -3361,7 +3402,7 @@ describe("v41 the shares' run: the real index.ts replayed over fake tables (spec
     world.failPlanFor.add("userB");
     const s0 = await fresh(after(I_BUY, 0));
     expect(s0).toMatchObject({ ok: true, mode: "stocks", subscriptions: 2, sent: 1, not_allowed: 1 });
-    expect(String(s0.version)).toMatch(/^signal-alerts-v53-/);
+    expect(String(s0.version)).toMatch(/^signal-alerts-v54-/);
     // (the follower whose lookup failed got no row: said, with no name)
     expect(readOf(s0)).toMatchObject({
       pair: SYM, due: iso(closeOf(I_BUY)), bars: I_BUY + 1, newest: dt(times[I_BUY]), close: closes[I_BUY], judged: true, signals: ["stockmacd:BUY"],
@@ -4624,7 +4665,7 @@ describe("v41 the shares' run: the real index.ts replayed over fake tables (spec
         world.subsFailAt = failAt;
         world.subsNotListAt = notListAt;
         const s = await fresh(after(I_BUY, 0));
-        expect(s, `${failAt} ${notListAt}`).toEqual({ ok: false, mode: "stocks", version: "signal-alerts-v53-2026-12-11", email_configured: true, error: "subscriptions_unread", took_ms: 0 });
+        expect(s, `${failAt} ${notListAt}`).toEqual({ ok: false, mode: "stocks", version: "signal-alerts-v54-2026-12-11", email_configured: true, error: "subscriptions_unread", took_ms: 0 });
         expect(world.yahoo).toEqual([]);
         expect(world.log.filter((x) => x.includes("signal_alert_stocks"))).toEqual([]);
         expect(world.sent).toEqual([]);

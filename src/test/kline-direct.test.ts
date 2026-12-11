@@ -213,7 +213,11 @@ describe("v43 kline-direct.ts: the index's rows and the charts read this way", (
     // EUR/JPY's 5-minute chart off already
     const five = ["USD/JPY", "AUD/USD", "EUR/JPY", "AUD/JPY", "EUR/USD"];
     expect([...five].sort()).toEqual(MACDH_PAIRS.filter((p) => p !== "XAU/USD").sort());
-    for (const p of MACDH_PAIRS) expect(MACDH_INTERVAL_OF[p], p).toBe("1h");
+    // (v54, the owner, 2026-12-11: 「やっぱり金は30分足で判断して」: gold's on '30min', Twelve Data's bars, not GMO's; v51 to
+    // v53: every one '1h')
+    for (const p of MACDH_PAIRS) expect(MACDH_INTERVAL_OF[p], p).toBe(p === "XAU/USD" ? "30min" : "1h");
+    expect(isMacdhChart("XAU/USD", "30min")).toBe(true);
+    expect(isMacdhChart("XAU/USD", "1h")).toBe(false);
     for (const p of [...MACDH_PAIRS, "GBP/JPY", "NZD/USD", "EUR/GBP", "USD/CAD", "XAU/USD", "AAPL", "4063.T"]) {
       for (const iv of [...INDICATOR_INTERVALS, "1min", "5m", "5MIN"]) {
         expect(isKlineDirectChart(p, iv), `${p} ${iv}`).toBe(false);

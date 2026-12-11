@@ -44,6 +44,19 @@
 // judged, nobody is mailed from them and nothing is written under N15 for gold; set, set_many and the test mail refuse or
 // leave out gold's '15min'. Every '1h' mail, the five pairs' and gold's, is byte for byte v52's and v51's (pinned below
 // by the sha-256 of each mail as v52's code, 4128e3e, and v51's, 337812e, rendered it). Nothing of v53 is measured.
+// v54 (the owner, 2026-12-11: 「やっぱり金は30分足で判断して」, not measured first, as CLAUDE.md says for a change of the
+// emails' timeframe): gold judged and mailed on its 30-minute chart only, as in v48 and v49 (MACDH_INTERVAL_OF
+// "30min"; MACDH_MORE_CHARTS_OF still empty): Twelve Data's own 30-minute series (its '30min' row of
+// live_chart_fallback, else read with interval=30min), from a minute after each half-hour close to 20 minutes after it
+// (freshFor("30min")), under v49's '30min' id (N30). Its mail is v49's 30-minute mail, byte for byte (pinned below by the
+// sha-256 of each mail as v49's code, 81a413f, rendered it): item 8's window 1 to 20 minutes, item 10's 30-minute chart,
+// item 11 v48's bars' sentence (Twelve Data's 30-minute series; the app's 30-minute gold chart made of its 15-minute
+// bars, two to a bar, not checked to be the same bars). The scenarios of gold's chart stand on the 30-minute grid again
+// (GOLD_IV); v53's gold 1-hour scenarios and v52's gold 15-minute ones are kept turned round: gold's '1h' and '15min'
+// 'macdx' rows make no follower, those charts are not read for the fade nor judged, nobody is mailed from them and
+// nothing is written under N1H or N15 for gold; set, set_many and the test mail refuse or leave them out. The five pairs'
+// '1h' mails are byte for byte v53's (and v52's and v51's). No other rule is offered gold's 30-minute chart. Nothing of
+// v54 is measured.
 //
 // Three parts. The first holds what indicators.ts gives for it to the spec: the ids, the price in (ridePaidAt, kept
 // from v9: its checks moved here from the v9 ride's tests, deleted with the ride), the signal and its row, each mail
@@ -81,6 +94,7 @@ import {
   rideSignalTag,
   signalRow,
   signalRuleId,
+  twelveCloseDue,
   type IndicatorSignal,
 } from "../../supabase/functions/signal-alerts/indicators";
 import { FADE_SHARE, fadeCloseEntryAt, fadeRuleId, type FadeEntry } from "../../supabase/functions/_shared/macd-fade";
@@ -88,7 +102,7 @@ import { FADE_NOT_MEASURED, fadeMeasuredLine } from "../../supabase/functions/_s
 import { jstDayKey, type QuoteCandle } from "../../supabase/functions/track-outcomes/quotes";
 import { fetchRecentQuotes } from "../../supabase/functions/analyze/price-source";
 import { APP_URL, renderTestMail } from "../../supabase/functions/signal-alerts/logic";
-import { HISTORY_BARS } from "../../supabase/functions/live-chart/logic";
+import { HISTORY_BARS, TWELVE_BUILT, isTwelveServed, twelveSourceOf } from "../../supabase/functions/live-chart/logic";
 import { isKlineDirectChart } from "../../supabase/functions/signal-alerts/kline-direct";
 
 const H = 3_600_000;
@@ -117,7 +131,8 @@ const V14 = "macdx_12_26_9_w600_30min_fade96of120_in_v14";
 // the pairs' rows written in v49 and v50), N30 none since v50. v52: N15 is written again, gold's 15-minute chart's (the
 // id EUR/JPY's rows held in v49 and v50: a row's pair tells them apart). v53: N15 written no more (gold's 15-minute
 // chart cancelled; kept for the rows written under it, EUR/JPY's in v49 and v50 and gold's in v52); N1H the one id in
-// force
+// force. v54: N30 written again, gold's (its rows of v49, 2026-12-06 and 07, under the same rule); N1H the five pairs'
+// (gold's rows of v50 to v53 are kept under it)
 const N5 = "macdx_12_26_9_w600_5min_fade100of120_in_v15";
 const N15 = "macdx_12_26_9_w600_15min_fade100of120_in_v15";
 const N30 = "macdx_12_26_9_w600_30min_fade100of120_in_v15";
@@ -125,7 +140,8 @@ const N1H = "macdx_12_26_9_w600_1h_fade100of120_in_v15";
 
 // ---- the bars: 2,600 bars of a yen pair over the hours the market is open (shut Friday 21:00 to Sunday 22:00 UTC), on
 // the 5-minute grid (`times`, v43's chart of the pairs: USD/JPY's and EUR/JPY's), the 15-minute grid (`qtimes`, read for
-// 'emarm') and the 1-hour grid (`htimes`, gold's), the same closes on each
+// 'emarm') and the 1-hour grid (`htimes`, gold's; v51: the pairs' too; v54: gold's on the 30-minute grid, `ttimes`,
+// below), the same closes on each
 // (the waves of the #339 / #353 blocks of indicator-alerts.test.tsx, rounded as the chart draws a yen pair);
 // gold the same waves at gold's size, rounded to cents. A bar opens at the close before it and has no wick. The entries
 // the scenarios stand on are found below with the shared code (by index, so the same on both grids)
@@ -144,16 +160,22 @@ const gridOf = (step: number) => {
 const times = gridOf(STEP);
 const qtimes = gridOf(15 * MIN);
 const htimes = gridOf(H);
-// v48: the 30-minute grid, gold's (v50: no chart's; kept for v48 and v49's checks below)
+// v48: the 30-minute grid, gold's (v50 to v53: no chart's; v54: gold's again)
 const ttimes = gridOf(T30);
 // v50 (the owner, 2026-12-07: 「金の判断して1時間足にして」): gold's chart, its 1-hour chart again (as up to v47): its
-// interval, its bar's length and its grid, which the scenarios and the fakes below use
-const GOLD_IV = "1h";
-const GSTEP = H;
-const gtimes = htimes;
+// interval, its bar's length and its grid, which the scenarios and the fakes below use. v54 (the owner, 2026-12-11:
+// 「やっぱり金は30分足で判断して」): its 30-minute chart again, as in v48 and v49
+const GOLD_IV = "30min";
+const GSTEP = T30;
+const gtimes = ttimes;
+// v54: gold's 1-hour chart (v40 to v47's and v50 to v53's), no 'macdx' chart: kept for the scenarios that show it is
+// neither read for the fade nor judged nor mailed
+const GOLD_IV1H = "1h";
+const GSTEP1H = H;
+const gtimes1h = htimes;
 // v52 (the owner, 2026-12-10: 「金の命令の判断15分足も追加して」): gold's second chart, its 15-minute one (the 15-minute
 // grid, `qtimes`), beside the 1-hour one above. v53 (the owner, 2026-12-11: 「金の15分足取り消して」): no 'macdx' chart;
-// kept for the scenarios that show it is neither read for the fade nor judged nor mailed
+// kept for the scenarios that show it is neither read for the fade nor judged nor mailed (v54: still none)
 const GOLD_IV15 = "15min";
 const GSTEP15 = 15 * MIN;
 const gtimes15 = qtimes;
@@ -209,6 +231,12 @@ describe("v43 the bars the scenarios stand on (found with the shared code)", () 
     // 1-hour grid again (each with the next bar an hour on, held above with the pairs')
     for (const i of [G_SELL, G_BUY]) expect(ttimes[i + 1] - ttimes[i], `bar ${i}`).toBe(T30);
     for (const i of [G_SELL, G_BUY]) expect(htimes[i + 1] - htimes[i], `bar ${i}`).toBe(H);
+    // v54: gold's chart the 30-minute grid again (GOLD_IV): the bar before each 30 minutes back too, on a weekday:
+    // G_SELL closes Thursday 2026-07-30 06:30 UTC (a half hour), G_BUY Wednesday 2026-08-05 17:00 UTC (a full hour)
+    expect([GOLD_IV, GSTEP, gtimes]).toEqual(["30min", T30, ttimes]);
+    for (const i of [G_SELL, G_BUY]) expect(ttimes[i] - ttimes[i - 1], `bar ${i}`).toBe(T30);
+    expect([iso(ttimes[G_SELL] + T30), iso(ttimes[G_BUY] + T30)]).toEqual(["2026-07-30T06:30:00.000Z", "2026-08-05T17:00:00.000Z"]);
+    expect([new Date(ttimes[G_SELL]).getUTCDay(), new Date(ttimes[G_BUY]).getUTCDay()]).toEqual([4, 3]);
     // v52: and on its 15-minute grid (gold's second chart), each with the next bar 15 minutes on and the bar before 15
     // minutes back, on a weekday: G_SELL closes Wednesday 2026-07-15 15:15 UTC, G_BUY Friday 2026-07-17 20:00 UTC (a full
     // hour, before the 21:00 pause)
@@ -240,7 +268,7 @@ const RIDE_ID = /^(?:macdx|stockmacd)_.*_(?:touch|ride)(\d+)to(\d+)of120_(in|at|
 const FADE_ID = /^(?:macdx|stockmacd)_.*_fade(\d+)(?:tp[0-9a-z]+)?of120_in_/;
 
 describe("v43 the ids and the charts, per pair (spec 3.2 items 1 to 4, 3.6 and 3.7)", () => {
-  it("v49: the ids, built from the constants through macdhRuleId: one version, 15, and the 100% tag on every chart (the five pairs' 5-minute and EUR/JPY's 15-minute, gold's 30-minute, '1h' still built; v50: gold's '1h', '30min' still built; v51: the five pairs' and gold's '1h', '5min', '15min' and '30min' still built); none is an id written up to v48 (v43's v13, v41's v12, v48's v14, v40's v11, all 96%)", () => {
+  it("v49: the ids, built from the constants through macdhRuleId: one version, 15, and the 100% tag on every chart (the five pairs' 5-minute and EUR/JPY's 15-minute, gold's 30-minute, '1h' still built; v50: gold's '1h', '30min' still built; v51: the five pairs' and gold's '1h', '5min', '15min' and '30min' still built; v54: gold's '30min' and the five pairs' '1h', '5min' and '15min' still built); none is an id written up to v48 (v43's v13, v41's v12, v48's v14, v40's v11, all 96%)", () => {
     expect(MACDH_FADE_VERSION_OF).toEqual({ "5min": 15, "15min": 15, "30min": 15, "1h": 15 });
     expect(macdhRuleId("5min")).toBe(N5);
     expect(macdhRuleId("15min")).toBe(N15);
@@ -288,46 +316,62 @@ describe("v43 the ids and the charts, per pair (spec 3.2 items 1 to 4, 3.6 and 3
     expect(new Set([V13, V12, V14, V11]).size).toBe(4);
   });
 
-  it("the per-pair map (spec 3.2 item 1; v43): the five pairs on '5min', gold on '1h' (v46: EUR/JPY on '15min'; v48: gold on '30min'; v50: gold on '1h' again; v51: the five pairs on '1h' too, every 'macdx' chart '1h'; v52: gold on '15min' too, MACDH_MORE_CHARTS_OF; v53: gold's '15min' cancelled, every pair and gold on '1h' only again); each pair offered and judged on its own charts only (macdhChartsOf); MACDH_INTERVALS the column list (v51: ['1h']; v52: ['15min', '1h']; v53: ['1h'] again)", () => {
-    expect(MACDH_INTERVAL_OF).toEqual({ "USD/JPY": "1h", "AUD/USD": "1h", "EUR/JPY": "1h", "AUD/JPY": "1h", "EUR/USD": "1h", "XAU/USD": "1h" });
+  it("the per-pair map (spec 3.2 item 1; v43): the five pairs on '5min', gold on '1h' (v46: EUR/JPY on '15min'; v48: gold on '30min'; v50: gold on '1h' again; v51: the five pairs on '1h' too, every 'macdx' chart '1h'; v52: gold on '15min' too, MACDH_MORE_CHARTS_OF; v53: gold's '15min' cancelled, every pair and gold on '1h' only again; v54: gold on '30min' only, the five pairs on '1h'); each pair offered and judged on its own charts only (macdhChartsOf); MACDH_INTERVALS the column list (v51: ['1h']; v52: ['15min', '1h']; v53: ['1h'] again; v54: ['30min', '1h'])", () => {
+    expect(MACDH_INTERVAL_OF).toEqual({ "USD/JPY": "1h", "AUD/USD": "1h", "EUR/JPY": "1h", "AUD/JPY": "1h", "EUR/USD": "1h", "XAU/USD": "30min" });
     // v52 (the owner, 2026-12-10: 「金の命令の判断15分足も追加して」): gold's second chart ({ "XAU/USD": ["15min"] }).
-    // v53 (the owner, 2026-12-11: 「金の15分足取り消して、あとすべての判断1時間足にして。」): no pair's second chart
+    // v53 (the owner, 2026-12-11: 「金の15分足取り消して、あとすべての判断1時間足にして。」): no pair's second chart.
+    // v54 (the owner, 2026-12-11: 「やっぱり金は30分足で判断して」): still none (gold's one chart is its
+    // MACDH_INTERVAL_OF entry, '30min': a move, not a second chart)
     expect(MACDH_MORE_CHARTS_OF).toEqual({});
-    expect([...MACDH_INTERVALS]).toEqual(["1h"]);
+    expect([...MACDH_INTERVALS]).toEqual(["30min", "1h"]);
     expect([...MACDH_PAIRS]).toEqual(["USD/JPY", "EUR/JPY", "AUD/JPY", "EUR/USD", "AUD/USD", "XAU/USD"]);
     for (const p of MACDH_PAIRS) {
       const own = MACDH_INTERVAL_OF[p];
-      expect(own, p).toBe("1h");
-      // (v52: gold's charts '15min' and '1h'; v53: every pair's and gold's '1h' alone, as v51)
+      expect(own, p).toBe(p === "XAU/USD" ? "30min" : "1h");
+      // (v52: gold's charts '15min' and '1h'; v53: every pair's and gold's '1h' alone, as v51; v54: gold's '30min'
+      // alone, each of the five pairs' '1h' alone)
       const charts = macdhChartsOf(p);
-      expect([...charts], p).toEqual(["1h"]);
+      expect([...charts], p).toEqual([own]);
       for (const iv of charts) {
         expect(isMacdhChart(p, iv), `${p} ${iv}`).toBe(true);
         expect(isIndicatorChartFor("macdx", p, iv), `${p} ${iv}`).toBe(true);
       }
       // (v51: '5min', the four pairs' chart v43 to v50, and '15min', EUR/JPY's v46 to v50, among them; v53: '15min'
-      // none of the five pairs', nor gold's, v52's)
+      // none of the five pairs', nor gold's, v52's; v54: '1h' not gold's, '30min' none of the five pairs')
       for (const iv of ["1min", "5min", "15min", "30min", "1h", "4h", "1day"].filter((x) => !(charts as readonly string[]).includes(x))) {
         expect(isMacdhChart(p, iv), `${p} ${iv}`).toBe(false);
         expect(isIndicatorChartFor("macdx", p, iv), `${p} ${iv}`).toBe(false);
       }
     }
-    // v53: gold on '15min' is no 'macdx' chart (v52's), though a chart the run reads for its other rules
-    expect(isMacdhChart("XAU/USD", "15min")).toBe(false);
-    expect(isIndicatorChartFor("macdx", "XAU/USD", "15min")).toBe(false);
-    expect(isIndicatorChartFor("qtrend", "XAU/USD", "15min")).toBe(true);
-    expect(isIndicatorChartFor("ultra", "XAU/USD", "15min")).toBe(true);
-    // gold's one id, the '1h' v15 (N1H; v52: N15 and N1H); N15 still builds, for the rows written under it
-    expect(macdhChartsOf("XAU/USD").map((iv) => macdhRuleId(iv))).toEqual([N1H]);
+    // v53: gold on '15min' is no 'macdx' chart (v52's), though a chart the run reads for its other rules; v54: nor gold
+    // on '1h' (v50 to v53's), a chart the run reads for its other rules too
+    for (const iv of ["15min", "1h"]) {
+      expect(isMacdhChart("XAU/USD", iv), iv).toBe(false);
+      expect(isIndicatorChartFor("macdx", "XAU/USD", iv), iv).toBe(false);
+      expect(isIndicatorChartFor("qtrend", "XAU/USD", iv), iv).toBe(true);
+      expect(isIndicatorChartFor("ultra", "XAU/USD", iv), iv).toBe(true);
+    }
+    // v54: gold's '30min' is its MACD's chart alone (v48's exception back, GOLD_MACDH_CHART): no other rule is offered
+    // it (Q-Trend's, ULTRA's and AMD Po3's charts are GOLD_ALERT_INTERVALS, which hold no '30min'; the EMA 20 / 200
+    // way's, the sharp rise's, the video's way's and RSI + SAR's are their own)
+    expect(isMacdhChart("XAU/USD", "30min")).toBe(true);
+    for (const rule of ["qtrend", "ultra", "amdpo3", "emarm", "spike", "sweepx", "stockmacd", "rsi_sar", "gainz"]) {
+      expect(isIndicatorChartFor(rule, "XAU/USD", "30min"), rule).toBe(false);
+    }
+    // gold's one id, the '30min' v15 (N30, v49's; v50 to v53: N1H; v52: N15 and N1H); N1H the five pairs'; N15 still
+    // builds, for the rows written under it
+    expect(macdhChartsOf("XAU/USD").map((iv) => macdhRuleId(iv))).toEqual([N30]);
+    for (const p of ["USD/JPY", "EUR/JPY", "AUD/JPY", "EUR/USD", "AUD/USD"]) expect(macdhChartsOf(p).map((iv) => macdhRuleId(iv)), p).toEqual([N1H]);
     expect(macdhRuleId("15min")).toBe(N15);
     // (own keys only: a name of Object.prototype is no pair's)
     expect([...macdhChartsOf("toString")]).toEqual([]);
   });
 
-  it("v51: the five pairs' 1-hour chart is read as v40 to v42 read EUR/JPY's, AUD/JPY's and EUR/USD's: at +0, +3 and +5 minutes after each hourly close (gmoIntervalsDue), fresh 30 minutes (freshFor('1h'), gold's too), the 601 bars a read needs preloaded from 40 days of kept files (klinePreloadDays('1h')); the 5-minute and 15-minute charts (v43 to v50's of the pairs) keep their reads, which no pair's fade takes now", () => {
+  it("v51: the five pairs' 1-hour chart is read as v40 to v42 read EUR/JPY's, AUD/JPY's and EUR/USD's: at +0, +3 and +5 minutes after each hourly close (gmoIntervalsDue), fresh 30 minutes (freshFor('1h'), gold's too up to v53; v54: gold's 30-minute chart fresh 20 minutes, freshFor('30min')), the 601 bars a read needs preloaded from 40 days of kept files (klinePreloadDays('1h')); the 5-minute and 15-minute charts (v43 to v50's of the pairs) keep their reads, which no pair's fade takes now", () => {
     for (const p of ["USD/JPY", "EUR/JPY", "AUD/JPY", "EUR/USD", "AUD/USD"]) expect(MACDH_INTERVAL_OF[p], p).toBe("1h");
     expect(freshFor("1h")).toBe(30 * MIN);
-    expect(freshFor(MACDH_INTERVAL_OF["XAU/USD"])).toBe(30 * MIN);
+    // (v50 to v53: 30 minutes, gold's '1h'; v48, v49 and v54: 20 minutes, gold's '30min')
+    expect(freshFor(MACDH_INTERVAL_OF["XAU/USD"])).toBe(20 * MIN);
     for (let m = 0; m < 60; m++) expect(gmoIntervalsDue(Date.UTC(2026, 7, 21, 6, m, 1)).includes("1h"), `1h :${m}`).toBe([0, 3, 5].includes(m));
     // the sweep's preload (index.ts preload, HISTORY_BARS + 1 bars by default): 601 1-hour bars are some 25.0 open days
     // (24 a day), so 26 open days, padded for weekends (seven days in five) and three days more: 40 days of files
@@ -471,13 +515,13 @@ describe("v43 the ids and the charts, per pair (spec 3.2 items 1 to 4, 3.6 and 3
 
   it("the rule is named 「MACD の逆張り」 / \"MACD fade\" in the test email too (the subscription's rule stays 'macdx'; the shares keep 「株の MACD」); each row with its own timeframe (spec 3.6: the function lists only the rows it mails, below)", () => {
     // (v48: gold's row on its 30-minute chart; v50: on its 1-hour chart again; v51: USD/JPY's on its 1-hour chart, v43
-    // to v50's '5min')
-    const ja = renderTestMail([{ pair: "USD/JPY", interval: "1h", rule: "macdx" }, { pair: "XAU/USD", interval: "1h", rule: "macdx" }, { pair: "AAPL", interval: "15min", rule: "stockmacd" }], "ja").text;
-    expect(ja).toContain("登録中のチャート: ドル/円 1時間足（MACD の逆張り）、金 1時間足（MACD の逆張り）、AAPL 15分足（株の MACD）");
+    // to v50's '5min'; v54: gold's on its 30-minute chart again)
+    const ja = renderTestMail([{ pair: "USD/JPY", interval: "1h", rule: "macdx" }, { pair: "XAU/USD", interval: "30min", rule: "macdx" }, { pair: "AAPL", interval: "15min", rule: "stockmacd" }], "ja").text;
+    expect(ja).toContain("登録中のチャート: ドル/円 1時間足（MACD の逆張り）、金 30分足（MACD の逆張り）、AAPL 15分足（株の MACD）");
     expect(ja).toContain("（RSI＋パラボリックSAR、GA型、Q-Trend、ULTRA、MACD の逆張り、流動性狩り＋EMAクロス、AMD Po3、EMAクロス＋リターンムーブ）");
     expect(ja).not.toContain("MACD の流れ");
-    const en = renderTestMail([{ pair: "USD/JPY", interval: "1h", rule: "macdx" }, { pair: "XAU/USD", interval: "1h", rule: "macdx" }], "en").text;
-    expect(en).toContain("Charts you follow: USD/JPY 1-hour (MACD fade), XAU/USD 1-hour (MACD fade)");
+    const en = renderTestMail([{ pair: "USD/JPY", interval: "1h", rule: "macdx" }, { pair: "XAU/USD", interval: "30min", rule: "macdx" }], "en").text;
+    expect(en).toContain("Charts you follow: USD/JPY 1-hour (MACD fade), XAU/USD 30-minute (MACD fade)");
     expect(en).toContain("(RSI + Parabolic SAR, the GA-style rule, Q-Trend, ULTRA, MACD fade, Liquidity sweep + EMA cross, AMD Po3 or EMA cross + return move)");
     expect(en).not.toContain("MACD ride");
   });
@@ -539,12 +583,14 @@ describe("v43 the price in, the signal and its row (spec 2.3 and 3.4)", () => {
     // v49: FADE_SHARE 1, the line the top itself
     expect(e.z.m).toBe(e.z.top);
     // a chart with no version has no id (signalRuleId throws); v49: every chart's id v15 (gold's '30min' one, the '1h'
-    // and '15min' ones). v50: gold's signal on its '1h' chart again, under the '1h' one; the '30min' one still built
+    // and '15min' ones). v50: gold's signal on its '1h' chart again, under the '1h' one; the '30min' one still built.
+    // v54: gold's signal on its '30min' chart again, under the '30min' one (v49's); the '1h' one the five pairs'
     expect(() => signalRuleId({ rule: "macdx", interval: "4h" })).toThrow(/no version/);
-    expect(signalRuleId(goldSig(G_SELL))).toBe(N1H);
-    expect(signalRow(goldSig(G_SELL))).toMatchObject({ entry: gcloses[G_SELL], stop: null, target: null, rule: N1H });
-    expect(signalRow(goldSig(G_SELL))).toMatchObject({ bar_time: iso(htimes[G_SELL]), closed_at: iso(htimes[G_SELL] + H) });
-    expect(signalRuleId({ rule: "macdx", interval: "30min" })).toBe(N30);
+    expect(goldSig(G_SELL).interval).toBe("30min");
+    expect(signalRuleId(goldSig(G_SELL))).toBe(N30);
+    expect(signalRow(goldSig(G_SELL))).toMatchObject({ entry: gcloses[G_SELL], stop: null, target: null, rule: N30 });
+    expect(signalRow(goldSig(G_SELL))).toMatchObject({ bar_time: iso(ttimes[G_SELL]), closed_at: iso(ttimes[G_SELL] + T30) });
+    expect(signalRuleId({ rule: "macdx", interval: "1h" })).toBe(N1H);
     expect(signalRuleId({ rule: "macdx", interval: "15min" })).toBe(N15);
     // (v51: the '5min' id still built, for the pairs' rows of v49 and v50)
     expect(signalRuleId({ rule: "macdx", interval: "5min" })).toBe(N5);
@@ -554,8 +600,11 @@ describe("v43 the price in, the signal and its row (spec 2.3 and 3.4)", () => {
     expect(signalRow(buy)).toMatchObject({ side: "BUY", entry: ask(closes[I_BUY]), stop: null, target: null, rule: N1H });
     expect(signalRow(buy)).toMatchObject({ bar_time: iso(htimes[I_BUY]), closed_at: iso(htimes[I_BUY] + H) });
     expect(rideSignalTag(buy)).toBe("macdx:BUY");
-    // (v51: a pair's row and gold's share the id; the row's pair tells them apart)
-    expect(signalRow(buy).rule).toBe(signalRow(goldSig(G_BUY)).rule);
+    // (v51 to v53: a pair's row and gold's shared the id, the row's pair telling them apart, as gold's rows of v50 to v53
+    // and a pair's do under N1H; v54: gold's rows under N30 again, the pairs' under N1H)
+    expect(signalRow(buy).rule).toBe(signalRow(goldSig1h(G_BUY)).rule);
+    expect(signalRow(goldSig(G_BUY)).rule).toBe(N30);
+    expect(signalRow(buy).rule).not.toBe(signalRow(goldSig(G_BUY)).rule);
   });
 
   it("a rule that is no fade keeps its row as it was (the stop, the first target, its own id)", () => {
@@ -568,7 +617,7 @@ describe("v43 the price in, the signal and its row (spec 2.3 and 3.4)", () => {
 });
 
 // The signals the mails are written for, each on its pair's own chart: a pair's at the bid (SELL) or ask (BUY) close,
-// gold's at its close (1 hour; v48: 30 minutes; v50: 1 hour again)
+// gold's at its close (1 hour; v48: 30 minutes; v50: 1 hour again; v54: 30 minutes again, GOLD_IV)
 const pairSig = (i: number, pair = "USD/JPY") => {
   const e = entryAt(i)!;
   const iv = MACDH_INTERVAL_OF[pair];
@@ -577,7 +626,14 @@ const pairSig = (i: number, pair = "USD/JPY") => {
 };
 const goldSig = (i: number) => {
   const e = gEntryAt(i)!;
-  return fadeSignal("macdx", "XAU/USD", "1h", e, { openMs: htimes[i], closeMs: htimes[i] + H, close: gcloses[i], price: gcloses[i] });
+  return fadeSignal("macdx", "XAU/USD", GOLD_IV, e, { openMs: gtimes[i], closeMs: gtimes[i] + GSTEP, close: gcloses[i], price: gcloses[i] });
+};
+// v54: gold's on its 1-hour chart (v50 to v53's), its close the price; `openMs` another open for a grid of its own (the
+// full-hour scenarios below). No chart's in force (renderFadeMail refuses it); kept for the checks that it is neither
+// written nor mailed
+const goldSig1h = (i: number, openMs = gtimes1h[i]) => {
+  const e = gEntryAt(i)!;
+  return fadeSignal("macdx", "XAU/USD", GOLD_IV1H, e, { openMs, closeMs: openMs + GSTEP1H, close: gcloses[i], price: gcloses[i] });
 };
 // v52: gold's on its 15-minute chart (the same closes by index on the 15-minute grid), its close the price; `openMs`
 // another open for a grid of its own (the full-hour scenario below). v53: no chart's in force (renderFadeMail refuses
@@ -599,7 +655,9 @@ const num = (v: number, d: number) => `${v < 0 ? "−" : ""}${Math.abs(v).toFixe
 // bars' sentence. v51: a pair's mail on its 1-hour chart (v49's pair mail with item 8 the 1-hour reads, right after the
 // close and 3 and 5 minutes after, as v40 to v42's 1-hour pairs' mails said, and item 10 the 1-hour pane, 120 × 60
 // minutes = 120 hours); no pair's mail on the 5-minute or 15-minute chart (their items 8 and 10 kept below, to show that
-// no mail carries them)
+// no mail carries them). v54: gold's on its 30-minute chart again, v48's words at v49's 100% (item 8's window 1 to 20
+// minutes, item 10's 30-minute chart, v48's bars' sentence); its 1-hour words of v50 to v53 kept below, to show that no
+// mail carries them
 const TF_JA: Record<string, string> = { "5min": "5分足", "15min": "15分足", "30min": "30分足", "1h": "1時間足" };
 const TF_EN: Record<string, string> = { "5min": "5-minute", "15min": "15-minute", "30min": "30-minute", "1h": "1-hour" };
 // (v51: every pair's and gold's chart '1h', the default; v43 to v50's '5min')
@@ -615,12 +673,16 @@ const ITEM6_JA = "利確の値段も損切りの値段もありません。こ�
 const ITEM7_JA = "メールはこの1通だけです。このあと、この合図について知らせは送りません。同じチャート・同じ向きに前の合図があっても、次の合図は送ります。";
 // item 8: the pairs' on 5 minutes (v43: the words of v41's 15-minute item, GMO's 5-minute reads at 0, 1 and 3 minutes
 // after the close, gmoIntervalsDue; v43 to v50's, and EUR/JPY's 15-minute mail's v46 to v50; no mail's from v51) and
-// gold's (v40's; v48: 1 to 20 minutes, where v40's said 30; v50: 30 again)
+// gold's (v40's; v48: 1 to 20 minutes, where v40's said 30; v50: 30 again; v54: 20 again, ITEM8_GOLD_JA below)
 const ITEM8_PAIR5_JA = "このメールは、足の確定の直後・1分後・3分後の読み込みで判定して送ります（実際に何分で届くかは測っていません）。";
 // v51: the pairs' on 1 hour (GMO's 1-hour reads right after the close and 3 and 5 minutes after, gmoIntervalsDue; v40 to
 // v42's words for the pairs then on '1h')
 const ITEM8_PAIR1H_JA = "このメールは、足の確定の直後・3分後・5分後の読み込みで判定して送ります（実際に何分で届くかは測っていません）。";
-const ITEM8_GOLD_JA = "このメールは、足の確定の1分後から30分後までの間に判定して送ります（実際に何分で届くかは測っていません）。";
+// v54: gold's on its 30-minute chart (v48 and v49's words: 1 to 20 minutes, freshFor("30min"), shorter than the bar)
+const ITEM8_GOLD_JA = "このメールは、足の確定の1分後から20分後までの間に判定して送ります（実際に何分で届くかは測っていません）。";
+// gold's on its 1-hour chart (v40 to v47's, and v50 to v53's: 1 to 30 minutes). v54: no mail's, kept to show that no
+// mail carries it
+const ITEM8_GOLD1H_JA = "このメールは、足の確定の1分後から30分後までの間に判定して送ります（実際に何分で届くかは測っていません）。";
 // v52: gold's on its 15-minute chart: 1 to 15 minutes (twelveCloseDue looks at the newest close only: the next close
 // comes before freshFor("15min"), 20 minutes). v53: no mail's (gold's 15-minute chart cancelled), kept to show that
 // no mail carries it
@@ -640,22 +702,28 @@ const ITEM10_15_JA = "この決まりは Sextant 独自のもので、公開さ�
 // v51: the pairs' on 1 hour (the 5-minute item with the 1-hour chart: 120 × 60 minutes = 120 hours; not gold's words,
 // ITEM10_1H below)
 const ITEM10_P1H_JA = "この決まりは Sextant 独自のもので、公開されているインジケーターではありません。100%・足の確定で判定すること・メールを1時間足で判定すること・逆張りの向き・利確と損切りの値段を書かないことは、アプリのオーナーが決めたものです。MACD の枠は1時間足の新しい120本（120本 × 60分 = 120時間）で、アプリの1時間足のチャートの枠と同じです。";
-// gold's (v40's on its 1-hour chart; v48: the same words on its 30-minute chart; v50: on its 1-hour chart again)
+// gold's (v40's on its 1-hour chart; v48: the same words on its 30-minute chart; v50: on its 1-hour chart again; v54: no
+// mail's, kept to show that no mail carries it)
 const ITEM10_1H_JA = "この決まりは Sextant 独自のもので、公開されているインジケーターではありません。100%・足の確定で判定すること・メールを1時間足で判定すること・逆張りの向き・利確と損切りの値段を書かないことは、アプリのオーナーが決めたものです。MACD の枠（新しい120本）は、アプリの1時間足のチャートの枠と同じです。";
+// v54: gold's on its 30-minute chart (v48 and v49's words: v40's with the 30-minute chart)
+const ITEM10_30_JA = "この決まりは Sextant 独自のもので、公開されているインジケーターではありません。100%・足の確定で判定すること・メールを30分足で判定すること・逆張りの向き・利確と損切りの値段を書かないことは、アプリのオーナーが決めたものです。MACD の枠（新しい120本）は、アプリの30分足のチャートの枠と同じです。";
 // v52: gold's on its 15-minute chart (v40's words with the 15-minute chart; the pane's claim not checked again for gold,
 // as on '1h'). v53: no mail's, kept as ITEM8_GOLD15_JA
 const ITEM10_G15_JA = "この決まりは Sextant 独自のもので、公開されているインジケーターではありません。100%・足の確定で判定すること・メールを15分足で判定すること・逆張りの向き・利確と損切りの値段を書かないことは、アプリのオーナーが決めたものです。MACD の枠（新しい120本）は、アプリの15分足のチャートの枠と同じです。";
 const sourcePairJa = (iv: string) => `足は GMOコインの公開レート（買値と売値の中間）で、アプリのチャートと同じです。上の値段は、同じ${TF_JA[iv]}の売値・買値の終値です。`;
-// gold's bars (v40's; v48: its 30-minute bars Twelve Data's own series, not the chart's: 「足は Twelve Data の30分足です
-// （金は GMOコインにないため）。アプリの金の30分足のチャートは、Twelve Data の15分足2本ずつから作っています。同じ足になるは
-// ずですが、確かめていません。」; v50: v40's again)
-const SOURCE_GOLD_JA = "足は Twelve Data のもの（金は GMOコインにないため）で、アプリのチャートと同じです。";
+// gold's bars (v40's; v48: its 30-minute bars Twelve Data's own series, not the chart's; v50: v40's again; v54: v48's
+// again, on its 30-minute chart: the app's 30-minute gold chart is still made of the stored 15-minute bars, two to a bar,
+// live-chart/logic.ts TWELVE_BUILT, held in the test below)
+const SOURCE_GOLD_JA = "足は Twelve Data の30分足です（金は GMOコインにないため）。アプリの金の30分足のチャートは、Twelve Data の15分足2本ずつから作っています。同じ足になるはずですが、確かめていません。";
+// (v40 to v47's and v50 to v53's, gold's 1-hour mail's: no mail's from v54)
+const SOURCE_GOLD1H_JA = "足は Twelve Data のもの（金は GMOコインにないため）で、アプリのチャートと同じです。";
 const STOP_JA = "この通知を止めるには、アプリの「設定」→「メール通知」の「MACD の逆張り」（画面が新しくなる前は「MACD の流れ」）でチェックを外してください。\n本メールは参考情報であり、投資助言ではありません。取引の最終判断はご自身の責任で行ってください。";
 const ITEM6_EN = "There is no take-profit price and no stop price. That is how this rule is built; it is not advice to hold without a stop.";
 const ITEM7_EN = "This is the only email: nothing more is sent about this signal. A later signal on the same chart and side is sent too, whatever came before it.";
 const ITEM8_PAIR5_EN = "This email is judged and sent at the reads right after the bar closes and 1 and 3 minutes after (how long it takes to arrive has not been measured).";
 const ITEM8_PAIR1H_EN = "This email is judged and sent at the reads right after the bar closes and 3 and 5 minutes after (how long it takes to arrive has not been measured).";
-const ITEM8_GOLD_EN = "This email is judged and sent between 1 and 30 minutes after the bar closes (how long it takes to arrive has not been measured).";
+const ITEM8_GOLD_EN = "This email is judged and sent between 1 and 20 minutes after the bar closes (how long it takes to arrive has not been measured).";
+const ITEM8_GOLD1H_EN = "This email is judged and sent between 1 and 30 minutes after the bar closes (how long it takes to arrive has not been measured).";
 const ITEM8_GOLD15_EN = "This email is judged and sent between 1 and 15 minutes after the bar closes (how long it takes to arrive has not been measured).";
 const ITEM8_BOTH_EN = "The price when it arrives may differ from the close above (the difference has not been measured). Bars that close in the weekend pause (Friday 21:00 to Sunday 22:00 UTC) are not judged.";
 const PAIR9_EN = "This rule (100%) has not been measured (there are no numbers for it). The numbers in the app's settings notes were measured on the earlier 96% rule, on 15-minute and 1-hour bars; they are not this rule's numbers.";
@@ -664,12 +732,12 @@ const ITEM10_5_EN = "This rule is Sextant's own, not a published indicator. 100%
 const ITEM10_15_EN = "This rule is Sextant's own, not a published indicator. 100%, judging at the bar's close, judging the email on 15-minute bars, the fade side and stating no take-profit or stop price are the app owner's choices. The MACD pane is the newest 120 bars of the 15-minute chart (120 × 15 minutes = 30 hours), the same as the app's 15-minute chart's pane.";
 const ITEM10_P1H_EN = "This rule is Sextant's own, not a published indicator. 100%, judging at the bar's close, judging the email on 1-hour bars, the fade side and stating no take-profit or stop price are the app owner's choices. The MACD pane is the newest 120 bars of the 1-hour chart (120 × 60 minutes = 120 hours), the same as the app's 1-hour chart's pane.";
 const ITEM10_1H_EN = "This rule is Sextant's own, not a published indicator. 100%, judging at the bar's close, judging the email on 1-hour bars, the fade side and stating no take-profit or stop price are the app owner's choices. The MACD pane (the newest 120 bars) is the same as the app's 1-hour chart's.";
+const ITEM10_30_EN = "This rule is Sextant's own, not a published indicator. 100%, judging at the bar's close, judging the email on 30-minute bars, the fade side and stating no take-profit or stop price are the app owner's choices. The MACD pane (the newest 120 bars) is the same as the app's 30-minute chart's.";
 const ITEM10_G15_EN = "This rule is Sextant's own, not a published indicator. 100%, judging at the bar's close, judging the email on 15-minute bars, the fade side and stating no take-profit or stop price are the app owner's choices. The MACD pane (the newest 120 bars) is the same as the app's 15-minute chart's.";
 const sourcePairEn = (iv: string) => `The bars are the mid of GMO Coin's public bid and ask, as the app's chart draws them; the price above is the same ${TF_EN[iv]} bar's bid or ask close.`;
-// (v48's: "The bars are Twelve Data's 30-minute bars (GMO Coin does not carry XAU/USD). The app's 30-minute gold chart is
-// made of Twelve Data's 15-minute bars, two to a bar: they should be the same bars, but that has not been checked."; v50:
-// v40's again)
-const SOURCE_GOLD_EN = "The bars are Twelve Data's (GMO Coin does not carry XAU/USD), as the app's chart draws them.";
+// (v48's; v50: v40's again, SOURCE_GOLD1H_EN; v54: v48's again)
+const SOURCE_GOLD_EN = "The bars are Twelve Data's 30-minute bars (GMO Coin does not carry XAU/USD). The app's 30-minute gold chart is made of Twelve Data's 15-minute bars, two to a bar: they should be the same bars, but that has not been checked.";
+const SOURCE_GOLD1H_EN = "The bars are Twelve Data's (GMO Coin does not carry XAU/USD), as the app's chart draws them.";
 const STOP_EN = "To stop these emails, open Settings → Email alerts in the app and untick the chart under MACD fade (MACD ride until the screen is updated).\nThis is reference information, not investment advice. Every trading decision is your own.";
 
 // v49: no mail carries a measured paragraph (every pair's item 9 is the not-measured sentence); the paragraphs below are
@@ -776,11 +844,18 @@ const MEASURED_EURJPY_EN = [
 // a mail as the spec words it, on the signal's own chart (its interval: '5min' for a pair, '1h' for gold; v48: '30min';
 // v51: '1h' for every pair too, items 8 and 10 the 1-hour chart's; the 5- and 15-minute pair items kept as v43 to v50's
 // words, which renderFadeMail no longer writes, as it refuses a pair off '1h'; v52: gold's '15min' too, its own items 8
-// and 10)
-const item8Ja = (gold: boolean, iv: string) => (gold ? (iv === "15min" ? ITEM8_GOLD15_JA : ITEM8_GOLD_JA) : iv === "1h" ? ITEM8_PAIR1H_JA : ITEM8_PAIR5_JA);
-const item8En = (gold: boolean, iv: string) => (gold ? (iv === "15min" ? ITEM8_GOLD15_EN : ITEM8_GOLD_EN) : iv === "1h" ? ITEM8_PAIR1H_EN : ITEM8_PAIR5_EN);
-const item10Ja = (gold: boolean, iv: string) => (gold ? (iv === "15min" ? ITEM10_G15_JA : ITEM10_1H_JA) : iv === "1h" ? ITEM10_P1H_JA : iv === "15min" ? ITEM10_15_JA : ITEM10_5_JA);
-const item10En = (gold: boolean, iv: string) => (gold ? (iv === "15min" ? ITEM10_G15_EN : ITEM10_1H_EN) : iv === "1h" ? ITEM10_P1H_EN : iv === "15min" ? ITEM10_15_EN : ITEM10_5_EN);
+// and 10; v54: gold's '30min', its own items 8, 10 and 11, its '1h' and '15min' words kept, which renderFadeMail no
+// longer writes)
+const item8Ja = (gold: boolean, iv: string) =>
+  gold ? (iv === "30min" ? ITEM8_GOLD_JA : iv === "15min" ? ITEM8_GOLD15_JA : ITEM8_GOLD1H_JA) : iv === "1h" ? ITEM8_PAIR1H_JA : ITEM8_PAIR5_JA;
+const item8En = (gold: boolean, iv: string) =>
+  gold ? (iv === "30min" ? ITEM8_GOLD_EN : iv === "15min" ? ITEM8_GOLD15_EN : ITEM8_GOLD1H_EN) : iv === "1h" ? ITEM8_PAIR1H_EN : ITEM8_PAIR5_EN;
+const item10Ja = (gold: boolean, iv: string) =>
+  gold ? (iv === "30min" ? ITEM10_30_JA : iv === "15min" ? ITEM10_G15_JA : ITEM10_1H_JA) : iv === "1h" ? ITEM10_P1H_JA : iv === "15min" ? ITEM10_15_JA : ITEM10_5_JA;
+const item10En = (gold: boolean, iv: string) =>
+  gold ? (iv === "30min" ? ITEM10_30_EN : iv === "15min" ? ITEM10_G15_EN : ITEM10_1H_EN) : iv === "1h" ? ITEM10_P1H_EN : iv === "15min" ? ITEM10_15_EN : ITEM10_5_EN;
+const sourceGoldJa = (iv: string) => (iv === "30min" ? SOURCE_GOLD_JA : SOURCE_GOLD1H_JA);
+const sourceGoldEn = (iv: string) => (iv === "30min" ? SOURCE_GOLD_EN : SOURCE_GOLD1H_EN);
 const textJa = (s: IndicatorSignal, pairJa: string, d: number, md: number) => {
   const f = s.fade!;
   const sell = s.side === "SELL";
@@ -810,7 +885,7 @@ const textJa = (s: IndicatorSignal, pairJa: string, d: number, md: number) => {
     // v49: every pair's the not-measured sentence (v46 to v48: EUR/JPY's 15-minute mail the 15-minute run's paragraph)
     gold ? GOLD9_JA : PAIR9_JA,
     item10Ja(gold, iv),
-    `${gold ? SOURCE_GOLD_JA : sourcePairJa(iv)}注文の前にアプリで最新の状態を確認してください。\n${APP_URL}`,
+    `${gold ? sourceGoldJa(iv) : sourcePairJa(iv)}注文の前にアプリで最新の状態を確認してください。\n${APP_URL}`,
     STOP_JA,
   ].join("\n\n");
 };
@@ -838,7 +913,7 @@ const textEn = (s: IndicatorSignal, d: number, md: number) => {
     `${item8En(gold, iv)} ${ITEM8_BOTH_EN}`,
     gold ? GOLD9_EN : PAIR9_EN,
     item10En(gold, iv),
-    `${gold ? SOURCE_GOLD_EN : sourcePairEn(iv)} Check the latest state in the app before you place an order:\n${APP_URL}`,
+    `${gold ? sourceGoldEn(iv) : sourcePairEn(iv)} Check the latest state in the app before you place an order:\n${APP_URL}`,
     STOP_EN,
   ].join("\n\n");
 };
@@ -852,7 +927,7 @@ const COME_BACK_EN =
 const FIVE_JA = /(?<!1)5分足/;
 const FIVE_EN = /(?<!1)5-minute/;
 
-describe("v51 the pairs' 1-hour email and gold's 1-hour email, word for word (spec 4.1 to 4.3; v43's items 8 to 10, v51's on the 1-hour chart; v43 to v50: the pairs' 5-minute email)", () => {
+describe("v51 the pairs' 1-hour email and gold's 1-hour email, word for word (spec 4.1 to 4.3; v43's items 8 to 10, v51's on the 1-hour chart; v43 to v50: the pairs' 5-minute email; v54: gold's 30-minute email, v48's at v49's 100%)", () => {
   it("v49: item 9 of every pair's mail is the measured module's not-measured sentence (the 100% rule not measured; the notes' numbers the earlier 96% rule's), written out here; v51: every pair's mail on its 1-hour chart, and no run's paragraph in any of them, the 1-hour run's included (its numbers are the 96% rule's); the runs' paragraphs, mail form, still build, with v51's 〔mailedOn〕", () => {
     expect(FADE_NOT_MEASURED.ja).toBe(PAIR9_JA);
     expect(FADE_NOT_MEASURED.en).toBe(PAIR9_EN);
@@ -1011,29 +1086,41 @@ describe("v51 the pairs' 1-hour email and gold's 1-hour email, word for word (sp
     }
   });
 
-  it("gold's SELL and BUY on its 1-hour chart (v48: its 30-minute chart; v50: its 1-hour chart again), Japanese and English: v40's email word for word (the bar's close, its own timing 1 to 30 minutes (v48: 20), not measured on gold and no number, Twelve Data's source (v48: its 30-minute series, the chart's made of 15-minute bars, not checked; v50: v40's sentence again)); nothing of the pairs' 5-minute mail, nor of v48's 30-minute one; v51: nor of the pairs' 1-hour mail (their reads 3 and 5 minutes after the close, their pane in hours)", () => {
+  it("gold's SELL and BUY on its 30-minute chart (v40 to v47 and v50 to v53: its 1-hour chart; v48 and v49: its 30-minute chart, as v54), Japanese and English: v48's email at v49's 100%, word for word (the bar's close, its own timing 1 to 20 minutes (v50 to v53: 30), not measured on gold and no number, Twelve Data's source: its 30-minute series, the app's 30-minute gold chart made of 15-minute bars, two to a bar, not checked to be the same bars); nothing of the pairs' 1-hour mail (their reads 3 and 5 minutes after the close, their pane in hours), nor of gold's 1-hour mail of v50 to v53", () => {
     for (const i of [G_SELL, G_BUY]) {
       const s = goldSig(i);
+      expect(s.interval).toBe("30min");
+      expect(s.closedAt).toBe(iso(ttimes[i] + T30));
       expect(Math.abs(s.side === "SELL" ? s.fade!.top : s.fade!.bottom)).toBeGreaterThan(1);
       const ja = renderIndicatorMail(s, "ja");
-      expect(ja.subject).toBe(subjectJa("金", s.side, "1h"));
+      expect(ja.subject).toBe(subjectJa("金", s.side, "30min"));
       expect(ja.text).toBe(textJa(s, "金", 2, 2));
+      expect(ja.text).toContain(`判定した足: ${jst(ttimes[i] + T30)}（日本時間）に確定した30分足\n`);
       expect(ja.text).toContain(`\nこの足の終値: ${gcloses[i].toFixed(2)}（売値・買値の別はありません）\n`);
-      expect(ja.text).toContain(`\n\n${ITEM8_GOLD_JA}${ITEM8_BOTH_JA}\n\n${GOLD9_JA}\n\n${ITEM10_1H_JA}\n\n`);
+      expect(ja.text).toContain(`\n\n${ITEM8_GOLD_JA}${ITEM8_BOTH_JA}\n\n${GOLD9_JA}\n\n${ITEM10_30_JA}\n\n`);
       const en = renderIndicatorMail(s, "en");
-      expect(en.subject).toBe(subjectEn("XAU/USD", s.side, "1h"));
+      expect(en.subject).toBe(subjectEn("XAU/USD", s.side, "30min"));
       expect(en.text).toBe(textEn(s, 2, 2));
-      expect(en.text).toContain(`\n\n${ITEM8_GOLD_EN} ${ITEM8_BOTH_EN}\n\n${GOLD9_EN}\n\n${ITEM10_1H_EN}\n\n`);
-      // v50: v40's bars' sentence again, and nothing of v48's 30-minute mail (its chart, its 20 minutes, its bars made of
-      // 15-minute ones)
+      expect(en.text).toContain(`Bar judged: the 30-minute bar that closed at ${utc(ttimes[i] + T30)} UTC (${jst(ttimes[i] + T30)} JST)\n`);
+      expect(en.text).toContain(`\n\n${ITEM8_GOLD_EN} ${ITEM8_BOTH_EN}\n\n${GOLD9_EN}\n\n${ITEM10_30_EN}\n\n`);
+      // v54: v48's bars' sentence again (the bars Twelve Data's 30-minute series, the app's 30-minute gold chart made of
+      // its 15-minute bars, not checked to be the same), and nothing of gold's 1-hour mail of v50 to v53 (its chart, its
+      // 30 minutes, v40's bars' sentence)
       expect(ja.text).toContain(`\n\n${SOURCE_GOLD_JA}注文の前に`);
       expect(en.text).toContain(`\n\n${SOURCE_GOLD_EN} Check the latest state`);
-      for (const no of ["30分足", "20分後", "15分足2本ずつ", "確かめていません。注文"]) expect(ja.text, no).not.toContain(no);
-      for (const no of ["30-minute", "20 minutes after", "two to a bar", "has not been checked. Check"]) expect(en.text, no).not.toContain(no);
-      // no measured number on gold, nothing of GMO's bid and ask, not the pairs' read times, no 15-minute or 5-minute
-      // word (v48 took the bars' sentence out first: its 30-minute gold made of 15-minute bars; v50: no need again),
-      // nothing of the pairs' 5-minute mail; v51: nor of their 1-hour mail
-      for (const t of [ja.text, en.text]) {
+      for (const no of ["1時間足", "30分後", SOURCE_GOLD1H_JA, ITEM8_GOLD1H_JA, ITEM10_1H_JA]) expect(ja.text, no).not.toContain(no);
+      for (const no of ["1-hour", "1 and 30 minutes", SOURCE_GOLD1H_EN, ITEM8_GOLD1H_EN, ITEM10_1H_EN]) expect(en.text, no).not.toContain(no);
+      // gold is not measured, and the 100% rule on no pair either (item 9, as v49 to v53); the bars' sentence says the
+      // two 30-minute bars were not checked to be the same
+      expect(ja.text).toContain("金では測っていません");
+      expect(ja.text).toContain("この決まり（100%）は、ほかのペアでもまだ測っていません。");
+      expect(ja.text).toContain("同じ足になるはずですが、確かめていません。");
+      expect(en.text).toContain("Not measured on gold");
+      expect(en.text).toContain("they should be the same bars, but that has not been checked.");
+      // no measured number on gold, nothing of GMO's bid and ask, not the pairs' read times, no 15-minute word but in the
+      // bars' sentence (taken out first, as v48 did: the app's 30-minute gold made of 15-minute bars) and no 5-minute word,
+      // nothing of the pairs' 5-minute mail, nor of their 1-hour mail
+      for (const t of [ja.text.replace(SOURCE_GOLD_JA, ""), en.text.replace(SOURCE_GOLD_EN, "")]) {
         for (const no of ["1,490", "1,468", "6,006", "5,926", "pips", "GMOコインの公開レート", "GMO Coin's public bid and ask", "docs §8.155", "docs §8.156", "3分後", "1 and 3 minutes", "15分足", "15-minute", "次の足が確定するまで", "until the next bar closes", PAIR9_JA, PAIR9_EN, "10時間", "10 hours", ITEM8_PAIR1H_JA, ITEM8_PAIR1H_EN, ITEM10_P1H_JA, ITEM10_P1H_EN, "5分後", "3 and 5 minutes", "120時間", "120 hours"]) expect(t, no).not.toContain(no);
         expect(t).not.toMatch(FIVE_JA);
         expect(t).not.toMatch(FIVE_EN);
@@ -1041,47 +1128,75 @@ describe("v51 the pairs' 1-hour email and gold's 1-hour email, word for word (sp
     }
   });
 
+  // v54: the app's 30-minute gold chart, which item 11 speaks of, is still made of the stored 15-minute bars, two to a
+  // bar (live-chart/logic.ts TWELVE_BUILT, read on 2026-12-11), and the live chart asks Twelve Data for its own
+  // timeframes only (TWELVE_SERVED, no '30min'): so item 11 is still true, and only this run writes gold's '30min' row
+  it("v54: item 11's facts hold in the live chart's code: its 30-minute gold chart made of Twelve Data's 15-minute bars, two to a bar; '30min' not a timeframe it reads from Twelve Data", () => {
+    expect(TWELVE_BUILT["30min"]).toEqual({ base: "15min", of: 2, offsetMs: 0 });
+    expect(twelveSourceOf("30min")).toEqual({ base: "15min", of: 2, offsetMs: 0 });
+    expect(isTwelveServed("30min")).toBe(false);
+    expect(isTwelveServed("15min")).toBe(true);
+    // (the run reads gold's own 30-minute series, interval=30min, and keeps it under '30min': the part-2 scenarios below)
+  });
+
   // v52 (the owner, 2026-12-10: 「金の命令の判断15分足も追加して」, not measured first): gold's 15-minute mail, word for
   // word, ja and en (textJa / textEn with item 8's 15-minute window and item 10's 15-minute chart). v53 (the owner,
   // 2026-12-11: 「金の15分足取り消して、あとすべての判断1時間足にして。」, not measured first): that mail is written no
-  // more; gold's 15-minute signal is refused as any chart off the pair's, and v52's 15-minute words are in no mail
-  it("v53: gold's SELL and BUY on its 15-minute chart (v52's mail) are refused, Japanese and English, the refusal naming gold's one chart ('1h'); the same entries on its 1-hour chart are v50's mail word for word; v52's 15-minute items 8 and 10 are in no mail of gold's or a pair's", () => {
+  // more; gold's 15-minute signal is refused as any chart off the pair's, and v52's 15-minute words are in no mail.
+  // v54 (the owner, 2026-12-11: 「やっぱり金は30分足で判断して」, not measured first): gold's 1-hour mail (v50 to v53's)
+  // is written no more either; its 1-hour signal is refused, the refusal naming gold's one chart ('30min'), and the
+  // 1-hour words of gold's mail (item 8's 30 minutes, item 10's 1-hour chart, v40's bars' sentence) are in no mail
+  it("v54: gold's SELL and BUY on its 1-hour chart (v50 to v53's mail) and on its 15-minute chart (v52's) are refused, Japanese and English, the refusal naming gold's one chart ('30min'); the same entries on its 30-minute chart are v54's mail word for word; gold's 1-hour items 8, 10 and 11 and v52's 15-minute items 8 and 10 are in no mail of gold's or a pair's", () => {
     for (const i of [G_SELL, G_BUY]) {
-      const s = goldSig15(i);
-      expect(s.interval).toBe("15min");
-      expect(s.closedAt).toBe(iso(gtimes15[i] + GSTEP15));
+      const h1 = goldSig1h(i);
+      expect(h1.interval).toBe("1h");
+      expect(h1.closedAt).toBe(iso(gtimes1h[i] + GSTEP1H));
+      const q = goldSig15(i);
+      expect(q.interval).toBe("15min");
+      expect(q.closedAt).toBe(iso(gtimes15[i] + GSTEP15));
       for (const lang of ["ja", "en"] as const) {
-        expect(() => renderIndicatorMail(s, lang), `${s.side} ${lang}`).toThrow('the MACD fade\'s email: XAU/USD is not judged on "15min" (its charts are 1h)');
+        expect(() => renderIndicatorMail(h1, lang), `1h ${h1.side} ${lang}`).toThrow('the MACD fade\'s email: XAU/USD is not judged on "1h" (its charts are 30min)');
+        expect(() => renderIndicatorMail(q, lang), `15min ${q.side} ${lang}`).toThrow('the MACD fade\'s email: XAU/USD is not judged on "15min" (its charts are 30min)');
       }
-      // the same entry's 1-hour mail is v50's, unchanged (the 15-minute words are in neither of its items)
+      // the same entry's 30-minute mail is v54's (the 1-hour and 15-minute words are in none of its items; the bars'
+      // sentence names the 15-minute bars the app's 30-minute chart is made of, taken out first)
       for (const lang of ["ja", "en"] as const) {
-        const h = renderIndicatorMail(goldSig(i), lang).text;
-        expect(h).toBe(lang === "ja" ? textJa(goldSig(i), "金", 2, 2) : textEn(goldSig(i), 2, 2));
-        for (const no of [ITEM8_GOLD15_JA, ITEM10_G15_JA, "15分足", ITEM8_GOLD15_EN, ITEM10_G15_EN, "15-minute"]) expect(h, no).not.toContain(no);
+        const t = renderIndicatorMail(goldSig(i), lang).text;
+        expect(t).toBe(lang === "ja" ? textJa(goldSig(i), "金", 2, 2) : textEn(goldSig(i), 2, 2));
+        const left = t.replace(lang === "ja" ? SOURCE_GOLD_JA : SOURCE_GOLD_EN, "");
+        for (const no of [ITEM8_GOLD15_JA, ITEM10_G15_JA, "15分足", ITEM8_GOLD15_EN, ITEM10_G15_EN, "15-minute", ITEM8_GOLD1H_JA, ITEM10_1H_JA, SOURCE_GOLD1H_JA, "1時間足", ITEM8_GOLD1H_EN, ITEM10_1H_EN, SOURCE_GOLD1H_EN, "1-hour"]) expect(left, no).not.toContain(no);
       }
     }
-    // no mail of the five pairs' carries v52's gold 15-minute words either
+    // no mail of the five pairs' carries gold's 1-hour words of v50 to v53, v52's gold 15-minute words, or gold's
+    // 30-minute words either
     for (const p of ["USD/JPY", "EUR/JPY", "AUD/JPY", "EUR/USD", "AUD/USD"]) {
       for (const i of [I_SELL, I_BUY]) {
         for (const lang of ["ja", "en"] as const) {
           const t = renderIndicatorMail(pairSig(i, p), lang).text;
-          for (const no of [ITEM8_GOLD15_JA, ITEM10_G15_JA, ITEM8_GOLD15_EN, ITEM10_G15_EN]) expect(t, `${p} ${lang}`).not.toContain(no);
+          for (const no of [ITEM8_GOLD15_JA, ITEM10_G15_JA, ITEM8_GOLD15_EN, ITEM10_G15_EN, ITEM8_GOLD1H_JA, ITEM10_1H_JA, SOURCE_GOLD1H_JA, ITEM8_GOLD1H_EN, ITEM10_1H_EN, SOURCE_GOLD1H_EN, ITEM8_GOLD_JA, ITEM10_30_JA, SOURCE_GOLD_JA, ITEM8_GOLD_EN, ITEM10_30_EN, SOURCE_GOLD_EN, "30分足", "30-minute"]) expect(t, `${p} ${lang} ${no.slice(0, 20)}`).not.toContain(no);
         }
       }
     }
-    // v52's words as written out above (v40's with the 15-minute chart; the 1-hour ones but for the window and the
-    // chart), kept to show that no mail carries them
-    expect(ITEM8_GOLD15_JA).toBe(ITEM8_GOLD_JA.replace("30分後", "15分後"));
-    expect(ITEM8_GOLD15_EN).toBe(ITEM8_GOLD_EN.replace("1 and 30 minutes", "1 and 15 minutes"));
+    // the words as written out above, kept to show that no mail carries them: v52's (v40's with the 15-minute chart),
+    // and gold's 30-minute ones (v48's) the 1-hour ones (v40's) but for the window, the chart and the bars' sentence
+    expect(ITEM8_GOLD15_JA).toBe(ITEM8_GOLD1H_JA.replace("30分後", "15分後"));
+    expect(ITEM8_GOLD15_EN).toBe(ITEM8_GOLD1H_EN.replace("1 and 30 minutes", "1 and 15 minutes"));
     expect(ITEM10_G15_JA).toBe(ITEM10_1H_JA.split("1時間足").join("15分足"));
     expect(ITEM10_G15_EN).toBe(ITEM10_1H_EN.split("1-hour").join("15-minute"));
+    expect(ITEM8_GOLD_JA).toBe(ITEM8_GOLD1H_JA.replace("30分後", "20分後"));
+    expect(ITEM8_GOLD_EN).toBe(ITEM8_GOLD1H_EN.replace("1 and 30 minutes", "1 and 20 minutes"));
+    expect(ITEM10_30_JA).toBe(ITEM10_1H_JA.split("1時間足").join("30分足"));
+    expect(ITEM10_30_EN).toBe(ITEM10_1H_EN.split("1-hour").join("30-minute"));
   });
 
   // v53: every '1h' mail, byte for byte as v52's and v51's. Each digest below is the sha-256 of the mail's subject, a
   // newline and its text, as the code of v52 (4128e3e, signal-alerts-v52-2026-12-10) and of v51 (337812e,
   // signal-alerts-v51-2026-12-08) rendered it for these signals (the same 24 digests from both; worked out on 2026-12-11
-  // by rendering these signals with each version's indicators.ts)
-  const V52_1H_MAILS: Record<string, string> = {
+  // by rendering these signals with each version's indicators.ts). v54: the five pairs' 20 '1h' mails, byte for byte as
+  // v53's (f0ee979, signal-alerts-v53-2026-12-11: the same 20 digests, worked out on 2026-12-11 by rendering these
+  // signals with v53's indicators.ts); gold's 4 '1h' mails (v50 to v53's) are written no more (refused, above), their
+  // digests kept here as v53 rendered them
+  const V53_1H_MAILS: Record<string, string> = {
     "USD/JPY SELL ja": "84d2b725c94403f1",
     "USD/JPY SELL en": "8ed69ec8222106ef",
     "USD/JPY BUY ja": "f6271ab500fd3237",
@@ -1102,28 +1217,53 @@ describe("v51 the pairs' 1-hour email and gold's 1-hour email, word for word (sp
     "AUD/USD SELL en": "880d8792c4bface1",
     "AUD/USD BUY ja": "6e7776ed05f0a061",
     "AUD/USD BUY en": "3251b6cd3b2fcf29",
+  };
+  const V53_GOLD_1H_MAILS: Record<string, string> = {
     "XAU/USD SELL ja": "fe6d3414d53cf554",
     "XAU/USD SELL en": "5709f9eb98a0ba48",
     "XAU/USD BUY ja": "4567a63d38ee9703",
     "XAU/USD BUY en": "3582dad168470fbb",
   };
-  it("v53: every '1h' mail, the five pairs' and gold's, SELL and BUY, Japanese and English, is byte for byte v52's and v51's (the sha-256 of its subject and text as v52's and v51's code rendered it)", () => {
-    const sigs: IndicatorSignal[] = [];
-    for (const p of ["USD/JPY", "EUR/JPY", "AUD/JPY", "EUR/USD", "AUD/USD"]) sigs.push(pairSig(I_SELL, p), pairSig(I_BUY, p));
-    sigs.push(goldSig(G_SELL), goldSig(G_BUY));
+  // v54: gold's 30-minute mails, byte for byte as v49's (81a413f, signal-alerts-v49-2026-12-06, gold's 30-minute chart
+  // at 100%: worked out on 2026-12-11 by rendering these signals with v49's indicators.ts)
+  const V49_GOLD_30MIN_MAILS: Record<string, string> = {
+    "XAU/USD SELL ja": "d723ecf3a755c7df",
+    "XAU/USD SELL en": "444870f8f2a7d7a9",
+    "XAU/USD BUY ja": "7ad08ddcad7f0bdf",
+    "XAU/USD BUY en": "9f9bb4ed71ffe912",
+  };
+  const digestOf = (s: IndicatorSignal, lang: "ja" | "en") => {
+    const m = renderIndicatorMail(s, lang);
+    return createHash("sha256").update(`${m.subject}\n${m.text}`).digest("hex").slice(0, 16);
+  };
+  it("v54: the five pairs' '1h' mails, SELL and BUY, Japanese and English, are byte for byte v53's (and v52's and v51's: the sha-256 of each mail's subject and text as v53's code rendered it); gold's '1h' mails (v50 to v53's) are refused", () => {
     const got: Record<string, string> = {};
-    for (const s of sigs) {
-      expect(s.interval, s.pair).toBe("1h");
-      for (const lang of ["ja", "en"] as const) {
-        const m = renderIndicatorMail(s, lang);
-        got[`${s.pair} ${s.side} ${lang}`] = createHash("sha256").update(`${m.subject}\n${m.text}`).digest("hex").slice(0, 16);
+    for (const p of ["USD/JPY", "EUR/JPY", "AUD/JPY", "EUR/USD", "AUD/USD"]) {
+      for (const s of [pairSig(I_SELL, p), pairSig(I_BUY, p)]) {
+        expect(s.interval, s.pair).toBe("1h");
+        for (const lang of ["ja", "en"] as const) got[`${s.pair} ${s.side} ${lang}`] = digestOf(s, lang);
       }
     }
-    expect(got).toEqual(V52_1H_MAILS);
-    expect(Object.keys(got)).toHaveLength(24);
+    expect(got).toEqual(V53_1H_MAILS);
+    expect(Object.keys(got)).toHaveLength(20);
+    // gold's '1h' signals, whose mails v53 wrote (V53_GOLD_1H_MAILS), are refused now
+    for (const s of [goldSig1h(G_SELL), goldSig1h(G_BUY)]) {
+      for (const lang of ["ja", "en"] as const) expect(() => renderIndicatorMail(s, lang), `${s.side} ${lang}`).toThrow(/XAU\/USD is not judged on "1h"/);
+    }
+    expect(Object.keys(V53_GOLD_1H_MAILS)).toHaveLength(4);
   });
 
-  it("renderFadeMail refuses a signal off its pair's chart (spec 3.2 item 7): gold on '5min' or '15min', a pair on '15min' or '1h' (v41's and v42's charts); v46: EUR/JPY on '5min' or '1h'; v48: gold on '1h' (v27 to v47's), a pair on '30min'; v50: gold on '30min' (v48 and v49's), not on '1h'; v51: a pair on '5min' (v43 to v50's) or '15min' (EUR/JPY's v46 to v50), not on '1h'; every pair and gold written on '1h'; v52: gold on '15min' written too (its second chart), gold on '5min' or '30min' refused; v53: gold on '15min' refused again (v52's chart cancelled), only '1h' written", () => {
+  it("v54: gold's '30min' mails, SELL and BUY, Japanese and English, are byte for byte v49's (the sha-256 of each mail's subject and text as v49's code, gold's 30-minute chart at 100%, rendered it), and none is v53's gold '1h' mail", () => {
+    const got: Record<string, string> = {};
+    for (const s of [goldSig(G_SELL), goldSig(G_BUY)]) {
+      expect(s.interval).toBe("30min");
+      for (const lang of ["ja", "en"] as const) got[`${s.pair} ${s.side} ${lang}`] = digestOf(s, lang);
+    }
+    expect(got).toEqual(V49_GOLD_30MIN_MAILS);
+    for (const d of Object.values(got)) expect(Object.values(V53_GOLD_1H_MAILS)).not.toContain(d);
+  });
+
+  it("renderFadeMail refuses a signal off its pair's chart (spec 3.2 item 7): gold on '5min' or '15min', a pair on '15min' or '1h' (v41's and v42's charts); v46: EUR/JPY on '5min' or '1h'; v48: gold on '1h' (v27 to v47's), a pair on '30min'; v50: gold on '30min' (v48 and v49's), not on '1h'; v51: a pair on '5min' (v43 to v50's) or '15min' (EUR/JPY's v46 to v50), not on '1h'; every pair and gold written on '1h'; v52: gold on '15min' written too (its second chart), gold on '5min' or '30min' refused; v53: gold on '15min' refused again (v52's chart cancelled), only '1h' written; v54: gold on '1h' (v50 to v53's) and '15min' refused, gold written on '30min' only (as v48 and v49), the five pairs on '1h'", () => {
     const g = goldSig(G_SELL);
     const u = pairSig(I_SELL);
     const a = pairSig(I_SELL, "AUD/JPY");
@@ -1133,7 +1273,10 @@ describe("v51 the pairs' 1-hour email and gold's 1-hour email, word for word (sp
       // (v53: refused again, as up to v51)
       { ...g, interval: "15min" },
       goldSig15(G_SELL),
-      { ...g, interval: "30min" },
+      // (v54: refused, as v48 and v49; v50 to v53 wrote it)
+      { ...g, interval: "1h" },
+      goldSig1h(G_SELL),
+      { ...g, interval: "4h" },
       { ...u, interval: "5min" },
       { ...u, interval: "15min" },
       { ...u, interval: "30min" },
@@ -1148,18 +1291,23 @@ describe("v51 the pairs' 1-hour email and gold's 1-hour email, word for word (sp
     ]) {
       for (const lang of ["ja", "en"] as const) expect(() => renderIndicatorMail(s, lang), `${s.pair} ${s.interval}`).toThrow(/is not judged on/);
     }
-    for (const s of [u, e, a, pairSig(I_SELL, "EUR/USD"), pairSig(I_SELL, "AUD/USD"), g]) {
+    for (const s of [u, e, a, pairSig(I_SELL, "EUR/USD"), pairSig(I_SELL, "AUD/USD")]) {
       expect(s.interval, s.pair).toBe("1h");
       for (const lang of ["ja", "en"] as const) expect(renderIndicatorMail(s, lang).subject, `${s.pair} ${lang}`).toContain(lang === "ja" ? " 1時間足 " : " 1-hour ");
     }
+    // v54: gold written on '30min' (v50 to v53: on '1h')
+    expect(g.interval).toBe("30min");
+    for (const lang of ["ja", "en"] as const) expect(renderIndicatorMail(g, lang).subject, `XAU/USD ${lang}`).toContain(lang === "ja" ? " 30分足 " : " 30-minute ");
     // v52: gold on '15min' (refused up to v51) was written, under its own chart's words. v53: refused again (above)
-    // the refusal names the pair's charts (v52: gold's two, "15min, 1h"; v53: gold's one, "1h")
-    expect(() => renderIndicatorMail({ ...g, interval: "5min" }, "ja")).toThrow('XAU/USD is not judged on "5min" (its charts are 1h)');
-    expect(() => renderIndicatorMail({ ...g, interval: "15min" }, "en")).toThrow('XAU/USD is not judged on "15min" (its charts are 1h)');
+    // the refusal names the pair's charts (v52: gold's two, "15min, 1h"; v53: gold's one, "1h"; v54: gold's one, "30min")
+    expect(() => renderIndicatorMail({ ...g, interval: "5min" }, "ja")).toThrow('XAU/USD is not judged on "5min" (its charts are 30min)');
+    expect(() => renderIndicatorMail({ ...g, interval: "15min" }, "en")).toThrow('XAU/USD is not judged on "15min" (its charts are 30min)');
+    expect(() => renderIndicatorMail({ ...g, interval: "1h" }, "ja")).toThrow('XAU/USD is not judged on "1h" (its charts are 30min)');
     expect(() => renderIndicatorMail({ ...u, interval: "15min" }, "ja")).toThrow('USD/JPY is not judged on "15min" (its charts are 1h)');
+    expect(() => renderIndicatorMail({ ...u, interval: "30min" }, "en")).toThrow('USD/JPY is not judged on "30min" (its charts are 1h)');
   });
 
-  it("each kind's timing sentence (item 8): a pair's reads at 0, 3 and 5 minutes after the 1-hour close (v51, gmoIntervalsDue; v43 to v50: 0, 1 and 3 minutes after the 5-minute or 15-minute close), gold's 1 to 30 minutes (v48: 1 to 20 minutes; v50: 1 to 30 again); how long the mail takes not measured; the arrival price; none says 「数分後」 / \"a few minutes\"; item 10 per chart (v51: a pair's the 1-hour pane, 120 hours)", () => {
+  it("each kind's timing sentence (item 8): a pair's reads at 0, 3 and 5 minutes after the 1-hour close (v51, gmoIntervalsDue; v43 to v50: 0, 1 and 3 minutes after the 5-minute or 15-minute close), gold's 1 to 30 minutes (v48: 1 to 20 minutes; v50: 1 to 30 again; v54: 1 to 20 minutes again, the 30-minute close due from 60 s to 20 minutes after it, twelveCloseDue); how long the mail takes not measured; the arrival price; none says 「数分後」 / \"a few minutes\"; item 10 per chart (v51: a pair's the 1-hour pane, 120 hours)", () => {
     // the 1-hour chart's reads are those the pairs' item 8 names
     const close = htimes[I_SELL] + H;
     for (const m of [0, 3, 5]) expect(gmoIntervalsDue(close + m * MIN + 1_000), `+${m}`).toContain("1h");
@@ -1172,6 +1320,18 @@ describe("v51 the pairs' 1-hour email and gold's 1-hour email, word for word (sp
     expect(pe).toContain(`\n\n${ITEM8_PAIR1H_EN} ${ITEM8_BOTH_EN}\n\n`);
     expect(gj).toContain(`\n\n${ITEM8_GOLD_JA}${ITEM8_BOTH_JA}\n\n`);
     expect(ge).toContain(`\n\n${ITEM8_GOLD_EN} ${ITEM8_BOTH_EN}\n\n`);
+    // v54: gold's 30-minute close is looked at from a minute after it to 20 minutes after it (twelveCloseDue,
+    // freshFor("30min")), the window item 8 names: at the cron's reads (a second into the minute) minutes 1 to 19, not
+    // minute 0 nor minute 20 (20 minutes and a second) to the next close; the bar is 30 minutes, so the next close does
+    // not cut the window short (v52's 15-minute chart: 15 minutes)
+    const gClose = ttimes[G_SELL] + T30;
+    expect(freshFor("30min")).toBe(20 * MIN);
+    expect(twelveCloseDue("30min", gClose + MIN - 1)).toBeNull();
+    expect(twelveCloseDue("30min", gClose + MIN)).toBe(gClose);
+    expect(twelveCloseDue("30min", gClose + 20 * MIN)).toBe(gClose);
+    expect(twelveCloseDue("30min", gClose + 20 * MIN + 1)).toBeNull();
+    const due = Array.from({ length: 30 }, (_, m) => m).filter((m) => twelveCloseDue("30min", gClose + m * MIN + 1_000) === gClose);
+    expect(due).toEqual(Array.from({ length: 19 }, (_, k) => k + 1));
     for (const t of [pj, gj]) {
       expect(t).toContain("実際に何分で届くかは測っていません");
       expect(t).not.toContain("数分後");
@@ -1182,11 +1342,13 @@ describe("v51 the pairs' 1-hour email and gold's 1-hour email, word for word (sp
     }
     // item 10 (v43; v51 on the 1-hour chart): judging the email on 1-hour bars is named the owner's choice; the pane is
     // stated as 120 1-hour bars, 120 hours, not as a choice of the owner's; gold keeps v40's sentence (v48: on its
-    // 30-minute chart; v50: its 1-hour chart again)
+    // 30-minute chart; v50: its 1-hour chart again; v54: its 30-minute chart again)
     expect(pj).toContain(ITEM10_P1H_JA);
     expect(pe).toContain(ITEM10_P1H_EN);
-    expect(gj).toContain(ITEM10_1H_JA);
-    expect(ge).toContain(ITEM10_1H_EN);
+    expect(gj).toContain(ITEM10_30_JA);
+    expect(ge).toContain(ITEM10_30_EN);
+    expect(gj).not.toContain(ITEM10_1H_JA);
+    expect(ge).not.toContain(ITEM10_1H_EN);
     const [choicesJa, paneJa] = ITEM10_P1H_JA.split("アプリのオーナーが決めたものです。");
     expect(choicesJa).toContain("・メールを1時間足で判定すること・");
     expect(choicesJa).not.toContain("枠");
@@ -1228,10 +1390,10 @@ describe("v51 the pairs' 1-hour email and gold's 1-hour email, word for word (sp
     expect(spec96).toContain(`\`/${COME_BACK_JA.source}/\``);
     expect(spec96).toContain(`\`/${COME_BACK_EN.source}/i\``);
     // (v51: every pair's variant on its 1-hour chart; v52: and gold's 15-minute ones; v53: those refused, above, so
-    // the 1-hour ones only, as v51)
+    // the 1-hour ones only, as v51; v54: gold's on its 30-minute chart, the pairs' on their 1-hour chart)
     const variants = [pairSig(I_SELL), pairSig(I_BUY), pairSig(I_SELL, "AUD/JPY"), pairSig(I_BUY, "AUD/JPY"), pairSig(I_SELL, "EUR/JPY"), pairSig(I_BUY, "EUR/JPY"), pairSig(I_SELL, "EUR/USD"), pairSig(I_SELL, "AUD/USD"), goldSig(G_SELL), goldSig(G_BUY)];
     for (const s of variants) {
-      expect(s.interval).toBe("1h");
+      expect(s.interval).toBe(s.pair === "XAU/USD" ? "30min" : "1h");
       const ja = renderIndicatorMail(s, "ja");
       const en = renderIndicatorMail(s, "en");
       // the whole mail first (subject too)
@@ -1286,8 +1448,11 @@ const world = {
   // signal_alerts cannot be read (its GET answers a 503); its inserts still work
   failAlertsRead: false,
   gold: null as null | { bars: Row[]; fetched_at: string },
-  // v52: gold's '15min' row of live_chart_fallback (its second chart), apart from its '1h' row (`gold`)
+  // v52: gold's '15min' row of live_chart_fallback (its second chart), apart from its '1h' row (`gold`). v54: `gold`
+  // its '30min' row (GOLD_IV)
   gold15: null as null | { bars: Row[]; fetched_at: string },
+  // v54: gold's '1h' row (v50 to v53's chart, no 'macdx' chart now; read for its other rules only)
+  gold1h: null as null | { bars: Row[]; fetched_at: string },
   gmoCalls: 0,
   // v41: Twelve Data's key given to the run (the env), its time_series answers (the newest bar it holds: an index of
   // `times`; v52: -1, it answers an error, as its 15-minute series below), how many times it was read, and the day's
@@ -1300,11 +1465,15 @@ const world = {
   // v52: the grid that series lays its bars on (null: gtimes15; the full-hour scenario's grid of its own, so that both
   // gold charts can be read from Twelve Data at the same full hour)
   twelveGrid15: null as null | number[],
+  // v54: the newest bar of Twelve Data's 1-hour series of gold (an index of `twelveGrid1h ?? gtimes1h`; -1: an error),
+  // its 30-minute series being `twelveUpTo` (GOLD_IV)
+  twelveUpTo1h: -1,
+  twelveGrid1h: null as null | number[],
   twelveCalls: 0,
   twelveCredits: 0,
   // v48: each Twelve Data read as "symbol|interval|outputsize"; the intervals of gold's live_chart_fallback reads
   // ("eq.30min") and writes ("30min"). v50: gold's chart's ("eq.1h", "1h"). v52: and its 15-minute chart's ("eq.15min",
-  // "15min")
+  // "15min"). v54: gold's chart's ("eq.30min", "30min") again, and its 1-hour chart's when another rule reads it
   twelveAsked: [] as string[],
   goldReadIntervals: [] as string[],
   goldPostIntervals: [] as string[],
@@ -1339,8 +1508,8 @@ const world = {
 };
 const resetWorld = () => {
   Object.assign(world, {
-    subs: [], alerts: [], sent: [], gold: null, gold15: null, gmoCalls: 0, reads: [], requests: [], unrouted: [], ids: 0, failAlertsRead: false,
-    twelveKey: false, twelveUpTo: -1, twelveUpTo15: -1, twelveGrid15: null, twelveCalls: 0, twelveCredits: 0, twelveAsked: [], goldReadIntervals: [], goldPostIntervals: [],
+    subs: [], alerts: [], sent: [], gold: null, gold15: null, gold1h: null, gmoCalls: 0, reads: [], requests: [], unrouted: [], ids: 0, failAlertsRead: false,
+    twelveKey: false, twelveUpTo: -1, twelveUpTo15: -1, twelveGrid15: null, twelveUpTo1h: -1, twelveGrid1h: null, twelveCalls: 0, twelveCredits: 0, twelveAsked: [], goldReadIntervals: [], goldPostIntervals: [],
     me: "userM", subPosts: [], subDeletes: [],
     failIndex: null, indexRows: null, indexCalls: [], gmoDelayOnce: 0, klineGets: [], dbBytes: 0,
     failPreload: false, gmoAsked: [],
@@ -1381,15 +1550,15 @@ const GMO_IV: Record<string, string> = { "5min": "5min", "15min": "15min", "1hou
 const FAULT_IV = "1h";
 // gold's 1-hour bars, the 700 ending at bar i, as Twelve Data gives them and the live chart keeps them. v48: its
 // 30-minute bars (the 30-minute grid), as Twelve Data's own 30-minute series gives them and the run keeps them. v50:
-// its 1-hour bars again (gold's grid, gtimes)
+// its 1-hour bars again (gold's grid, gtimes). v54: its 30-minute bars again (gtimes, the 30-minute grid)
 const goldBars = (i: number) =>
   Array.from({ length: 700 }, (_, n) => {
     const k = i - 699 + n;
     const open = gcloses[k - 1];
     return { datetime: dt(gtimes[k]), open, high: Math.max(open, gcloses[k]), low: Math.min(open, gcloses[k]), close: gcloses[k] };
   });
-// gold's stored bars (public.live_chart_fallback, v48 and v49's '30min' row; v50: its '1h' row again), the 700 ending at
-// bar i, read at `readAt`
+// gold's stored bars (public.live_chart_fallback, v48 and v49's '30min' row; v50: its '1h' row again; v54: its '30min'
+// row again), the 700 ending at bar i, read at `readAt`
 const goldStored = (i: number, readAt: number) => ({ bars: goldBars(i), fetched_at: iso(readAt) });
 // v52: gold's 15-minute bars (its second chart), the 700 ending at bar i, on the 15-minute grid (gtimes15) or on `grid`
 // (a grid of its own: the full-hour scenario below), as Twelve Data's 15-minute series gives them; and its '15min' row
@@ -1400,11 +1569,17 @@ const goldBars15 = (i: number, grid: number[] = gtimes15) =>
     return { datetime: dt(grid[k]), open, high: Math.max(open, gcloses[k]), low: Math.min(open, gcloses[k]), close: gcloses[k] };
   });
 const goldStored15 = (i: number, readAt: number, grid: number[] = gtimes15) => ({ bars: goldBars15(i, grid), fetched_at: iso(readAt) });
+// v54: gold's 1-hour bars (v50 to v53's chart), the 700 ending at bar i, on the 1-hour grid (gtimes1h) or on `grid`, as
+// Twelve Data's 1-hour series gives them; and its '1h' row
+const goldBars1h = (i: number, grid: number[] = gtimes1h) => goldBars15(i, grid);
+const goldStored1h = (i: number, readAt: number, grid: number[] = gtimes1h) => ({ bars: goldBars1h(i, grid), fetched_at: iso(readAt) });
 // v52: a 15-minute grid whose bar i opens at `open`, the n - 1 bars before it (699 unless asked) on the open hours (shut
-// as above), 15 minutes apart: the same closes by index, ending at another time
-const grid15Ending = (i: number, open: number, n = 700) => {
+// as above), 15 minutes apart: the same closes by index, ending at another time. v54: on any step (gridEnding), the
+// 1-hour one too
+const grid15Ending = (i: number, open: number, n = 700) => gridEnding(i, open, GSTEP15, n);
+const gridEnding = (i: number, open: number, step: number, n = 700) => {
   const g: number[] = [];
-  for (let t = open, k = i; k > i - n; t -= GSTEP15) {
+  for (let t = open, k = i; k > i - n; t -= step) {
     if (!shut(t)) {
       g[k] = t;
       k--;
@@ -1501,15 +1676,16 @@ const fakeFetch = async (input: string | URL | Request, init?: RequestInit): Pro
   // Twelve Data's time_series of gold's 1-hour bars, newest first, up to bar world.twelveUpTo. v48: its 30-minute
   // series (interval=30min); any other interval is recorded and answered with an error. v50: its 1-hour series again
   // (GOLD_IV). v52: and its 15-minute series (GOLD_IV15), up to bar world.twelveUpTo15, on world.twelveGrid15 (gtimes15
-  // while that is null); each series answers an error while its newest bar is -1 (a read that fails)
+  // while that is null); each series answers an error while its newest bar is -1 (a read that fails). v54: GOLD_IV its
+  // 30-minute series again, and its 1-hour series (GOLD_IV1H) up to bar world.twelveUpTo1h, on world.twelveGrid1h
   if (url.startsWith("https://api.twelvedata.com/time_series")) {
     world.twelveCalls++;
     const u = new URL(url);
     const iv = u.searchParams.get("interval");
     world.twelveAsked.push(`${u.searchParams.get("symbol")}|${iv}|${u.searchParams.get("outputsize")}`);
-    const served = (iv === GOLD_IV && world.twelveUpTo >= 0) || (iv === GOLD_IV15 && world.twelveUpTo15 >= 0);
+    const served = (iv === GOLD_IV && world.twelveUpTo >= 0) || (iv === GOLD_IV15 && world.twelveUpTo15 >= 0) || (iv === GOLD_IV1H && world.twelveUpTo1h >= 0);
     if (u.searchParams.get("symbol") !== "XAU/USD" || !served) return reply({ status: "error", message: "not here" });
-    const bars = iv === GOLD_IV15 ? goldBars15(world.twelveUpTo15, world.twelveGrid15 ?? gtimes15) : goldBars(world.twelveUpTo);
+    const bars = iv === GOLD_IV15 ? goldBars15(world.twelveUpTo15, world.twelveGrid15 ?? gtimes15) : iv === GOLD_IV1H ? goldBars1h(world.twelveUpTo1h, world.twelveGrid1h ?? gtimes1h) : goldBars(world.twelveUpTo);
     const values = bars.reverse().map((b) => ({ datetime: b.datetime, open: String(b.open), high: String(b.high), low: String(b.low), close: String(b.close) }));
     return reply({ meta: { symbol: "XAU/USD", interval: iv }, values, status: "ok" });
   }
@@ -1581,12 +1757,12 @@ const fakeFetch = async (input: string | URL | Request, init?: RequestInit): Pro
       return empty(201);
     }
   }
-  // (v48: gold's '30min' row; v50: its '1h' row again; v52: and its '15min' row, world.gold15; the reads of any other
-  // gold row are recorded)
+  // (v48: gold's '30min' row; v50: its '1h' row again; v52: and its '15min' row, world.gold15; v54: its '30min' row
+  // again, and its '1h' row, world.gold1h; the reads of any gold row are recorded)
   if (table === "live_chart_fallback" && method === "GET") {
     if (u.searchParams.get("pair") === "eq.XAU/USD") world.goldReadIntervals.push(u.searchParams.get("interval") ?? "");
     const ivq = u.searchParams.get("interval");
-    const row = u.searchParams.get("pair") !== "eq.XAU/USD" ? null : ivq === `eq.${GOLD_IV}` ? world.gold : ivq === `eq.${GOLD_IV15}` ? world.gold15 : null;
+    const row = u.searchParams.get("pair") !== "eq.XAU/USD" ? null : ivq === `eq.${GOLD_IV}` ? world.gold : ivq === `eq.${GOLD_IV15}` ? world.gold15 : ivq === `eq.${GOLD_IV1H}` ? world.gold1h : null;
     return reply(row ? [pick(row, select)] : []);
   }
   // a Twelve Data read stored for the chart (the run keeps it in the chart's shape), and the day's count taken
@@ -1594,6 +1770,7 @@ const fakeFetch = async (input: string | URL | Request, init?: RequestInit): Pro
     if (body.pair === "XAU/USD") world.goldPostIntervals.push(String(body.interval));
     if (body.pair === "XAU/USD" && body.interval === GOLD_IV) world.gold = { bars: body.bars, fetched_at: body.fetched_at };
     if (body.pair === "XAU/USD" && body.interval === GOLD_IV15) world.gold15 = { bars: body.bars, fetched_at: body.fetched_at };
+    if (body.pair === "XAU/USD" && body.interval === GOLD_IV1H) world.gold1h = { bars: body.bars, fetched_at: body.fetched_at };
     return empty(201);
   }
   if (table === "rpc/take_twelve_data_credit" && method === "POST") {
@@ -1626,7 +1803,7 @@ type Summary = Record<string, unknown> & { reads?: Read[] };
 const INDEX = "../../supabase/functions/signal-alerts/index.ts";
 const INDICATORS = "../../supabase/functions/signal-alerts/indicators.ts";
 
-describe("v43 the fade in the function, each pair on its own chart (the five pairs' 5-minute, gold's 1-hour; v51: the five pairs' and gold's 1-hour): the real index.ts over fake tables (spec 2.4, 2.5, 3.2, 3.4, 3.6 and 7.1)", () => {
+describe("v43 the fade in the function, each pair on its own chart (the five pairs' 5-minute, gold's 1-hour; v51: the five pairs' and gold's 1-hour; v54: the five pairs' 1-hour, gold's 30-minute): the real index.ts over fake tables (spec 2.4, 2.5, 3.2, 3.4, 3.6 and 7.1)", () => {
   let captured: Handler | null = null;
   const realSetTimeout = globalThis.setTimeout;
   beforeAll(() => {
@@ -1877,8 +2054,8 @@ describe("v43 the fade in the function, each pair on its own chart (the five pai
     world.subs = [follow("userA")];
     // A run never judges a pair's 1-hour close more than about 5 minutes after it (GMO's chart is judged at minutes 0,
     // 3 and 5 only), so the window is moved instead: freshFor as index.ts takes it gives `less` minutes less, so a
-    // judging a second after the close is held against the window as one `less` minutes after it (gold, on '1h' too,
-    // is not followed here)
+    // judging a second after the close is held against the window as one `less` minutes after it (gold, on '30min' from
+    // v54, is not followed here)
     const withWindowLess = async (less: number) => {
       vi.doMock(INDICATORS, async (importOriginal) => {
         const real = await importOriginal<Record<string, unknown>>();
@@ -2206,17 +2383,22 @@ describe("v43 the fade in the function, each pair on its own chart (the five pai
   // close to 20 minutes after it (freshFor("30min")), under v14; its '1h' rows (v27 to v47's) make no follower.
   // v50 (the owner, 2026-12-07: 「金の判断して1時間足にして」, not measured first): gold on its 1-hour chart again, as
   // v40 to v47 (its '1h' row of live_chart_fallback, else read with interval=1h; from a minute after the close to :29,
-  // freshFor("1h")), under v49's '1h' id (v15); its '30min' rows (v48 and v49's) make no follower
-  describe("gold: Twelve Data's 1-hour bars (stored, else read), judged from a minute after the close to :29, under v40's v11 id (v48: its 30-minute bars, to 20 minutes after the close, under v14; v49: under v15; v50: its 1-hour bars again, to :29, under the '1h' v15)", () => {
+  // freshFor("1h")), under v49's '1h' id (v15); its '30min' rows (v48 and v49's) make no follower.
+  // v54 (the owner, 2026-12-11: 「やっぱり金は30分足で判断して」, not measured first): gold on its 30-minute chart again,
+  // as v48 and v49 (its '30min' row, else read with interval=30min; from a minute after the close to 20 minutes after
+  // it), under v49's '30min' id (N30); its '1h' rows (v50 to v53's) and '15min' rows (v52's) make no follower (the
+  // describe after this one). The scenarios are v49's, on the 30-minute grid (GOLD_IV)
+  describe("gold: Twelve Data's 1-hour bars (stored, else read), judged from a minute after the close to :29, under v40's v11 id (v48: its 30-minute bars, to 20 minutes after the close, under v14; v49: under v15; v50: its 1-hour bars again, to :29, under the '1h' v15; v54: its 30-minute bars again, to 20 minutes after the close, under the '30min' v15)", () => {
     const goldFollow = (user: string, lang = "ja") => ({ user_id: user, pair: "XAU/USD", interval: GOLD_IV, lang, rule: "macdx" });
     const goldRead = (s: Summary) => (s.reads ?? []).find((r) => r.pair === "XAU/USD" && r.twelve === true);
 
-    it("a minute after the close: the bar's close as the price, one email a follower; judged again each minute to :29 (v48 and v49: to minute 19) by fresh instances (a follower whose lookup failed is mailed then); not before, and not after", async () => {
+    it("a minute after the close: the bar's close as the price, one email a follower, under the '30min' id; judged again each minute to minute 19 (v50 to v53: to :29; v48 and v49: to minute 19) by fresh instances (a follower whose lookup failed is mailed then); not before, and not from minute 20", async () => {
       expect(GOLD_IV).toBe(MACDH_INTERVAL_OF["XAU/USD"]);
+      expect(GOLD_IV).toBe("30min");
       const e = gEntryAt(G_SELL)!;
       const close = gtimes[G_SELL] + GSTEP;
-      // (the bar a weekday's, on the hour)
-      expect(new Date(close).getUTCMinutes()).toBe(0);
+      // (the bar a weekday's, on the half-hour grid: a half hour, not a full hour)
+      expect(new Date(close).getUTCMinutes()).toBe(30);
       expect([1, 2, 3, 4, 5]).toContain(new Date(close).getUTCDay());
       world.subs = [goldFollow("userA"), goldFollow("userB"), goldFollow("userC", "en")];
       world.failAuthFor.set("userB", 503);
@@ -2228,56 +2410,58 @@ describe("v43 the fade in the function, each pair on its own chart (the five pai
       // minute 1: the stored read holds the closed bar
       const s1 = await fresh(close + MIN + 2_000);
       const j1 = goldRead(s1)!;
-      expect(j1).toMatchObject({ interval: "1h", newest: iso(gtimes[G_SELL]), fetched_at: iso(close + 61_000), close: gcloses[G_SELL], fade: { fresh: true, entry: e.side, price: gcloses[G_SELL], unsent: ["lookup_failed"] } });
+      expect(j1).toMatchObject({ interval: "30min", newest: iso(gtimes[G_SELL]), fetched_at: iso(close + 61_000), close: gcloses[G_SELL], fade: { fresh: true, entry: e.side, price: gcloses[G_SELL], unsent: ["lookup_failed"] } });
       expect(j1.signals!.filter((x) => x.startsWith("macdx"))).toEqual(["macdx:SELL"]);
-      expect(mails()).toEqual([`userA: ${subjectJa("金", "SELL", "1h")}`, `userC: ${subjectEn("XAU/USD", "SELL", "1h")}`]);
+      expect(mails()).toEqual([`userA: ${subjectJa("金", "SELL", "30min")}`, `userC: ${subjectEn("XAU/USD", "SELL", "30min")}`]);
       expect(world.sent[0].text).toBe(textJa(goldSig(G_SELL), "金", 2, 2));
       expect(world.sent[1].text).toBe(textEn(goldSig(G_SELL), 2, 2));
-      expect(alertsOf(N1H)).toHaveLength(2);
-      for (const r of alertsOf(N1H)) {
+      expect(alertsOf(N30)).toHaveLength(2);
+      for (const r of alertsOf(N30)) {
         expect(r).toMatchObject({
-          pair: "XAU/USD", interval: "1h", bar_time: iso(gtimes[G_SELL]), closed_at: iso(close), side: "SELL", entry: gcloses[G_SELL], stop: null, target: null, rule: N1H,
+          pair: "XAU/USD", interval: "30min", bar_time: iso(gtimes[G_SELL]), closed_at: iso(close), side: "SELL", entry: gcloses[G_SELL], stop: null, target: null, rule: N30,
         });
       }
       expect(alertsOf(N15)).toEqual([]);
-      expect(alertsOf(N30)).toEqual([]);
+      expect(alertsOf(N1H)).toEqual([]);
       // minute 2, the lookup working: judged again, the follower left is mailed, the same mail
       world.failAuthFor.delete("userB");
       const s2 = await fresh(close + 2 * MIN + 2_000);
       expect(goldRead(s2)).toMatchObject({ newest: iso(gtimes[G_SELL]), fade: { fresh: true, entry: "SELL" } });
       expect(goldRead(s2)!.fade).not.toHaveProperty("unsent");
-      expect(mails()).toEqual([`userA: ${subjectJa("金", "SELL", "1h")}`, `userC: ${subjectEn("XAU/USD", "SELL", "1h")}`, `userB: ${subjectJa("金", "SELL", "1h")}`]);
+      expect(mails()).toEqual([`userA: ${subjectJa("金", "SELL", "30min")}`, `userC: ${subjectEn("XAU/USD", "SELL", "30min")}`, `userB: ${subjectJa("金", "SELL", "30min")}`]);
       expect(world.sent[2].text).toBe(world.sent[0].text);
-      // minutes 10, 19, 20 and 29: judged again, nothing new (v48 and v49's 30-minute chart stopped at minute 19)
-      for (const m of [10, 19, 20, 29]) {
+      // minutes 10, 15 and 19: judged again, nothing new
+      for (const m of [10, 15, 19]) {
         const s = await fresh(close + m * MIN + 2_000);
         expect(goldRead(s), `minute ${m}`).toMatchObject({ newest: iso(gtimes[G_SELL]), signals: expect.arrayContaining(["macdx:SELL"]), fade: { fresh: true } });
       }
       expect(world.sent).toHaveLength(3);
-      expect(alertsOf(N1H)).toHaveLength(3);
-      // minutes 31 and 32: no longer looked at (past freshFor("1h"), 30 minutes)
-      for (const m of [31, 32]) expect(goldRead(await fresh(close + m * MIN + 2_000)), `minute ${m}`).toBeUndefined();
+      expect(alertsOf(N30)).toHaveLength(3);
+      // minutes 20, 21 and 29: no longer looked at (past freshFor("30min"), 20 minutes; v50 to v53's 1-hour chart
+      // looked to :29), and the next close not yet come
+      for (const m of [20, 21, 29]) expect(goldRead(await fresh(close + m * MIN + 2_000)), `minute ${m}`).toBeUndefined();
       expect(world.sent).toHaveLength(3);
-      // nothing was read from Twelve Data: the stored bars had the bar; the one gold row read is '1h', none kept
+      // nothing was read from Twelve Data: the stored bars had the bar; the one gold row read is '30min', none kept
       expect(world.twelveCalls).toBe(0);
-      expect(new Set(world.goldReadIntervals)).toEqual(new Set(["eq.1h"]));
+      expect(new Set(world.goldReadIntervals)).toEqual(new Set(["eq.30min"]));
       expect(world.goldPostIntervals).toEqual([]);
       clean();
     });
 
-    it("a BUY on gold: the close, in gold's digits", async () => {
+    it("a BUY on gold: the close, in gold's digits (v54: at a full hour, the 30-minute chart's close)", async () => {
       const close = gtimes[G_BUY] + GSTEP;
+      expect(close % H).toBe(0);
       world.subs = [goldFollow("userA")];
       world.gold = goldStored(G_BUY, close + 61_000);
       const s1 = await fresh(close + MIN + 2_000);
-      expect(goldRead(s1)).toMatchObject({ fade: { fresh: true, entry: "BUY", price: gcloses[G_BUY] } });
-      expect(world.sent.map((m) => m.subject)).toEqual([subjectJa("金", "BUY", "1h")]);
+      expect(goldRead(s1)).toMatchObject({ interval: "30min", fade: { fresh: true, entry: "BUY", price: gcloses[G_BUY] } });
+      expect(world.sent.map((m) => m.subject)).toEqual([subjectJa("金", "BUY", "30min")]);
       expect(world.sent[0].text).toBe(textJa(goldSig(G_BUY), "金", 2, 2));
-      expect(alertsOf(N1H).map((r) => [r.side, r.entry, r.stop, r.target, r.interval])).toEqual([["BUY", gcloses[G_BUY], null, null, "1h"]]);
+      expect(alertsOf(N30).map((r) => [r.side, r.entry, r.stop, r.target, r.interval])).toEqual([["BUY", gcloses[G_BUY], null, null, "30min"]]);
       clean();
     });
 
-    it("the stored bars lack the bar: Twelve Data is read at most twice a close (a minute after it, and once more from about four minutes after it), each read counted for the day; a bar it never gives is not sent (v48 and v49: its 30-minute series; v50: its 1-hour series, interval=1h)", async () => {
+    it("the stored bars lack the bar: Twelve Data is read at most twice a close (a minute after it, and once more from about four minutes after it), each read counted for the day; a bar it never gives is not sent (v48, v49 and v54: its 30-minute series, interval=30min; v50 to v53: its 1-hour series)", async () => {
       const close = gtimes[G_SELL] + GSTEP;
       world.subs = [goldFollow("userA")];
       world.twelveKey = true;
@@ -2294,13 +2478,15 @@ describe("v43 the fade in the function, each pair on its own chart (the five pai
       // minute 4: the second read, the bar still not there
       expect(notYet(await fresh(close + 4 * MIN + 2_000))).toEqual(["not_yet"]);
       expect(world.twelveCalls).toBe(2);
-      // minutes 5 to 29 (v48 and v49: to 19): never a third read; nothing judged, nothing sent
-      for (const m of [5, 14, 19, 29]) expect(notYet(await fresh(close + m * MIN + 2_000)), `minute ${m}`).toEqual(["not_yet"]);
+      // minutes 5 to 19 (v50 to v53: to 29): never a third read; nothing judged, nothing sent; from minute 20 not
+      // looked at
+      for (const m of [5, 14, 19]) expect(notYet(await fresh(close + m * MIN + 2_000)), `minute ${m}`).toEqual(["not_yet"]);
+      for (const m of [20, 25]) expect(notYet(await fresh(close + m * MIN + 2_000)), `minute ${m}`).toEqual([]);
       expect(world.twelveCalls).toBe(2);
       expect(world.twelveCredits).toBe(2);
-      // both reads of gold's 1-hour series, GOLD_BARS (1,400) bars each; each kept under '1h' (v48 and v49: '30min')
-      expect(world.twelveAsked).toEqual(["XAU/USD|1h|1400", "XAU/USD|1h|1400"]);
-      expect(world.goldPostIntervals).toEqual(["1h", "1h"]);
+      // both reads of gold's 30-minute series, GOLD_BARS (1,400) bars each; each kept under '30min' (v50 to v53: '1h')
+      expect(world.twelveAsked).toEqual(["XAU/USD|30min|1400", "XAU/USD|30min|1400"]);
+      expect(world.goldPostIntervals).toEqual(["30min", "30min"]);
       expect(world.sent).toEqual([]);
       expect(world.alerts).toEqual([]);
       clean();
@@ -2318,8 +2504,8 @@ describe("v43 the fade in the function, each pair on its own chart (the five pai
       world.twelveUpTo = G_SELL;
       const s4 = await fresh(close + 4 * MIN + 2_000);
       expect(world.twelveCalls).toBe(2);
-      expect(goldRead(s4)).toMatchObject({ newest: iso(gtimes[G_SELL]), fetched_at: iso(close + 4 * MIN + 2_000), fade: { fresh: true, entry: "SELL", price: gcloses[G_SELL] } });
-      expect(mails()).toEqual([`userA: ${subjectJa("金", "SELL", "1h")}`]);
+      expect(goldRead(s4)).toMatchObject({ interval: "30min", newest: iso(gtimes[G_SELL]), fetched_at: iso(close + 4 * MIN + 2_000), fade: { fresh: true, entry: "SELL", price: gcloses[G_SELL] } });
+      expect(mails()).toEqual([`userA: ${subjectJa("金", "SELL", "30min")}`]);
       expect(world.sent[0].text).toBe(textJa(goldSig(G_SELL), "金", 2, 2));
       // minute 6: from the stored read, no Twelve Data read, nobody mailed twice
       const s6 = await fresh(close + 6 * MIN + 2_000);
@@ -2329,25 +2515,57 @@ describe("v43 the fade in the function, each pair on its own chart (the five pai
       clean();
     });
 
-    // v52 (review): a read that fails is tried again while the close is due, as the screen's note says (「読み込みそのもの
-    // が失敗した時は、1時間足は確定から30分まで…読み直します」「1時間足は確定から30分…を過ぎた足は送りません」); nothing
-    // stamps the stored row on a failure, so each fresh instance reads again and each read is counted for the day
-    it("a read that fails (Twelve Data's error answer): twelve_unavailable each minute 1 to 29 by fresh instances, each read counted for the day, nobody mailed; at minutes 31 and 32 the bar is not looked at, though Twelve Data has it then; a failure then a good read: judged and mailed once", async () => {
+    // v54: gold's '30min' row of live_chart_fallback is written by this run only (the live chart makes its 30-minute gold
+    // of the '15min' row's bars, and asks Twelve Data for its own timeframes only), and was last written in v49 (to
+    // 2026-12-07): at v54's first close the stored row is days old, so the run reads Twelve Data
+    it("v54: the stored '30min' row days old (v49 wrote it last; v50 to v53 wrote none): at a minute after the close Twelve Data's 30-minute series is read (interval=30min, GOLD_BARS bars) and kept under '30min', the bar judged at its close and mailed once; the next minutes judge it from the stored read, with no Twelve Data read", async () => {
+      const close = gtimes[G_SELL] + GSTEP;
+      world.subs = [goldFollow("userA"), goldFollow("userC", "en")];
+      world.twelveKey = true;
+      // the row as v49 left it: its newest bar four days (192 half hours of the open hours) before, read then
+      world.gold = goldStored(G_SELL - 192, gtimes[G_SELL - 192] + GSTEP + 61_000);
+      expect(close - Date.parse(world.gold.fetched_at)).toBeGreaterThan(4 * 24 * H);
+      world.twelveUpTo = G_SELL;
+      const s1 = await fresh(close + MIN + 2_000);
+      expect(world.twelveCalls).toBe(1);
+      expect(world.twelveCredits).toBe(1);
+      expect(world.twelveAsked).toEqual(["XAU/USD|30min|1400"]);
+      expect(world.goldPostIntervals).toEqual(["30min"]);
+      expect(world.goldReadIntervals).toEqual(["eq.30min"]);
+      expect(s1.twelve_reads).toBe(1);
+      expect(goldRead(s1)).toMatchObject({ interval: "30min", newest: iso(gtimes[G_SELL]), fetched_at: iso(close + MIN + 2_000), close: gcloses[G_SELL], fade: { fresh: true, entry: "SELL", price: gcloses[G_SELL] } });
+      expect(world.gold!.fetched_at).toBe(iso(close + MIN + 2_000));
+      expect(mails()).toEqual([`userA: ${subjectJa("金", "SELL", "30min")}`, `userC: ${subjectEn("XAU/USD", "SELL", "30min")}`]);
+      expect(world.sent[0].text).toBe(textJa(goldSig(G_SELL), "金", 2, 2));
+      expect(world.sent[1].text).toBe(textEn(goldSig(G_SELL), 2, 2));
+      expect(alertsOf(N30).map((r) => [r.user_id, r.interval, r.bar_time, r.side])).toEqual([["userA", "30min", iso(gtimes[G_SELL]), "SELL"], ["userC", "30min", iso(gtimes[G_SELL]), "SELL"]]);
+      for (const m of [2, 5, 19]) expect(goldRead(await fresh(close + m * MIN + 2_000)), `minute ${m}`).toMatchObject({ newest: iso(gtimes[G_SELL]), fade: { fresh: true, entry: "SELL" } });
+      expect(world.twelveCalls).toBe(1);
+      expect(world.sent).toHaveLength(2);
+      expect(world.alerts).toHaveLength(2);
+      clean();
+    });
+
+    // v52 (review): a read that fails is tried again while the close is due, as the screen's note says (v54, v49's
+    // words: 「読み込みそのものが失敗した時は、確定から20分まで…読み直します。確定から20分を過ぎた足は送りません。」);
+    // nothing stamps the stored row on a failure, so each fresh instance reads again and each read is counted for the day
+    it("a read that fails (Twelve Data's error answer): twelve_unavailable each minute 1 to 19 by fresh instances (v50 to v53: to 29), each read counted for the day, nobody mailed; at minutes 20 and 21 the bar is not looked at, though Twelve Data has it then; a failure then a good read: judged and mailed once", async () => {
       const close = gtimes[G_SELL] + GSTEP;
       const said = (s: Summary) => (s.reads ?? []).filter((r) => r.pair === "XAU/USD").map((r) => r.skipped ?? r.error ?? "judged");
       world.subs = [goldFollow("userA")];
       world.twelveKey = true;
       world.gold = goldStored(G_SELL - 1, close - 30_000);
       world.twelveUpTo = -1;
-      for (let m = 1; m <= 29; m++) expect(said(await fresh(close + m * MIN + 2_000)), `minute ${m}`).toEqual(["twelve_unavailable"]);
-      expect(world.twelveCalls).toBe(29);
-      expect(world.twelveCredits).toBe(29);
+      for (let m = 1; m <= 19; m++) expect(said(await fresh(close + m * MIN + 2_000)), `minute ${m}`).toEqual(["twelve_unavailable"]);
+      expect(world.twelveCalls).toBe(19);
+      expect(world.twelveCredits).toBe(19);
+      expect(world.twelveAsked.every((x) => x === "XAU/USD|30min|1400")).toBe(true);
       expect(world.goldPostIntervals).toEqual([]);
       expect(world.sent).toEqual([]);
       expect(world.alerts).toEqual([]);
       world.twelveUpTo = G_SELL;
-      for (const m of [31, 32]) expect(said(await fresh(close + m * MIN + 2_000)), `minute ${m}`).toEqual([]);
-      expect(world.twelveCalls).toBe(29);
+      for (const m of [20, 21]) expect(said(await fresh(close + m * MIN + 2_000)), `minute ${m}`).toEqual([]);
+      expect(world.twelveCalls).toBe(19);
       expect(world.sent).toEqual([]);
       clean();
       // a failure at minute 1, a good read at minute 3 (a fresh instance: the stored row was not stamped by the failure)
@@ -2359,27 +2577,32 @@ describe("v43 the fade in the function, each pair on its own chart (the five pai
       expect(said(await fresh(close + MIN + 2_000))).toEqual(["twelve_unavailable"]);
       world.twelveUpTo = G_SELL;
       expect(goldRead(await fresh(close + 3 * MIN + 2_000))).toMatchObject({ newest: iso(gtimes[G_SELL]), fade: { fresh: true, entry: "SELL", price: gcloses[G_SELL] } });
-      expect(mails()).toEqual([`userA: ${subjectJa("金", "SELL", "1h")}`]);
+      expect(mails()).toEqual([`userA: ${subjectJa("金", "SELL", "30min")}`]);
       await fresh(close + 5 * MIN + 2_000);
       expect(world.twelveCalls).toBe(2);
       expect(world.sent).toHaveLength(1);
       clean();
     });
 
-    it("a '15min', '5min' or '30min' gold row is not followed under 'macdx' (gold stays on its 1-hour chart; v43: 「金は1時間足で判断して」): nothing read for it, nobody mailed; v48 and v49: nor its '1h' row, gold on its 30-minute chart; v50: nor its '30min' row (v48 and v49's chart), gold on its 1-hour chart again; v52 followed its '15min' row (gold's charts '15min' and '1h'); v53: not any more (「金の15分足取り消して」)", async () => {
-      world.subs = [
+    it("a '15min', '5min' or '1h' gold row is not followed under 'macdx' (v54: gold on its 30-minute chart, as v48 and v49; v43: 「金は1時間足で判断して」, v50 to v53 followed its '1h' row; v52 followed its '15min' row too; v53: not any more, 「金の15分足取り消して」): nothing read for it, nobody mailed", async () => {
+      const rows = [
         { user_id: "userA", pair: "XAU/USD", interval: "15min", lang: "ja", rule: "macdx" },
         { user_id: "userB", pair: "XAU/USD", interval: "5min", lang: "ja", rule: "macdx" },
-        { user_id: "userC", pair: "XAU/USD", interval: "30min", lang: "ja", rule: "macdx" },
+        { user_id: "userC", pair: "XAU/USD", interval: "1h", lang: "ja", rule: "macdx" },
       ];
-      world.twelveKey = true;
-      world.twelveUpTo = G_SELL;
-      world.gold = goldStored(G_SELL, gtimes[G_SELL] + GSTEP + 61_000);
-      // at a close of both grids (the hour): gold's 1-hour close, and a 30-minute one
-      const hour = gtimes[G_SELL] + GSTEP;
+      // at a close of every gold grid (a full hour: gold's 30-minute close G_BUY, and a 1-hour and a 15-minute one)
+      const hour = gtimes[G_BUY] + GSTEP;
       expect(hour % H).toBe(0);
+      world.subs = rows;
+      world.twelveKey = true;
+      world.twelveUpTo = G_BUY;
+      world.twelveUpTo1h = G_SELL;
+      world.twelveGrid1h = gridEnding(G_SELL, hour - H, H);
+      world.gold = goldStored(G_BUY, hour + 61_000);
+      world.gold1h = goldStored1h(G_SELL, hour + 61_000, gridEnding(G_SELL, hour - H, H));
       const s1 = await fresh(hour + MIN + 2_000);
       expect(s1.subscriptions).toBe(0);
+      expect(world.goldReadIntervals).toEqual([]);
       expect(world.sent).toEqual([]);
       expect(world.twelveCalls).toBe(0);
       clean();
@@ -2387,11 +2610,7 @@ describe("v43 the fade in the function, each pair on its own chart (the five pai
       // subscription, its chart read). v53 (the owner, 2026-12-11: 「金の15分足取り消して」): not followed again, as up to
       // v51 (above: no subscription, nothing read), with gold's 15-minute bars stored and served by Twelve Data too
       resetWorld();
-      world.subs = [
-        { user_id: "userA", pair: "XAU/USD", interval: "15min", lang: "ja", rule: "macdx" },
-        { user_id: "userB", pair: "XAU/USD", interval: "5min", lang: "ja", rule: "macdx" },
-        { user_id: "userC", pair: "XAU/USD", interval: "30min", lang: "ja", rule: "macdx" },
-      ];
+      world.subs = rows;
       world.twelveKey = true;
       world.twelveUpTo15 = G_SELL;
       world.gold15 = goldStored15(G_SELL, hour + 61_000, grid15Ending(G_SELL, hour - GSTEP15));
@@ -2414,17 +2633,60 @@ describe("v43 the fade in the function, each pair on its own chart (the five pai
   // cancelled. v52's scenarios, turned round: gold's '15min' 'macdx' rows (v52's twins of its '1h' rows, left in the
   // table) make no follower; its 15-minute bars are neither read for the fade (stored or from Twelve Data) nor judged;
   // nobody is mailed from them and nothing is written under N15 for gold; its 1-hour chart is judged and mailed as in
-  // v50 and v51, whoever also has a '15min' row
-  describe("v53 gold: its 15-minute chart cancelled (v52's), its 1-hour chart alone judged and mailed, as v51", () => {
+  // v50 and v51, whoever also has a '15min' row.
+  // v54 (the owner, 2026-12-11: 「やっぱり金は30分足で判断して」, not measured first): gold's 1-hour chart goes the same
+  // way. v53's scenarios, turned round again: gold's '1h' 'macdx' rows (v50 to v53's) and '15min' rows make no follower;
+  // its 1-hour and 15-minute bars are neither read for the fade (stored or from Twelve Data) nor judged; nobody is mailed
+  // from them and nothing is written under N1H or N15 for gold; its 30-minute chart is judged and mailed, whoever also has
+  // '1h' or '15min' rows. Both close at a full hour with the 30-minute chart: the full-hour scenarios lay a 1-hour and a
+  // 15-minute grid of their own so that a 1-hour and a 15-minute SELL close at the hour the 30-minute BUY G_BUY closes
+  describe("v54 gold: its 1-hour chart (v50 to v53's) and its 15-minute chart (v52's) no 'macdx' chart, its 30-minute chart alone judged and mailed, as v48 and v49", () => {
+    const gold30Follow = (user: string, lang = "ja") => ({ user_id: user, pair: "XAU/USD", interval: GOLD_IV, lang, rule: "macdx" });
+    const gold1hFollow = (user: string, lang = "ja") => ({ user_id: user, pair: "XAU/USD", interval: GOLD_IV1H, lang, rule: "macdx" });
     const gold15Follow = (user: string, lang = "ja") => ({ user_id: user, pair: "XAU/USD", interval: GOLD_IV15, lang, rule: "macdx" });
-    const goldFollow1h = (user: string, lang = "ja") => ({ user_id: user, pair: "XAU/USD", interval: GOLD_IV, lang, rule: "macdx" });
-    const goldRead15 = (s: Summary) => (s.reads ?? []).find((r) => r.pair === "XAU/USD" && r.interval === GOLD_IV15 && r.twelve === true);
-    const goldRead1h = (s: Summary) => (s.reads ?? []).find((r) => r.pair === "XAU/USD" && r.interval === GOLD_IV && r.twelve === true);
-    const gold15Said = (s: Summary) => (s.reads ?? []).filter((r) => r.pair === "XAU/USD" && r.interval === GOLD_IV15).map((r) => r.skipped ?? r.error ?? "judged");
+    const goldReadOn = (s: Summary, iv: string) => (s.reads ?? []).find((r) => r.pair === "XAU/USD" && r.interval === iv && r.twelve === true);
+    const goldSaidOn = (s: Summary, iv: string) => (s.reads ?? []).filter((r) => r.pair === "XAU/USD" && r.interval === iv).map((r) => r.skipped ?? r.error ?? "judged");
+    // the full hour the 30-minute BUY G_BUY closes at (Wednesday 17:00 UTC), and a 1-hour and a 15-minute grid of their
+    // own on which the SELL G_SELL closes there too (the same closes by index)
+    const hour = gtimes[G_BUY] + GSTEP;
+    const h2 = gridEnding(G_SELL, hour - H, H);
+    const q2 = grid15Ending(G_SELL, hour - GSTEP15);
 
-    it("gold's '15min' followers (v52's twins of the '1h' rows) are no followers: at a quarter-hour close, gold's stored '15min' row holding a SELL (v52 mailed it from a minute after the close to minute 14), minutes 0 to 20 by fresh instances: no subscription, no gold row read, nothing judged, nobody mailed, nothing written; a BUY likewise", async () => {
+    it("gold's '1h' followers (v50 to v53's rows) are no followers: at an hour's close, gold's stored '1h' row holding a SELL (v53 mailed it from a minute after the close to :29), minutes 0 to 31 by fresh instances: no subscription, no gold row read, nothing judged, nobody mailed, nothing written; a BUY likewise", async () => {
       expect([...macdhChartsOf("XAU/USD")]).toEqual([GOLD_IV]);
       expect(gEntryAt(G_SELL)!.side).toBe("SELL");
+      const close = gtimes1h[G_SELL] + GSTEP1H;
+      // (the bar a weekday's, on the hour: Friday 2026-08-28 13:00 UTC)
+      expect(iso(close)).toBe("2026-08-28T13:00:00.000Z");
+      world.subs = [gold1hFollow("userA"), gold1hFollow("userB"), gold1hFollow("userC", "en")];
+      world.gold1h = goldStored1h(G_SELL, close + 61_000);
+      for (const m of [0, 1, 2, 3, 10, 19, 29, 31]) {
+        const s = await fresh(close + m * MIN + 2_000);
+        expect(s.subscriptions, `minute ${m}`).toBe(0);
+        expect(goldReadOn(s, GOLD_IV1H), `minute ${m}`).toBeUndefined();
+        expect(goldSaidOn(s, GOLD_IV1H), `minute ${m}`).toEqual([]);
+      }
+      expect(world.goldReadIntervals).toEqual([]);
+      expect(world.twelveCalls).toBe(0);
+      expect(world.sent).toEqual([]);
+      expect(world.alerts).toEqual([]);
+      clean();
+      // a BUY on its 1-hour chart likewise
+      resetWorld();
+      expect(gEntryAt(G_BUY)!.side).toBe("BUY");
+      const closeB = gtimes1h[G_BUY] + GSTEP1H;
+      world.subs = [gold1hFollow("userA"), gold1hFollow("userC", "en")];
+      world.gold1h = goldStored1h(G_BUY, closeB + 61_000);
+      const b1 = await fresh(closeB + MIN + 2_000);
+      expect(b1.subscriptions).toBe(0);
+      expect(goldReadOn(b1, GOLD_IV1H)).toBeUndefined();
+      expect(world.goldReadIntervals).toEqual([]);
+      expect(world.sent).toEqual([]);
+      expect(world.alerts).toEqual([]);
+      clean();
+    });
+
+    it("gold's '15min' followers (v52's twins) are no followers either, as in v53: at a quarter-hour close, gold's stored '15min' row holding a SELL (v52 mailed it from a minute after the close to minute 14), minutes 0 to 20 by fresh instances: no subscription, no gold row read, nothing judged, nobody mailed, nothing written; a BUY likewise", async () => {
       const close = gtimes15[G_SELL] + GSTEP15;
       // (the bar a weekday's, on a quarter hour that is not a full hour: Wednesday 15:15 UTC)
       expect(new Date(close).getUTCMinutes()).toBe(15);
@@ -2434,8 +2696,8 @@ describe("v43 the fade in the function, each pair on its own chart (the five pai
       for (const m of [0, 1, 2, 3, 14, 15, 16, 20]) {
         const s = await fresh(close + m * MIN + 2_000);
         expect(s.subscriptions, `minute ${m}`).toBe(0);
-        expect(goldRead15(s), `minute ${m}`).toBeUndefined();
-        expect(gold15Said(s), `minute ${m}`).toEqual([]);
+        expect(goldReadOn(s, GOLD_IV15), `minute ${m}`).toBeUndefined();
+        expect(goldSaidOn(s, GOLD_IV15), `minute ${m}`).toEqual([]);
       }
       expect(world.goldReadIntervals).toEqual([]);
       expect(world.twelveCalls).toBe(0);
@@ -2444,178 +2706,203 @@ describe("v43 the fade in the function, each pair on its own chart (the five pai
       clean();
       // a BUY on its 15-minute chart likewise
       resetWorld();
-      expect(gEntryAt(G_BUY)!.side).toBe("BUY");
       const closeB = gtimes15[G_BUY] + GSTEP15;
       world.subs = [gold15Follow("userA"), gold15Follow("userC", "en")];
       world.gold15 = goldStored15(G_BUY, closeB + 61_000);
       const b1 = await fresh(closeB + MIN + 2_000);
       expect(b1.subscriptions).toBe(0);
-      expect(goldRead15(b1)).toBeUndefined();
+      expect(goldReadOn(b1, GOLD_IV15)).toBeUndefined();
       expect(world.goldReadIntervals).toEqual([]);
       expect(world.sent).toEqual([]);
       expect(world.alerts).toEqual([]);
       clean();
     });
 
-    it("gold's stored '15min' row a bar short and Twelve Data's 15-minute series holding the bar: never read for a '15min' follower (v52 read it at most twice a close, each read counted for the day and kept under '15min'): no Twelve Data read, no credit taken, nothing kept, nobody mailed, minutes 1 to 14; nor when Twelve Data's 15-minute series answers an error", async () => {
-      const close = gtimes15[G_SELL] + GSTEP15;
-      world.subs = [gold15Follow("userA")];
-      world.twelveKey = true;
-      world.gold15 = goldStored15(G_SELL - 1, close - 30_000);
-      world.twelveUpTo15 = G_SELL;
-      for (const m of [1, 2, 3, 4, 5, 9, 14]) expect(gold15Said(await fresh(close + m * MIN + 2_000)), `minute ${m}`).toEqual([]);
-      expect(world.twelveCalls).toBe(0);
-      expect(world.twelveCredits).toBe(0);
-      expect(world.twelveAsked).toEqual([]);
-      expect(world.goldPostIntervals).toEqual([]);
-      expect(world.goldReadIntervals).toEqual([]);
-      expect(world.sent).toEqual([]);
-      expect(world.alerts).toEqual([]);
-      clean();
-      // (v52: twelve_unavailable each minute 1 to 14, each read counted for the day)
-      resetWorld();
-      world.subs = [gold15Follow("userA")];
-      world.twelveKey = true;
-      world.gold15 = goldStored15(G_SELL - 1, close - 30_000);
-      world.twelveUpTo15 = -1;
-      for (const m of [1, 2, 14]) expect(gold15Said(await fresh(close + m * MIN + 2_000)), `minute ${m}`).toEqual([]);
-      expect(world.twelveCalls).toBe(0);
-      expect(world.twelveCredits).toBe(0);
-      expect(world.sent).toEqual([]);
-      clean();
+    it("gold's stored '1h' and '15min' rows a bar short and Twelve Data's 1-hour and 15-minute series holding the bar: never read for a '1h' or '15min' follower (v53 read the 1-hour series, v52 the 15-minute one, at most twice a close, each read counted for the day): no Twelve Data read, no credit taken, nothing kept, nobody mailed; nor when those series answer an error", async () => {
+      for (const [iv, close, store] of [
+        [GOLD_IV1H, gtimes1h[G_SELL] + GSTEP1H, () => { world.gold1h = goldStored1h(G_SELL - 1, gtimes1h[G_SELL] + GSTEP1H - 30_000); world.twelveUpTo1h = G_SELL; }],
+        [GOLD_IV15, gtimes15[G_SELL] + GSTEP15, () => { world.gold15 = goldStored15(G_SELL - 1, gtimes15[G_SELL] + GSTEP15 - 30_000); world.twelveUpTo15 = G_SELL; }],
+      ] as const) {
+        resetWorld();
+        world.subs = [iv === GOLD_IV1H ? gold1hFollow("userA") : gold15Follow("userA")];
+        world.twelveKey = true;
+        store();
+        for (const m of [1, 2, 4, 5, 9, 14]) expect(goldSaidOn(await fresh(close + m * MIN + 2_000), iv), `${iv} minute ${m}`).toEqual([]);
+        expect(world.twelveCalls, iv).toBe(0);
+        expect(world.twelveCredits, iv).toBe(0);
+        expect(world.twelveAsked, iv).toEqual([]);
+        expect(world.goldPostIntervals, iv).toEqual([]);
+        expect(world.goldReadIntervals, iv).toEqual([]);
+        expect(world.sent, iv).toEqual([]);
+        expect(world.alerts, iv).toEqual([]);
+        clean();
+        // (v53 on '1h', v52 on '15min': twelve_unavailable each minute of the window, each read counted for the day)
+        resetWorld();
+        world.subs = [iv === GOLD_IV1H ? gold1hFollow("userA") : gold15Follow("userA")];
+        world.twelveKey = true;
+        store();
+        world.twelveUpTo1h = -1;
+        world.twelveUpTo15 = -1;
+        for (const m of [1, 2, 14]) expect(goldSaidOn(await fresh(close + m * MIN + 2_000), iv), `${iv} minute ${m}`).toEqual([]);
+        expect(world.twelveCalls, iv).toBe(0);
+        expect(world.twelveCredits, iv).toBe(0);
+        expect(world.sent, iv).toEqual([]);
+        clean();
+      }
     });
 
-    // both gold charts close at each full hour: the 1-hour bar G_SELL (a SELL) closes at `hour`, and a 15-minute grid of
-    // its own is laid so that the 15-minute bar G_BUY (a BUY) closes there too (the same closes by index); v52 mailed
-    // both, each to its own chart's followers
-    const hour = gtimes[G_SELL] + GSTEP;
-    const q2 = grid15Ending(G_BUY, hour - GSTEP15);
-
-    it("at a full hour, gold's 1-hour SELL and its 15-minute BUY both closing: the 1-hour chart's SELL to its '1h' followers alone, word for word as v51's, under N1H; the '15min' followers (v52's twins; userA and userC follow both) get no 15-minute BUY, nothing written under N15; gold's '15min' row not read; at minute 2 nobody mailed twice", async () => {
+    it("at a full hour, gold's 30-minute BUY, a 1-hour SELL and a 15-minute SELL all closing: the 30-minute chart's BUY to its '30min' followers alone, word for word as v49's, under N30; the '1h' followers (v50 to v53's rows) and the '15min' ones (v52's) get no SELL, nothing written under N1H or N15; gold's '1h' and '15min' rows not read; at minute 2 nobody mailed twice", async () => {
       expect(hour % H).toBe(0);
       expect([1, 2, 3, 4, 5]).toContain(new Date(hour).getUTCDay());
-      expect(q2[G_BUY] + GSTEP15).toBe(hour);
+      expect(h2[G_SELL] + H).toBe(hour);
+      expect(q2[G_SELL] + GSTEP15).toBe(hour);
       expect(gEntryAt(G_SELL)!.side).toBe("SELL");
       expect(gEntryAt(G_BUY)!.side).toBe("BUY");
-      world.subs = [goldFollow1h("userA"), gold15Follow("userA"), goldFollow1h("userC", "en"), gold15Follow("userC", "en"), gold15Follow("userB")];
-      world.gold = goldStored(G_SELL, hour + 61_000);
-      world.gold15 = goldStored15(G_BUY, hour + 61_000, q2);
+      // userA and userC follow all three of gold's rows, userB the '1h' and '15min' ones only
+      world.subs = [gold30Follow("userA"), gold1hFollow("userA"), gold15Follow("userA"), gold30Follow("userC", "en"), gold1hFollow("userC", "en"), gold15Follow("userC", "en"), gold1hFollow("userB"), gold15Follow("userB")];
+      world.gold = goldStored(G_BUY, hour + 61_000);
+      world.gold1h = goldStored1h(G_SELL, hour + 61_000, h2);
+      world.gold15 = goldStored15(G_SELL, hour + 61_000, q2);
       const s1 = await fresh(hour + MIN + 2_000);
       expect(s1.subscriptions).toBe(2);
-      expect(goldRead1h(s1)).toMatchObject({ interval: "1h", newest: iso(gtimes[G_SELL]), fade: { fresh: true, entry: "SELL", price: gcloses[G_SELL] } });
-      expect(goldRead15(s1)).toBeUndefined();
-      expect((s1.reads ?? []).filter((r) => r.pair === "XAU/USD").map((r) => r.interval)).toEqual(["1h"]);
-      expect(mails().sort()).toEqual([`userA: ${subjectJa("金", "SELL", "1h")}`, `userC: ${subjectEn("XAU/USD", "SELL", "1h")}`].sort());
+      expect(goldReadOn(s1, GOLD_IV)).toMatchObject({ interval: "30min", newest: iso(gtimes[G_BUY]), fade: { fresh: true, entry: "BUY", price: gcloses[G_BUY] } });
+      expect(goldReadOn(s1, GOLD_IV1H)).toBeUndefined();
+      expect(goldReadOn(s1, GOLD_IV15)).toBeUndefined();
+      expect((s1.reads ?? []).filter((r) => r.pair === "XAU/USD").map((r) => r.interval)).toEqual(["30min"]);
+      expect(mails().sort()).toEqual([`userA: ${subjectJa("金", "BUY", "30min")}`, `userC: ${subjectEn("XAU/USD", "BUY", "30min")}`].sort());
       const textOf = (user: string) => world.sent.find((m) => m.to.startsWith(`${user}@`))!.text;
-      expect(textOf("userA")).toBe(textJa(goldSig(G_SELL), "金", 2, 2));
-      expect(textOf("userC")).toBe(textEn(goldSig(G_SELL), 2, 2));
-      expect(alertsOf(N1H).map((r) => [r.user_id, r.interval, r.bar_time, r.side, r.closed_at])).toEqual([["userA", "1h", iso(gtimes[G_SELL]), "SELL", iso(hour)], ["userC", "1h", iso(gtimes[G_SELL]), "SELL", iso(hour)]]);
+      expect(textOf("userA")).toBe(textJa(goldSig(G_BUY), "金", 2, 2));
+      expect(textOf("userC")).toBe(textEn(goldSig(G_BUY), 2, 2));
+      expect(alertsOf(N30).map((r) => [r.user_id, r.interval, r.bar_time, r.side, r.closed_at])).toEqual([["userA", "30min", iso(gtimes[G_BUY]), "BUY", iso(hour)], ["userC", "30min", iso(gtimes[G_BUY]), "BUY", iso(hour)]]);
+      expect(alertsOf(N1H)).toEqual([]);
       expect(alertsOf(N15)).toEqual([]);
       expect(world.alerts).toHaveLength(2);
-      expect(new Set(world.goldReadIntervals)).toEqual(new Set(["eq.1h"]));
+      expect(new Set(world.goldReadIntervals)).toEqual(new Set(["eq.30min"]));
       const s2 = await fresh(hour + 2 * MIN + 2_000);
-      expect(goldRead1h(s2)).toMatchObject({ fade: { fresh: true, entry: "SELL" } });
-      expect(goldRead15(s2)).toBeUndefined();
+      expect(goldReadOn(s2, GOLD_IV)).toMatchObject({ fade: { fresh: true, entry: "BUY" } });
+      expect(goldReadOn(s2, GOLD_IV1H)).toBeUndefined();
+      expect(goldReadOn(s2, GOLD_IV15)).toBeUndefined();
       expect(world.sent).toHaveLength(2);
       expect(world.twelveCalls).toBe(0);
-      expect(new Set(world.goldReadIntervals)).toEqual(new Set(["eq.1h"]));
+      expect(new Set(world.goldReadIntervals)).toEqual(new Set(["eq.30min"]));
+      // (the 1-hour SELL would have been v53's mail, the 15-minute one v52's: neither is written)
+      expect(world.sent.some((m) => /SELL/.test(m.subject))).toBe(false);
       clean();
     });
 
-    it("at a full hour with no stored rows, Twelve Data serving both gold series: only the 1-hour series read (one of the run's reads; v52: two, the 15-minute series first), kept under '1h'; its SELL mailed to the '1h' followers; nothing of the 15-minute series asked for", async () => {
-      world.subs = [goldFollow1h("userA"), gold15Follow("userA"), goldFollow1h("userC", "en"), gold15Follow("userC", "en"), gold15Follow("userB")];
+    it("at a full hour with no stored rows, Twelve Data serving all three gold series: only the 30-minute series read (one of the run's reads; v53: the 1-hour series; v52: the 15-minute and the 1-hour series), kept under '30min'; its BUY mailed to the '30min' followers; nothing of the 1-hour or 15-minute series asked for", async () => {
+      world.subs = [gold30Follow("userA"), gold1hFollow("userA"), gold15Follow("userA"), gold30Follow("userC", "en"), gold1hFollow("userC", "en"), gold15Follow("userB")];
       world.twelveKey = true;
-      world.twelveUpTo = G_SELL;
-      world.twelveUpTo15 = G_BUY;
+      world.twelveUpTo = G_BUY;
+      world.twelveUpTo1h = G_SELL;
+      world.twelveGrid1h = h2;
+      world.twelveUpTo15 = G_SELL;
       world.twelveGrid15 = q2;
       const s1 = await fresh(hour + MIN + 2_000);
       expect(world.twelveCalls).toBe(1);
       expect(world.twelveCredits).toBe(1);
-      expect(world.twelveAsked).toEqual(["XAU/USD|1h|1400"]);
+      expect(world.twelveAsked).toEqual(["XAU/USD|30min|1400"]);
       expect(s1.twelve_reads).toBe(1);
-      expect(world.goldPostIntervals).toEqual(["1h"]);
-      expect((s1.reads ?? []).filter((r) => r.pair === "XAU/USD").map((r) => r.interval)).toEqual(["1h"]);
-      expect(goldRead1h(s1)).toMatchObject({ newest: iso(gtimes[G_SELL]), fade: { fresh: true, entry: "SELL", price: gcloses[G_SELL] } });
-      expect(mails().sort()).toEqual([`userA: ${subjectJa("金", "SELL", "1h")}`, `userC: ${subjectEn("XAU/USD", "SELL", "1h")}`].sort());
+      expect(world.goldPostIntervals).toEqual(["30min"]);
+      expect(world.goldReadIntervals).toEqual(["eq.30min"]);
+      expect((s1.reads ?? []).filter((r) => r.pair === "XAU/USD").map((r) => r.interval)).toEqual(["30min"]);
+      expect(goldReadOn(s1, GOLD_IV)).toMatchObject({ newest: iso(gtimes[G_BUY]), fade: { fresh: true, entry: "BUY", price: gcloses[G_BUY] } });
+      expect(mails().sort()).toEqual([`userA: ${subjectJa("金", "BUY", "30min")}`, `userC: ${subjectEn("XAU/USD", "BUY", "30min")}`].sort());
+      expect(alertsOf(N1H)).toEqual([]);
       expect(alertsOf(N15)).toEqual([]);
       clean();
     });
 
-    it("one warm instance, gold's '1h' and '15min' followers: a minute after the full hour the 1-hour chart judged and mailed; the next minute skipped as judged, no gold row read; a minute after the next quarter hour (v52: the 15-minute chart judged its next bar there) nothing of the 15-minute chart read or judged; nobody mailed twice", async () => {
-      world.subs = [goldFollow1h("userA"), gold15Follow("userA")];
-      world.gold = goldStored(G_SELL, hour + 61_000);
-      world.gold15 = goldStored15(G_BUY, hour + 61_000, q2);
+    it("one warm instance, gold's '30min', '1h' and '15min' followers: a minute after the full hour the 30-minute chart judged and mailed; the next minutes skipped as judged, no gold row read; a minute after the next quarter hour (v52: the 15-minute chart judged its next bar there) nothing of the 15-minute chart read or judged; from minute 20 gold not looked at, and nothing of the 1-hour chart read at :29 (v53 judged it to :29); nobody mailed twice", async () => {
+      world.subs = [gold30Follow("userA"), gold1hFollow("userA"), gold15Follow("userA")];
+      world.gold = goldStored(G_BUY, hour + 61_000);
+      world.gold1h = goldStored1h(G_SELL, hour + 61_000, h2);
+      world.gold15 = goldStored15(G_SELL, hour + 61_000, q2);
       const h = await instance();
       const said = (s: Summary) => (s.reads ?? []).filter((r) => r.pair === "XAU/USD").map((r) => `${r.interval}:${r.skipped ?? r.newest}`);
-      expect(said(await sweep(h, hour + MIN + 2_000))).toEqual([`1h:${iso(gtimes[G_SELL])}`]);
-      expect(mails()).toEqual([`userA: ${subjectJa("金", "SELL", "1h")}`]);
+      expect(said(await sweep(h, hour + MIN + 2_000))).toEqual([`30min:${iso(gtimes[G_BUY])}`]);
+      expect(mails()).toEqual([`userA: ${subjectJa("金", "BUY", "30min")}`]);
       const rowReads = world.goldReadIntervals.length;
-      expect(said(await sweep(h, hour + 2 * MIN + 2_000))).toEqual(["1h:judged"]);
+      expect(said(await sweep(h, hour + 2 * MIN + 2_000))).toEqual(["30min:judged"]);
       expect(world.goldReadIntervals).toHaveLength(rowReads);
-      world.gold15 = goldStored15(G_BUY + 1, hour + 15 * MIN + 61_000, grid15Ending(G_BUY + 1, hour));
-      expect(said(await sweep(h, hour + 16 * MIN + 2_000))).toEqual(["1h:judged"]);
-      expect(said(await sweep(h, hour + 29 * MIN + 2_000))).toEqual(["1h:judged"]);
+      world.gold15 = goldStored15(G_SELL + 1, hour + 15 * MIN + 61_000, grid15Ending(G_SELL + 1, hour));
+      expect(said(await sweep(h, hour + 16 * MIN + 2_000))).toEqual(["30min:judged"]);
+      expect(said(await sweep(h, hour + 19 * MIN + 2_000))).toEqual(["30min:judged"]);
+      for (const m of [20, 21, 29]) expect(said(await sweep(h, hour + m * MIN + 2_000)), `minute ${m}`).toEqual([]);
       expect(world.sent).toHaveLength(1);
+      expect(alertsOf(N30)).toHaveLength(1);
+      expect(alertsOf(N1H)).toEqual([]);
       expect(alertsOf(N15)).toEqual([]);
-      expect(alertsOf(N1H)).toHaveLength(1);
-      expect(world.goldReadIntervals.every((x) => x === "eq.1h")).toBe(true);
+      expect(world.goldReadIntervals.every((x) => x === "eq.30min")).toBe(true);
       clean();
     });
 
-    it("gold's 15-minute chart read for another rule (Q-Trend) is not fade-judged, whoever has a gold '15min' row under 'macdx' (v52: fade-judged for those rows); a '1h' follower under 'macdx' is mailed from the 1-hour chart alone, the 15-minute read beside it carrying no fade", async () => {
+    it("gold's 1-hour and 15-minute charts read for another rule (Q-Trend) are not fade-judged, whoever has gold '1h' or '15min' rows under 'macdx' (v53: the 1-hour chart fade-judged for those rows; v52: both); a '30min' follower under 'macdx' is mailed from the 30-minute chart alone, the 1-hour and 15-minute reads beside it carrying no fade", async () => {
+      expect(isIndicatorChartFor("qtrend", "XAU/USD", "1h")).toBe(true);
       expect(isIndicatorChartFor("qtrend", "XAU/USD", "15min")).toBe(true);
       const fadeMails = () => world.sent.filter((m) => /MACD (の逆張り|fade)/.test(m.subject)).map((m) => `${m.to.split("@")[0]}: ${m.subject}`);
-      // a '15min' row under 'macdx' (v52's twin), and gold's 15-minute chart read for Q-Trend
-      world.subs = [gold15Follow("userA"), { user_id: "userB", pair: "XAU/USD", interval: "15min", lang: "ja", rule: "qtrend" }];
-      world.gold15 = goldStored15(G_BUY, hour + 61_000, q2);
+      // '1h' and '15min' rows under 'macdx' (v50 to v53's and v52's), and gold's 1-hour and 15-minute charts read for Q-Trend
+      world.subs = [gold1hFollow("userA"), gold15Follow("userA"), { user_id: "userB", pair: "XAU/USD", interval: "1h", lang: "ja", rule: "qtrend" }, { user_id: "userB", pair: "XAU/USD", interval: "15min", lang: "ja", rule: "qtrend" }];
+      world.gold1h = goldStored1h(G_SELL, hour + 61_000, h2);
+      world.gold15 = goldStored15(G_SELL, hour + 61_000, q2);
       const s1 = await fresh(hour + MIN + 2_000);
-      expect(s1.subscriptions).toBe(1);
-      expect(goldRead15(s1)).toBeDefined();
-      expect(goldRead15(s1)).not.toHaveProperty("fade");
+      expect(s1.subscriptions).toBe(2);
+      for (const iv of [GOLD_IV1H, GOLD_IV15]) {
+        expect(goldReadOn(s1, iv), iv).toBeDefined();
+        expect(goldReadOn(s1, iv), iv).not.toHaveProperty("fade");
+      }
       expect(fadeMails()).toEqual([]);
-      expect(alertsOf(N15)).toEqual([]);
       expect(alertsOf(N1H)).toEqual([]);
-      clean();
-      // a '1h' follower under 'macdx', and gold's 15-minute chart read for Q-Trend only (as v52)
-      resetWorld();
-      world.subs = [goldFollow1h("userA"), gold15Follow("userA"), { user_id: "userB", pair: "XAU/USD", interval: "15min", lang: "ja", rule: "qtrend" }];
-      world.gold = goldStored(G_SELL, hour + 61_000);
-      world.gold15 = goldStored15(G_BUY, hour + 61_000, q2);
-      const t1 = await fresh(hour + MIN + 2_000);
-      expect(goldRead1h(t1)).toMatchObject({ fade: { fresh: true, entry: "SELL" } });
-      expect(goldRead15(t1)).toBeDefined();
-      expect(goldRead15(t1)).not.toHaveProperty("fade");
-      expect(fadeMails()).toEqual([`userA: ${subjectJa("金", "SELL", "1h")}`]);
       expect(alertsOf(N15)).toEqual([]);
-      expect(alertsOf(N1H)).toHaveLength(1);
+      expect(alertsOf(N30)).toEqual([]);
+      clean();
+      // a '30min' follower under 'macdx', and gold's 1-hour and 15-minute charts read for Q-Trend only
+      resetWorld();
+      world.subs = [gold30Follow("userA"), gold1hFollow("userA"), gold15Follow("userA"), { user_id: "userB", pair: "XAU/USD", interval: "1h", lang: "ja", rule: "qtrend" }, { user_id: "userB", pair: "XAU/USD", interval: "15min", lang: "ja", rule: "qtrend" }];
+      world.gold = goldStored(G_BUY, hour + 61_000);
+      world.gold1h = goldStored1h(G_SELL, hour + 61_000, h2);
+      world.gold15 = goldStored15(G_SELL, hour + 61_000, q2);
+      const t1 = await fresh(hour + MIN + 2_000);
+      expect(goldReadOn(t1, GOLD_IV)).toMatchObject({ fade: { fresh: true, entry: "BUY" } });
+      for (const iv of [GOLD_IV1H, GOLD_IV15]) {
+        expect(goldReadOn(t1, iv), iv).toBeDefined();
+        expect(goldReadOn(t1, iv), iv).not.toHaveProperty("fade");
+      }
+      expect(fadeMails()).toEqual([`userA: ${subjectJa("金", "BUY", "30min")}`]);
+      expect(alertsOf(N30)).toHaveLength(1);
+      expect(alertsOf(N1H)).toEqual([]);
+      expect(alertsOf(N15)).toEqual([]);
       clean();
     });
 
-    it("gold's rows under N15 (v52's, its 15-minute chart's; the id EUR/JPY's rows held in v49 and v50) are no other side of its 1-hour chart: a 1-hour SELL with gold rows of both sides under N15 at its bar_time is mailed under N1H; a gold BUY row under N1H at the bar holds it back (other_side), as v50 and v51", async () => {
+    it("gold's rows under N1H (v50 to v53's, its 1-hour chart's; the id the five pairs' rows hold) and under N15 (v52's) are no other side of its 30-minute chart: a 30-minute SELL with gold rows of both sides under N1H and N15 at its bar_time is mailed under N30; a gold BUY row under N30 at the bar holds it back (other_side), as v48 and v49", async () => {
       const close = gtimes[G_SELL] + GSTEP;
-      world.subs = [goldFollow1h("userA")];
+      world.subs = [gold30Follow("userA")];
       world.gold = goldStored(G_SELL, close + 61_000);
       world.alerts.push(
+        { id: "alert-gold1h-buy", user_id: "userZ", kind: "signal", pair: "XAU/USD", interval: "1h", bar_time: iso(gtimes[G_SELL]), side: "BUY", rule: N1H, status: "sent" },
+        { id: "alert-gold1h-sell", user_id: "userZ", kind: "signal", pair: "XAU/USD", interval: "1h", bar_time: iso(gtimes[G_SELL]), side: "SELL", rule: N1H, status: "sent" },
         { id: "alert-gold15-buy", user_id: "userZ", kind: "signal", pair: "XAU/USD", interval: "15min", bar_time: iso(gtimes[G_SELL]), side: "BUY", rule: N15, status: "sent" },
         { id: "alert-gold15-sell", user_id: "userZ", kind: "signal", pair: "XAU/USD", interval: "15min", bar_time: iso(gtimes[G_SELL]), side: "SELL", rule: N15, status: "sent" },
       );
       const s1 = await fresh(close + MIN + 2_000);
-      expect(goldRead1h(s1)).toMatchObject({ signals: expect.arrayContaining(["macdx:SELL"]), fade: { fresh: true, entry: "SELL" } });
-      expect(goldRead1h(s1)!.fade).not.toHaveProperty("other_side");
-      expect(mails()).toEqual([`userA: ${subjectJa("金", "SELL", "1h")}`]);
-      expect(alertsOf(N1H).map((r) => [r.pair, r.user_id, r.interval, r.side])).toEqual([["XAU/USD", "userA", "1h", "SELL"]]);
+      expect(goldReadOn(s1, GOLD_IV)).toMatchObject({ signals: expect.arrayContaining(["macdx:SELL"]), fade: { fresh: true, entry: "SELL" } });
+      expect(goldReadOn(s1, GOLD_IV)!.fade).not.toHaveProperty("other_side");
+      expect(mails()).toEqual([`userA: ${subjectJa("金", "SELL", "30min")}`]);
+      expect(alertsOf(N30).map((r) => [r.pair, r.user_id, r.interval, r.side])).toEqual([["XAU/USD", "userA", "30min", "SELL"]]);
+      expect(alertsOf(N1H).map((r) => r.id)).toEqual(["alert-gold1h-buy", "alert-gold1h-sell"]);
       expect(alertsOf(N15).map((r) => r.id)).toEqual(["alert-gold15-buy", "alert-gold15-sell"]);
       clean();
-      // a BUY row of gold at the SELL bar under the '1h' id: the other side, nothing mailed
+      // a BUY row of gold at the SELL bar under the '30min' id (v49's): the other side, nothing mailed
       resetWorld();
-      world.subs = [goldFollow1h("userA")];
+      world.subs = [gold30Follow("userA")];
       world.gold = goldStored(G_SELL, close + 61_000);
       world.alerts.push({
-        id: "alert-planted", user_id: "userZ", kind: "signal", pair: "XAU/USD", interval: "1h", bar_time: iso(gtimes[G_SELL]), closed_at: iso(close),
-        side: "BUY", entry: gcloses[G_SELL], stop: null, target: null, rule: N1H, status: "sent",
+        id: "alert-planted", user_id: "userZ", kind: "signal", pair: "XAU/USD", interval: "30min", bar_time: iso(gtimes[G_SELL]), closed_at: iso(close),
+        side: "BUY", entry: gcloses[G_SELL], stop: null, target: null, rule: N30, status: "sent",
       });
       const t1 = await fresh(close + MIN + 2_000);
-      expect(goldRead1h(t1)).toMatchObject({ signals: [], fade: { fresh: true, entry: "SELL", other_side: true } });
+      expect(goldReadOn(t1, GOLD_IV)).toMatchObject({ signals: [], fade: { fresh: true, entry: "SELL", other_side: true } });
       expect(world.sent).toEqual([]);
       expect(world.alerts).toHaveLength(1);
       clean();
@@ -2632,53 +2919,65 @@ describe("v43 the fade in the function, each pair on its own chart (the five pai
     return { status: res.status, body: (await res.json()) as Record<string, unknown> & { indicator?: Record<string, Record<string, unknown>>; error?: string } };
   };
 
-  it("the status gives 'macdx' each pair's charts as `limited` (v43: the five pairs '5min', gold '1h'; v46: EUR/JPY '15min'; v48: gold '30min'; v50: gold '1h' again; v51: every pair '1h' too; v52: gold '15min' and '1h'; v53: every pair and gold '1h' again), the columns ['1h'] (v53 and v51; v52: ['15min', '1h']; v46, v47 and v50: ['5min', '15min', '1h']; v48 and v49: ['5min', '15min', '30min'])", async () => {
+  it("the status gives 'macdx' each pair's charts as `limited` (v43: the five pairs '5min', gold '1h'; v46: EUR/JPY '15min'; v48: gold '30min'; v50: gold '1h' again; v51: every pair '1h' too; v52: gold '15min' and '1h'; v53: every pair and gold '1h' again; v54: gold '30min', the five pairs '1h'), the columns ['30min', '1h'] (v54; v53 and v51: ['1h']; v52: ['15min', '1h']; v46, v47 and v50: ['5min', '15min', '1h']; v48 and v49: ['5min', '15min', '30min'])", async () => {
     const h = await instance();
     const r = await call(h, { action: "status" });
     expect(r.status).toBe(200);
     const m = r.body.indicator!.macdx as { pairs: string[]; intervals: string[]; limited: Record<string, string[]> };
     expect(m.pairs).toEqual(["USD/JPY", "EUR/JPY", "AUD/JPY", "EUR/USD", "AUD/USD", "XAU/USD"]);
-    // (v52: ["15min", "1h"], gold's "XAU/USD": ["15min", "1h"]; v53, the owner's 「金の15分足取り消して」: v51's again)
-    expect(m.intervals).toEqual(["1h"]);
-    expect(m.limited).toEqual({ "USD/JPY": ["1h"], "EUR/JPY": ["1h"], "AUD/JPY": ["1h"], "EUR/USD": ["1h"], "AUD/USD": ["1h"], "XAU/USD": ["1h"] });
+    // (v52: ["15min", "1h"], gold's "XAU/USD": ["15min", "1h"]; v53, the owner's 「金の15分足取り消して」: v51's again;
+    // v54, the owner's 「やっぱり金は30分足で判断して」: gold's "30min" and the five pairs' "1h", the columns both)
+    expect(m.intervals).toEqual(["30min", "1h"]);
+    expect(m.limited).toEqual({ "USD/JPY": ["1h"], "EUR/JPY": ["1h"], "AUD/JPY": ["1h"], "EUR/USD": ["1h"], "AUD/USD": ["1h"], "XAU/USD": ["30min"] });
     // (each pair's list is its charts, macdhChartsOf; the screen offers a box only where both lists name the chart)
     for (const p of m.pairs) expect(m.limited[p], p).toEqual([...macdhChartsOf(p)]);
     // the same shape as the base block's per-pair `limited`
     expect(Object.values(r.body.indicator!.limited as Record<string, unknown>).every((v) => Array.isArray(v))).toBe(true);
   });
 
-  it("set refuses a pair on '5min' (v43 to v50's chart of four of them) or '15min' (EUR/JPY's v46 to v50, and v41 and v42's of USD/JPY and AUD/USD) or '30min', and gold on '5min', '15min' (v52's, taken in v52 only) or '30min' (400), and takes each pair's '1h' and gold's '1h' (v51 and v53; v43 to v50: the pairs' '5min', EUR/JPY's '15min' from v46); its upsert holds created_at (the function's now) beside lang, with resolution=merge-duplicates", async () => {
+  it("set refuses a pair on '5min' (v43 to v50's chart of four of them) or '15min' (EUR/JPY's v46 to v50, and v41 and v42's of USD/JPY and AUD/USD) or '30min', and gold on '5min', '15min' (v52's, taken in v52 only) or '1h' (v50 to v53's, taken then; v54 refuses it) (400), and takes each pair's '1h' and gold's '30min' (v54, as v48 and v49; v51 and v53: gold's '1h'; v43 to v50: the pairs' '5min', EUR/JPY's '15min' from v46); its upsert holds created_at (the function's now) beside lang, with resolution=merge-duplicates", async () => {
     const h = await instance();
-    // (v52: gold's '15min' was taken; v53, the owner's 「金の15分足取り消して」: refused again, as up to v51)
-    for (const [pair, interval] of [["USD/JPY", "5min"], ["USD/JPY", "15min"], ["USD/JPY", "30min"], ["EUR/JPY", "15min"], ["EUR/JPY", "5min"], ["EUR/JPY", "30min"], ["AUD/JPY", "5min"], ["AUD/JPY", "15min"], ["EUR/USD", "5min"], ["EUR/USD", "15min"], ["AUD/USD", "5min"], ["AUD/USD", "15min"], ["XAU/USD", "15min"], ["XAU/USD", "5min"], ["XAU/USD", "30min"], ["USD/JPY", "4h"]]) {
+    // (v52: gold's '15min' was taken; v53, the owner's 「金の15分足取り消して」: refused again, as up to v51; v54, the
+    // owner's 「やっぱり金は30分足で判断して」: gold's '1h' refused, its '30min' taken)
+    for (const [pair, interval] of [["USD/JPY", "5min"], ["USD/JPY", "15min"], ["USD/JPY", "30min"], ["EUR/JPY", "15min"], ["EUR/JPY", "5min"], ["EUR/JPY", "30min"], ["AUD/JPY", "5min"], ["AUD/JPY", "15min"], ["EUR/USD", "5min"], ["EUR/USD", "15min"], ["AUD/USD", "5min"], ["AUD/USD", "15min"], ["XAU/USD", "15min"], ["XAU/USD", "5min"], ["XAU/USD", "1h"], ["XAU/USD", "4h"], ["USD/JPY", "4h"]]) {
       const r = await call(h, { action: "set", rule: "macdx", pair, interval, on: true, lang: "ja" });
       expect(r.status, `${pair} ${interval}`).toBe(400);
       expect(r.body.error).toBe("invalid_request");
     }
     expect(world.subPosts).toEqual([]);
     const at = Date.UTC(2026, 6, 15, 3, 7, 30);
-    for (const pair of ["USD/JPY", "EUR/JPY", "AUD/JPY", "EUR/USD", "AUD/USD", "XAU/USD"]) {
-      const r = await call(h, { action: "set", rule: "macdx", pair, interval: "1h", on: true, lang: "en" }, at);
-      expect(r.status, `${pair} 1h`).toBe(200);
+    for (const [pair, interval] of [["USD/JPY", "1h"], ["EUR/JPY", "1h"], ["AUD/JPY", "1h"], ["EUR/USD", "1h"], ["AUD/USD", "1h"], ["XAU/USD", "30min"]]) {
+      const r = await call(h, { action: "set", rule: "macdx", pair, interval, on: true, lang: "en" }, at);
+      expect(r.status, `${pair} ${interval}`).toBe(200);
     }
     expect(world.subPosts).toHaveLength(6);
     for (const p of world.subPosts) {
       expect(p.prefer).toContain("resolution=merge-duplicates");
       expect(p.url).toContain("on_conflict=user_id,pair,interval,rule");
-      expect(p.body).toMatchObject({ user_id: "userM", rule: "macdx", interval: "1h", lang: "en", created_at: iso(at) });
+      expect(p.body).toMatchObject({ user_id: "userM", rule: "macdx", interval: (p.body as Row).pair === "XAU/USD" ? "30min" : "1h", lang: "en", created_at: iso(at) });
       expect(Object.keys(p.body as object)).toEqual(["user_id", "pair", "interval", "rule", "lang", "created_at"]);
     }
     // v52 (the owner, 2026-12-10: 「金の命令の判断15分足も追加して」): gold's '15min' was taken too, beside its '1h'. v53
     // (the owner, 2026-12-11: 「金の15分足取り消して」): refused, its tick and its untick alike (the screen offers no gold
-    // 15-minute box), so nothing is posted or deleted; gold's '1h' row alone
-    const g15 = await call(h, { action: "set", rule: "macdx", pair: "XAU/USD", interval: "15min", on: true, lang: "en" }, at);
-    expect(g15.status).toBe(400);
-    expect(g15.body.error).toBe("invalid_request");
-    const g15off = await call(h, { action: "set", rule: "macdx", pair: "XAU/USD", interval: "15min", on: false }, at);
-    expect(g15off.status).toBe(400);
+    // 15-minute box), so nothing is posted or deleted. v54 (the owner, 2026-12-11: 「やっぱり金は30分足で判断して」): gold's
+    // '1h' likewise (the screen offers no gold 1-hour box); gold's '30min' row alone
+    for (const iv of ["15min", "1h"]) {
+      const on = await call(h, { action: "set", rule: "macdx", pair: "XAU/USD", interval: iv, on: true, lang: "en" }, at);
+      expect(on.status, iv).toBe(400);
+      expect(on.body.error, iv).toBe("invalid_request");
+      const off = await call(h, { action: "set", rule: "macdx", pair: "XAU/USD", interval: iv, on: false }, at);
+      expect(off.status, iv).toBe(400);
+    }
     expect(world.subPosts).toHaveLength(6);
     expect(world.subDeletes).toEqual([]);
-    expect(world.subs.filter((r) => r.pair === "XAU/USD").map((r) => r.interval)).toEqual(["1h"]);
+    expect(world.subs.filter((r) => r.pair === "XAU/USD").map((r) => r.interval)).toEqual(["30min"]);
+    // v54: gold's '30min' untick is a delete of that row
+    const gOff = await call(h, { action: "set", rule: "macdx", pair: "XAU/USD", interval: "30min", on: false }, at);
+    expect(gOff.status).toBe(200);
+    expect(world.subDeletes).toHaveLength(1);
+    expect(world.subDeletes[0]).toContain("pair=eq.XAU%2FUSD");
+    expect(world.subDeletes[0]).toContain("interval=eq.30min");
+    expect(world.subs.filter((r) => r.pair === "XAU/USD")).toEqual([]);
     // a tick of a row that is there (an old twin) brings its created_at to the tick's time (spec 3.6)
     world.subs = [{ user_id: "userM", pair: "USD/JPY", interval: "1h", rule: "macdx", lang: "ja", created_at: "2026-07-01T00:00:00.000Z" }];
     const later = at + 5 * MIN;
@@ -2693,28 +2992,81 @@ describe("v43 the fade in the function, each pair on its own chart (the five pai
     expect(world.subDeletes.at(-1)).toContain("interval=eq.1h");
   });
 
-  it("set_many refuses a batch with one chart not offered, and takes the 1時間 column of the five pairs and gold (v51 and v53; v43 to v50: the 5分 column of the pairs on it, EUR/JPY's 15分 from v46, gold's 1時間 or, v48 and v49, its 30分); v52 took the 15分 column, gold alone; v53 refuses it, alone or beside gold's 1時間; every row of its upsert holds created_at beside lang", async () => {
+  // v54: gold's 30-minute chart is its MACD fade's alone (v48's exception back, indicators.ts GOLD_MACDH_CHART): no
+  // other rule's chart list names it, and the run reads it only for the fade's followers
+  it("v54: no other rule is offered gold's 30-minute chart: the status's other blocks name no gold '30min', set refuses it for every other rule (400), and rows of other rules on gold '30min' make no subscription and no read", async () => {
+    const h = await instance();
+    const r = await call(h, { action: "status" });
+    expect(r.status).toBe(200);
+    const ind = r.body.indicator as Record<string, unknown> & { limited: Record<string, string[]>; intervals: string[] };
+    expect(ind.limited["XAU/USD"]).toBeDefined();
+    expect(ind.limited["XAU/USD"]).not.toContain("30min");
+    for (const block of ["sweepx", "emarm", "spike"]) {
+      const b = ind[block] as { pairs?: string[]; intervals?: string[]; limited?: Record<string, string[]> } | undefined;
+      if (!b) continue;
+      if ((b.pairs ?? []).includes("XAU/USD")) expect(b.intervals ?? [], block).not.toContain("30min");
+      expect(b.limited?.["XAU/USD"] ?? [], block).not.toContain("30min");
+    }
+    for (const rule of ["qtrend", "ultra", "amdpo3", "emarm", "spike", "sweepx", "stockmacd", "rsi_sar", "gainz"]) {
+      const x = await call(h, { action: "set", rule, pair: "XAU/USD", interval: "30min", on: true, lang: "ja" });
+      expect(x.status, rule).toBe(400);
+      const many = await call(h, { action: "set_many", rule, on: true, lang: "ja", charts: [{ pair: "XAU/USD", interval: "30min" }] });
+      expect(many.status, rule).toBe(400);
+    }
+    expect(world.subPosts).toEqual([]);
+    // (the status's count of the shares followed, rpc/stockmacd_followed_count, is not faked here: its one request is
+    // the only one no route took)
+    expect(world.unrouted).toEqual(["POST rpc/stockmacd_followed_count?"]);
+    // (the app's calls' own reads, its alerts list among them, are left out of the run's checks below)
+    Object.assign(world, { unrouted: [], reads: [], requests: [] });
+    // the run: rows of the other rules on gold '30min' (none the app can write; planted here) are no subscription, and
+    // gold's 30-minute chart is not read for them
+    world.subs = ["qtrend", "ultra", "amdpo3", "emarm", "spike"].map((rule) => ({ user_id: "userA", pair: "XAU/USD", interval: "30min", lang: "ja", rule }));
+    world.twelveKey = true;
+    world.twelveUpTo = G_SELL;
+    world.gold = goldStored(G_SELL, ttimes[G_SELL] + T30 + 61_000);
+    const s1 = await fresh(ttimes[G_SELL] + T30 + MIN + 2_000);
+    expect(s1.subscriptions).toBe(0);
+    expect(world.goldReadIntervals).toEqual([]);
+    expect(world.twelveCalls).toBe(0);
+    expect(world.sent).toEqual([]);
+    clean();
+  });
+
+  it("set_many refuses a batch with one chart not offered, and takes the 1時間 column of the five pairs and the 30分 column of gold (v54; v51 and v53: the 1時間 column of the five pairs and gold; v43 to v50: the 5分 column of the pairs on it, EUR/JPY's 15分 from v46, gold's 1時間 or, v48 and v49, its 30分); v52 took the 15分 column, gold alone; v53 refuses it, alone or beside gold's 1時間; v54 refuses gold's 1時間, alone, in the column of all six or beside gold's 30分; every row of its upsert holds created_at beside lang", async () => {
     const h = await instance();
     // (v51: a pair's '5min', v43 to v50's chart, and EUR/JPY's '15min', v46 to v50's, are not offered)
     const bad = await call(h, { action: "set_many", rule: "macdx", on: true, lang: "ja", charts: [{ pair: "USD/JPY", interval: "1h" }, { pair: "EUR/JPY", interval: "15min" }] });
     expect(bad.status).toBe(400);
     const bad4 = await call(h, { action: "set_many", rule: "macdx", on: true, lang: "ja", charts: [{ pair: "USD/JPY", interval: "1h" }, { pair: "AUD/JPY", interval: "5min" }] });
     expect(bad4.status).toBe(400);
-    const bad2 = await call(h, { action: "set_many", rule: "macdx", on: true, lang: "ja", charts: [{ pair: "XAU/USD", interval: "1h" }, { pair: "USD/JPY", interval: "5min" }] });
+    const bad2 = await call(h, { action: "set_many", rule: "macdx", on: true, lang: "ja", charts: [{ pair: "XAU/USD", interval: "30min" }, { pair: "USD/JPY", interval: "5min" }] });
     expect(bad2.status).toBe(400);
     const bad3 = await call(h, { action: "set_many", rule: "macdx", on: true, lang: "ja", charts: [{ pair: "EUR/USD", interval: "1h" }, { pair: "XAU/USD", interval: "5min" }] });
     expect(bad3.status).toBe(400);
-    // v48: gold's '1h' (v27 to v47's chart) was not offered; v50: its '30min' (v48 and v49's chart) is not offered now
-    const bad5 = await call(h, { action: "set_many", rule: "macdx", on: true, lang: "ja", charts: [{ pair: "XAU/USD", interval: "30min" }] });
+    // v48: gold's '1h' (v27 to v47's chart) was not offered; v50: its '30min' (v48 and v49's chart) was not offered;
+    // v54: its '1h' (v50 to v53's chart) is not offered now, alone, in the column of all six, or beside its '30min'
+    const bad5 = await call(h, { action: "set_many", rule: "macdx", on: true, lang: "ja", charts: [{ pair: "XAU/USD", interval: "1h" }] });
     expect(bad5.status).toBe(400);
+    expect(bad5.body.error).toBe("invalid_request");
+    const all1h = await call(h, { action: "set_many", rule: "macdx", on: true, lang: "ja", charts: ["USD/JPY", "EUR/JPY", "AUD/JPY", "EUR/USD", "AUD/USD", "XAU/USD"].map((pair) => ({ pair, interval: "1h" })) });
+    expect(all1h.status).toBe(400);
+    const gBoth = await call(h, { action: "set_many", rule: "macdx", on: true, lang: "ja", charts: [{ pair: "XAU/USD", interval: "30min" }, { pair: "XAU/USD", interval: "1h" }] });
+    expect(gBoth.status).toBe(400);
+    // (a pair's '30min', gold's alone: not offered)
+    const all30 = await call(h, { action: "set_many", rule: "macdx", on: true, lang: "ja", charts: ["USD/JPY", "EUR/JPY", "AUD/JPY", "EUR/USD", "AUD/USD", "XAU/USD"].map((pair) => ({ pair, interval: "30min" })) });
+    expect(all30.status).toBe(400);
     // (the four pairs' 5分 column of v43 to v50, alone: not offered)
     const bad6 = await call(h, { action: "set_many", rule: "macdx", on: true, lang: "ja", charts: ["USD/JPY", "AUD/JPY", "EUR/USD", "AUD/USD"].map((pair) => ({ pair, interval: "5min" })) });
     expect(bad6.status).toBe(400);
     expect(world.subPosts).toEqual([]);
     const at = Date.UTC(2026, 6, 15, 3, 9, 0);
-    const q = await call(h, { action: "set_many", rule: "macdx", on: true, lang: "ja", charts: ["USD/JPY", "EUR/JPY", "AUD/JPY", "EUR/USD", "AUD/USD", "XAU/USD"].map((pair) => ({ pair, interval: "1h" })) }, at);
+    // the 1時間 column (the five pairs) and the 30分 column (gold alone), each a batch, as the screen's column ticks send
+    const q = await call(h, { action: "set_many", rule: "macdx", on: true, lang: "ja", charts: ["USD/JPY", "EUR/JPY", "AUD/JPY", "EUR/USD", "AUD/USD"].map((pair) => ({ pair, interval: "1h" })) }, at);
     expect(q.status).toBe(200);
-    expect(world.subPosts).toHaveLength(1);
+    const g = await call(h, { action: "set_many", rule: "macdx", on: true, lang: "ja", charts: [{ pair: "XAU/USD", interval: "30min" }] }, at);
+    expect(g.status).toBe(200);
+    expect(world.subPosts).toHaveLength(2);
     for (const p of world.subPosts) {
       expect(p.prefer).toContain("resolution=merge-duplicates");
       for (const row of p.body as Row[]) {
@@ -2722,10 +3074,12 @@ describe("v43 the fade in the function, each pair on its own chart (the five pai
         expect(Object.keys(row)).toEqual(["user_id", "pair", "interval", "rule", "lang", "created_at"]);
       }
     }
-    expect((world.subPosts[0].body as Row[]).map((r) => [r.pair, r.interval])).toEqual([["USD/JPY", "1h"], ["EUR/JPY", "1h"], ["AUD/JPY", "1h"], ["EUR/USD", "1h"], ["AUD/USD", "1h"], ["XAU/USD", "1h"]]);
+    expect((world.subPosts[0].body as Row[]).map((r) => [r.pair, r.interval])).toEqual([["USD/JPY", "1h"], ["EUR/JPY", "1h"], ["AUD/JPY", "1h"], ["EUR/USD", "1h"], ["AUD/USD", "1h"]]);
+    expect((world.subPosts[1].body as Row[]).map((r) => [r.pair, r.interval])).toEqual([["XAU/USD", "30min"]]);
     // v52 (the owner, 2026-12-10: 「金の命令の判断15分足も追加して」): the 15分 column was gold's alone, a batch of it
     // taken. v53 (the owner, 2026-12-11: 「金の15分足取り消して」): no column 15分: gold's 15分 refused alone, beside
-    // gold's 1時間, in the column of all six, and on an untick; nothing posted or deleted
+    // gold's 1時間, in the column of all six, and on an untick; nothing posted or deleted. v54: gold's 15分 refused beside
+    // its 30分 too, and gold's 1時間 on an untick
     const all15 = await call(h, { action: "set_many", rule: "macdx", on: true, lang: "ja", charts: ["USD/JPY", "EUR/JPY", "AUD/JPY", "EUR/USD", "AUD/USD", "XAU/USD"].map((pair) => ({ pair, interval: "15min" })) }, at);
     expect(all15.status).toBe(400);
     const pair15 = await call(h, { action: "set_many", rule: "macdx", on: true, lang: "ja", charts: [{ pair: "XAU/USD", interval: "15min" }, { pair: "AUD/USD", interval: "15min" }] }, at);
@@ -2735,13 +3089,24 @@ describe("v43 the fade in the function, each pair on its own chart (the five pai
     expect(g15.body.error).toBe("invalid_request");
     const both = await call(h, { action: "set_many", rule: "macdx", on: true, lang: "ja", charts: [{ pair: "XAU/USD", interval: "15min" }, { pair: "XAU/USD", interval: "1h" }] }, at);
     expect(both.status).toBe(400);
+    const both30 = await call(h, { action: "set_many", rule: "macdx", on: true, lang: "ja", charts: [{ pair: "XAU/USD", interval: "15min" }, { pair: "XAU/USD", interval: "30min" }] }, at);
+    expect(both30.status).toBe(400);
     const g15off = await call(h, { action: "set_many", rule: "macdx", on: false, lang: "ja", charts: [{ pair: "XAU/USD", interval: "15min" }] }, at);
     expect(g15off.status).toBe(400);
-    expect(world.subPosts).toHaveLength(1);
+    const g1hoff = await call(h, { action: "set_many", rule: "macdx", on: false, lang: "ja", charts: [{ pair: "XAU/USD", interval: "1h" }] }, at);
+    expect(g1hoff.status).toBe(400);
+    expect(world.subPosts).toHaveLength(2);
     expect(world.subDeletes).toEqual([]);
+    // v54: the 30分 column's untick (gold alone) deletes gold's '30min' row
+    const g30off = await call(h, { action: "set_many", rule: "macdx", on: false, lang: "ja", charts: [{ pair: "XAU/USD", interval: "30min" }] }, at);
+    expect(g30off.status).toBe(200);
+    expect(world.subDeletes).toHaveLength(1);
+    expect(world.subDeletes[0]).toContain("interval=eq.30min");
+    expect(world.subs.filter((r) => r.pair === "XAU/USD")).toEqual([]);
+    expect(world.subs.filter((r) => r.rule === "macdx").map((r) => r.interval)).toEqual(["1h", "1h", "1h", "1h", "1h"]);
   });
 
-  it("the test mail lists only the rows this version mails (spec 3.6; v43; v51; v52; v53): of USD/JPY's 'macdx' rows on '1h', '15min' and '5min' only the '1h' one (v43 to v50: the '5min' one), of EUR/JPY's only the '1h' one (v46 to v50: the '15min' one), gold's '1h' row and not its '15min' or '30min' one (v48 and v49: its '30min' row; v52: its '15min' one too); of a share's two rows the '15min' one, named by the 1-hour chart its email is judged on (v53; up to v52 AAPL's on the 15-minute chart); an 'rsi_sar' row, an 'emarm' row on USD/JPY '15min' and a 'spike' row on USD/JPY '1h' as before", async () => {
+  it("the test mail lists only the rows this version mails (spec 3.6; v43; v51; v52; v53; v54): of USD/JPY's 'macdx' rows on '1h', '15min' and '5min' only the '1h' one (v43 to v50: the '5min' one), of EUR/JPY's only the '1h' one (v46 to v50: the '15min' one), gold's '30min' row and not its '15min' or '1h' one (v54, as v48 and v49; v50 to v53: its '1h' row; v52: its '15min' one too); of a share's two rows the '15min' one, named by the 1-hour chart its email is judged on (v53; up to v52 AAPL's on the 15-minute chart); an 'rsi_sar' row, an 'emarm' row on USD/JPY '15min' and a 'spike' row on USD/JPY '1h' as before", async () => {
     world.subs = [
       { user_id: "userM", pair: "USD/JPY", interval: "1h", rule: "macdx", lang: "ja", created_at: "2026-07-01T00:00:00Z" },
       { user_id: "userM", pair: "USD/JPY", interval: "15min", rule: "macdx", lang: "ja", created_at: "2026-07-01T00:00:01Z" },
@@ -2768,7 +3133,8 @@ describe("v43 the fade in the function, each pair on its own chart (the five pai
         // (v53: the share's '15min' row, named by its email's chart, '1h' for every share; up to v52 AAPL's '15min')
         { pair: "AAPL", interval: "1h", rule: "stockmacd" },
         { pair: "EUR/JPY", interval: "1h", rule: "macdx" },
-        { pair: "XAU/USD", interval: "1h", rule: "macdx" },
+        // (v54: gold's '30min' row, after its '1h' and '15min' rows in the table's order; v50 to v53: its '1h' row)
+        { pair: "XAU/USD", interval: "30min", rule: "macdx" },
         { pair: "USD/JPY", interval: "1h", rule: "rsi_sar" },
         { pair: "USD/JPY", interval: "15min", rule: "emarm" },
         { pair: "USD/JPY", interval: "1h", rule: "spike" },
@@ -2782,10 +3148,12 @@ describe("v43 the fade in the function, each pair on its own chart (the five pai
     expect(world.sent[0].text).not.toContain("ユーロ/円 5分足（MACD の逆張り）");
     expect(world.sent[0].text).not.toContain("ユーロ/円 15分足（MACD の逆張り）");
     expect(world.sent[0].text).toContain("ユーロ/円 1時間足（MACD の逆張り）");
-    // v52: gold's '15min' row was listed beside its '1h' row; v53: not any more (as up to v51)
+    // v52: gold's '15min' row was listed beside its '1h' row; v53: not any more (as up to v51); v54: its '30min' row
+    // alone (as v48 and v49), not its '1h' row (v50 to v53's)
     expect(world.sent[0].text).not.toContain("金 15分足（MACD の逆張り）");
-    expect(world.sent[0].text).toContain("金 1時間足（MACD の逆張り）");
-    expect(world.sent[0].text).not.toContain("金 30分足（MACD の逆張り）");
+    expect(world.sent[0].text).not.toContain("金 1時間足（MACD の逆張り）");
+    expect(world.sent[0].text).toContain("金 30分足（MACD の逆張り）");
+    expect(world.sent[0].text.match(/金 /g)).toHaveLength(1);
     // v53: AAPL once, on its 1-hour chart (its '15min' row; its '1h' row of v35 to v40 is no follow); up to v52 on 15
     expect(world.sent[0].text.match(/AAPL /g)).toHaveLength(1);
     expect(world.sent[0].text).toContain("AAPL 1時間足");
@@ -3318,16 +3686,19 @@ describe("v43 the function's code, read as text", () => {
   // v46: EUR/JPY's fade on its 15-minute chart; v47 changed the shares' due closes only (stocks.ts US_EARLY_CLOSES);
   // v48 gold on its 30-minute chart; v49 every fade at 100%; v50 gold on its 1-hour chart again; v51 the five pairs' fade
   // on their 1-hour chart too; v52 gold's on its 15-minute chart too, its 1-hour chart kept; v53 gold's 15-minute chart
-  // cancelled (every pair and gold on its 1-hour chart only, as v51) and every share judged on its 1-hour bars
-  it("is v53 (gold's 15-minute chart cancelled, every pair and gold on its 1-hour chart only as v51, at v49's 100%; every share on its 1-hour bars)", () => {
-    expect(fn).toContain('const FUNCTION_VERSION = "signal-alerts-v53-2026-12-11";');
+  // cancelled (every pair and gold on its 1-hour chart only, as v51) and every share judged on its 1-hour bars; v54
+  // gold's on its 30-minute chart only (as v48 and v49), the five pairs and the shares as v53
+  it("is v54 (gold on its 30-minute chart only, as v48 and v49; the five pairs on their 1-hour chart as v51 to v53, at v49's 100%; every share on its 1-hour bars as v53)", () => {
+    expect(fn).toContain('const FUNCTION_VERSION = "signal-alerts-v54-2026-12-11";');
+    expect(fn).not.toContain("signal-alerts-v53-2026-12-11\";");
     expect(fn).not.toContain("signal-alerts-v52-2026-12-10\";");
     expect(fn).not.toContain("signal-alerts-v51-2026-12-08\";");
   });
 
   it("the fade is judged in its own try / catch after the other rules' mails; its price from the run's own read of the pair's own chart (fadeQuotes keyed by pair and chart, spec 3.2 item 5); unsettled only on an error; one side a bar", () => {
     expect(fn).toMatch(
-      /if \(sigs\.length > 0\) await mailSignals\(sigs\);[\s\S]{0,900}try \{\s+await fadeAtClose\(pair, interval, closed, newest, said\);\s+\} catch \(err\) \{\s+console\.error\("macdx failed:", pair, interval, errText\(err\)\);/,
+      // (v54: the comment between them grew; the window holds it)
+      /if \(sigs\.length > 0\) await mailSignals\(sigs\);[\s\S]{0,1200}try \{\s+await fadeAtClose\(pair, interval, closed, newest, said\);\s+\} catch \(err\) \{\s+console\.error\("macdx failed:", pair, interval, errText\(err\)\);/,
     );
     // v52: the fade's followers kept by chart (`${pair}|${interval}`), not by pair (v40 to v51's fadePairs): gold is on
     // two charts, and a follower of one is no follower of the other
@@ -3438,11 +3809,15 @@ describe("v43 the function's code, read as text", () => {
     expect(ind).toContain("export const MACDH_INTERVALS: readonly string[] = MACDH_CHART_ORDER.filter((iv) => MACDH_CHARTS.includes(iv));");
     expect(ind).toContain("const MACDH_CHARTS: readonly string[] = Object.keys(MACDH_INTERVAL_OF).flatMap(macdhChartsOf);");
     expect(ind).not.toContain("const MACDH_CHARTS: readonly string[] = Object.values(MACDH_INTERVAL_OF);");
-    expect(ind).toContain("(macdhChartsOf(pair) as readonly string[]).includes(interval) && isIndicatorChart(pair, interval);");
+    // v54: and v48's exception back, gold's MACD chart, which no other rule reads (GOLD_MACDH_CHART, '30min')
+    expect(ind).toContain("(macdhChartsOf(pair) as readonly string[]).includes(interval) &&\n  (isIndicatorChart(pair, interval) || (isGold(pair) && interval === GOLD_MACDH_CHART));");
+    expect(ind).toContain('export const GOLD_MACDH_CHART = "30min";');
+    expect(codeOf(ind)).not.toContain("(macdhChartsOf(pair) as readonly string[]).includes(interval) && isIndicatorChart(pair, interval);");
     expect(codeOf(ind)).not.toContain("MACDH_INTERVAL_OF[pair] === interval");
     // gold's window in item 8: no longer than the bar (v52: 15 minutes on '15min'; 30 on '1h' as before, the one chart of
-    // gold's from v53)
+    // gold's from v53; v54: 20 on '30min', freshFor's, shorter than the bar); item 11 v48's on gold's '30min' (goldBuilt)
     expect(ind).toContain("const goldLastMinute = Math.min(freshFor(s.interval), LIVE_STEP_MS[s.interval] ?? freshFor(s.interval)) / 60_000;");
+    expect(ind).toContain("const goldBuilt = gold && s.interval === GOLD_MACDH_CHART;");
     expect(ind).toContain('return fadeRuleId("macdx", interval, MACDH_FADE_VERSION_OF[interval as keyof typeof MACDH_FADE_VERSION_OF]);');
     expect(codeOf(ind)).not.toContain("MACDH_INTERVALS[0]");
     expect(codeOf(fn)).not.toContain("MACDH_INTERVALS[0]");
@@ -3466,12 +3841,12 @@ describe("v43 the function's code, read as text", () => {
     expect(importers).toEqual([]);
   });
 
-  it("v43 (kline-direct.ts): the index is asked for in keptIndex only, over the preload's own span; the preload is skipped only for a 5-minute chart of the five pairs whose index was read and holds its symbol; directFetcher stores nothing; the new error lines name no id or address; the migration's function reads only, in an empty search path, for the service role only; v51: the code stays, and no chart is read that way (isKlineDirectChart, a 5-minute MACD fade chart, is false for every chart, every pair's fade chart being '1h')", () => {
+  it("v43 (kline-direct.ts): the index is asked for in keptIndex only, over the preload's own span; the preload is skipped only for a 5-minute chart of the five pairs whose index was read and holds its symbol; directFetcher stores nothing; the new error lines name no id or address; the migration's function reads only, in an empty search path, for the service role only; v51: the code stays, and no chart is read that way (isKlineDirectChart, a 5-minute MACD fade chart, is false for every chart, every pair's fade chart being '1h'; v54: gold's '30min')", () => {
     // v51: kline-direct.ts's test of a chart, unchanged, now true of none
     expect(readFileSync("supabase/functions/signal-alerts/kline-direct.ts", "utf8")).toContain('  interval === "5min" && isMacdhChart(pair, interval);');
     for (const p of MACDH_PAIRS) {
-      expect(MACDH_INTERVAL_OF[p], p).toBe("1h");
-      for (const iv of ["5min", "15min", "1h"]) expect(isKlineDirectChart(p, iv), `${p} ${iv}`).toBe(false);
+      expect(MACDH_INTERVAL_OF[p], p).toBe(p === "XAU/USD" ? "30min" : "1h");
+      for (const iv of ["5min", "15min", "30min", "1h"]) expect(isKlineDirectChart(p, iv), `${p} ${iv}`).toBe(false);
     }
     const code = codeOf(fn);
     // one call of the index, in keptIndex, and the name nowhere else in the code

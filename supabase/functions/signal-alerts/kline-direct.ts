@@ -29,8 +29,8 @@ export interface KeptSum {
   h: string;
 }
 
-// The charts read this way: the five pairs' MACD fade chart on 5 minutes
-// (indicators.ts MACDH_INTERVAL_OF; gold's is '1h'), whatever rule follows it.
+// The charts read this way (v43): the five pairs' MACD fade chart on 5 minutes
+// (indicators.ts MACDH_INTERVAL_OF; gold's was '1h' then), whatever rule follows it.
 // v51 (every pair's MACD fade on '1h', the owner, 2026-12-08: 「FX の通貨の判断
 // を全部1時間足に変更して」): no pair's MACD fade chart is on 5 minutes, so no
 // chart is read this way (kept for a 5-minute MACD chart again; the 1-hour
