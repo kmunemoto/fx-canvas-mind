@@ -17,8 +17,9 @@ O=..
 G1H_END=1796994000000     # the close of the last 1-hour bar v53 judged for gold (opened 2026-12-11 12:00 UTC, closed 13:00)
 G15_END=1796959800000     # the close of the last 15-minute bar v52 judged for gold (opened 2026-12-11 03:15 UTC, closed 03:30)
 G30_LIVE20=1796994000000  # the open of the first 30-minute bar v54 judged for gold (2026-12-11 13:00 UTC, judged 13:31 to 13:48)
-STOCK_SW=1796961000000    # 2026-12-11 03:50:00 UTC: 9 minutes after v52's last answer (03:41:00; its 03:41 stocks run could still write a row until about
-                          # 03:41:35 to 03:41:40: reads are started for up to 30 s, each up to 5 s) and before v53's first possible share row (04:00: after
+STOCK_SW=1796961000000    # 2026-12-11 03:50:00 UTC: 9 minutes after v52's last answer (03:41:00; its 03:41 stocks run could still write a row after
+                          # 03:41:30, about 03:41:35 to 03:41:40 by estimate, not measured: reads are started until 29 s after the run's start, none goes
+                          # past 30 s, and the run itself may start late) and before v53's first possible share row (04:00: after
                           # Tokyo's 11:30 close no share is due on 1h until 13:00 JST, and New York is closed)
 for ext in sql min.sql; do
   python3 -I mk20.py gold1h $O/gold1h-v17.$ext $O/gold1h-v20.$ext END=$G1H_END

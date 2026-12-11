@@ -2,9 +2,10 @@
 -- cancels gold's 15-minute chart and judges everything else on the 1-hour chart; v54 (first answer 13:22 UTC) judges gold on the 30-minute chart after all).
 -- stocks-v20 is stocks-v16 with the chart of each row chosen by the time the row was judged: v53 judges EVERY share on its 1-hour chart under
 -- stockmacd_12_26_9_w600_1h_fade100of120_in_v9 (the follows stay the '15min' stockmacd rows). sw_ms = STOCK_SW = 1796961000000 (2026-12-11 03:50:00 UTC),
--- after the last row v52 could write and before the first share row v53 could write: v52 last answered 03:41:00 UTC (its last share judgments were due
--- 03:35 and 03:40; its 03:41 stocks run starts Yahoo reads for up to 30 s, each up to 5 s, and claims a row right after a read, so a v52 row may be created
--- until about 03:41:40); v53 first answered 03:42:00, and no share is due on its 1-hour chart before 04:00 (Tokyo's 1-hour closes run 11:30 JST, then
+-- after the last row v52 could write and before the first share row v53 could write: v52 last answered 03:41:00 UTC (its last share reads were due on
+-- the 03:35 and 03:40 closes; its 03:41 stocks run starts Yahoo reads until 29 s after its start, each cut at 5 s or at the run's 30 s, and claims a row
+-- after a read; the run itself may start late, so a v52 row may be created after 03:41:30, about 03:41:35 to 03:41:40 by estimate, not measured);
+-- v53 first answered 03:42:00, and no share is due on its 1-hour chart before 04:00 (Tokyo's 1-hour closes run 11:30 JST, then
 -- 13:00 JST = 04:00 UTC; New York closed). A row created before it is v52's: its share's chart, id and longest bar from the map ch (v45 to v52's, as
 -- stocks-v16); a row created at or after it is v53's: '1h', the 1-hour v9 id and 3600 s. Why created_at: production writes a share's row in the run that
 -- judged the bar (the claim, index.ts mailerFor -> claimRow, a POST with no created_at, so the column's default now() of public.signal_alerts is the moment of

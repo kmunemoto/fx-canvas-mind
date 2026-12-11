@@ -20,8 +20,8 @@ that is rolled back (the database is left empty), on GMO day keys 20261210 (v52)
   t09  key 20261214 (v53): '1h' rows of shares of every old chart: every LINE ok, every SUMMARY OK, chart '1h'
   t10  key 20261214: a share with a row of another id only (96%'s 1-hour v6): SUMMARY chart '1h' (in force at the day's end), other_stockmacd_rule_rows=1
   t11  key 20261210: the same on the 15-minute share: SUMMARY chart '15min' (the map)
-  t12  key 20261211: a '5min' row of a 5-minute share (Tokyo's bar due 03:40 UTC) claimed at 03:41:38 by v52's 03:41 stocks run (its reads start for up to
-       30 s after the run's start, each up to 5 s, and the row is claimed right after the read): ok, SUMMARY chart '5min' (STOCK_SW lies after the last row v52
+  t12  key 20261211: a '5min' row of a 5-minute share (Tokyo's bar due 03:40 UTC) claimed at 03:41:38 by v52's 03:41 stocks run (its reads start until
+       29 s after the run's start, none past 30 s, the run itself may start late, and the row is claimed after the read): ok, SUMMARY chart '5min' (STOCK_SW lies after the last row v52
        could write)
   teeth (with --teeth, the statement given by --old, stocks-v16 by default): t01's and t09's '1h' rows of shares not on '1h' in the map must be told
        (interval_not_its_chart and rule_not_its_chart), and t02's old-chart row must not.

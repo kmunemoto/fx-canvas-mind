@@ -79,7 +79,8 @@ records, the version strings and per chart the bars judged, no price; this worke
   write. v52 last answered at 03:41:00 (the answer times are given to the minute). Each minute's stocks run is its own call (index.ts, `body.mode === "stocks"`); it
   keeps starting Yahoo reads until 29 s after its start (`STOCK_RUN_BUDGET_MS` 30 s, less 1 s), each with a timeout of up to 5 s, and claims a row right after a
   read (`stockFade` -> `mailRide` -> `mailerFor` -> `claimRow`, no `created_at` sent, so `now()`), so a row of v52's 03:41 run may be created until about 03:41:35
-  to 03:41:40 (later if the run itself started late). At 03:41 the 5-minute shares (7267.T, 8058.T, 9983.T) were still due on the 03:40 close (Tokyo's 12:40 JST,
+  to 03:41:40 (an estimate, not measured: no read goes on past 30 s after the run's start, since each read's timeout is the smaller of 5 s and the budget
+  left; later if the run itself started late). At 03:41 the 5-minute shares (7267.T, 8058.T, 9983.T) were still due on the 03:40 close (Tokyo's 12:40 JST,
   `CLOSES_5M`), so such a row is possible (unlikely: a fresh bar, a 100% fade and slow reads). v53 first answered 03:42:00, and no v53 share row can exist before
   04:00: on the 1-hour chart Tokyo's closes run 11:30 JST then 13:00 JST (04:00 UTC; written about 04:15, Yahoo's delay), and New York was closed. The first build
   had 1796960490000 (03:41:30), 30 s after v52's last answer: a v52 row claimed late in its 03:41 run would have been read as v53's (`interval_not_its_chart` and
@@ -174,8 +175,8 @@ Monday key 20261214 can read as production's would; without it every Monday key 
 **Files** (characters as Python counts them, the same as `wc -m` with `LC_ALL=C.UTF-8`; md5 of the bytes): `gold1h-v20.min.sql` 23,905,
 ebcbfa90a247cf4af77807f3d825078b; `gold1h-v20.sql` 44,528, 1d70c19f93e0e4735e014dde05310646; `gold15-v20.min.sql` 25,288, 396fc11935fc256fa6ad3d498d3496fc;
 `gold15-v20.sql` 49,783, 7b2b3aa1d1b67dbad0362ffb24e184f5; `gold30-v20.min.sql` 24,783, 6e1acbaae791b9e7bc6e2f4de54ea711; `gold30-v20.sql` 48,553,
-adfdf820aa296552d8bb9670ddb51860; `stocks-v20.min.sql` 9,838, 337a48b624665081193cffdcda3623d5; `stocks-v20.sql` 21,162, 2b3f79db44f9e4b91f9c5f49a41795fb;
-`routine/prompt-v20.txt` 62,640 characters (110,523 bytes), a6de39225c5cc7c8cf56377b5673146e. Filled for key 20261211 by step 2 (1) (the file with its last
+adfdf820aa296552d8bb9670ddb51860; `stocks-v20.min.sql` 9,838, 337a48b624665081193cffdcda3623d5; `stocks-v20.sql` 21,282, f661555184f5e9e99dfd8b6f98b04b87;
+`routine/prompt-v20.txt` 62,732 characters (110,737 bytes), a3abaeba2d5389b16e49da6b4a0b864c. Filled for key 20261211 by step 2 (1) (the file with its last
 newline, as the Routine sends it): gold1h-v20 23,909 characters, 550f7c8b570f0c08dda3226a0f914c1e; gold15-v20 25,292, fc36a9f89b0c9013f03cfd7426d2f6d7; gold30-v20
 24,787, c5203ffd28674cf04ee4b1a00684a9e6; stocks-v20 9,842, a3841fa311dfc2ec5821431fda1c0810. New: `src/build20.sh`, `src/mk20.py`, `src/mkprompt20.py`,
 `bench/structure20.py`, `bench/mkend20.py`, `bench/scen20gold.py`, `bench/scen20stocks.py`, `bench/run20.sh`. Every other file of this folder but this README: byte
@@ -217,7 +218,7 @@ each replacement found exactly as often as expected, a count that does not match
 **Not installed yet.** To install (after this folder and docs §8.164 and §8.165 reach main: prompt-v20's list of rules names them, so first check that
 `git show origin/main:docs/OPERATIONS.md | grep -E '^### 8\.16[45]'` finds both headings; before the first 00:16 UTC run that reads key 20261211, Saturday 2026-12-12
 00:16 UTC): update the Routine's short prompt the same way as v16, v18 and v19 (v16.5, v18.5, v19.5) so that it points at `routine/prompt-v20.txt` with its md5
-**a6de39225c5cc7c8cf56377b5673146e** (62,640 characters): the run writes `git show origin/main:scripts/morning-check/routine/prompt-v20.txt` to a temporary file,
+**a3abaeba2d5389b16e49da6b4a0b864c** (62,732 characters): the run writes `git show origin/main:scripts/morning-check/routine/prompt-v20.txt` to a temporary file,
 checks its md5, reads it whole and follows it, and when the md5 differs or the file cannot be read, reports that and checks nothing; the rules the short prompt keeps
 (read-only, no user_id / e-mail / event_id, no cron.job command or vault, no docs, git fetch / show only, the Routine unchanged, no workflows, say what was not
 measured) stay as they are. Until it is installed, the Routine reads key 20261211 with prompt-v19 (gold1h-v17, gold15-v19, stocks-v16): gold's 15-minute entries after
@@ -242,6 +243,14 @@ Other agents reviewed the first build; each finding below was confirmed by a sec
   STOCK_SW and point at the stocks-v20 reading.
 - **25 lines on Tuesday 2026-12-15.** Step 6 now gives 25 lines also to the Tuesday that reads key 20261211 as 先週金曜, its Friday part on separate lines.
 Rebuilt (`bash src/build.sh && bash src/build20.sh`, three times) and rerun (`bench/run20.sh`, the prompt's step 1 and step 2 (1)): the numbers in v20.3 to v20.5.
+- **The reason for 03:50:00, worded again** (a check of docs §8.165 by other agents, 2026-12-11). v52's stocks run starts Yahoo reads until **29 s** after its
+  start, and no read goes on past 30 s (each read's timeout is the smaller of 5 s and the budget left); the first fix round's texts said reads start for up
+  to 30 s. A v52 row can still be written after 03:41:30, because the row is written after the read and the run itself may start late; about 03:41:35 to
+  03:41:40 is an estimate, not measured. Reworded in the prompt's v20 rule (by `src/mkprompt20.py`; also: v52's last share **reads** were due on the 03:35
+  and 03:40 closes, not 'judgments'), the header of `stocks-v20.sql` (by `src/mk20.py`), the comment in `src/build20.sh`, `bench/scen20stocks.py`'s t12 note
+  and v20.1. Nothing that is sent or run changed but the prompt: `stocks-v20.min.sql` and the three gold files are byte for byte as before; prompt-v20 is
+  now a3abaeba2d5389b16e49da6b4a0b864c (62,732 characters), and it differs from the fix round's a6de39225c5cc7c8cf56377b5673146e only in those words of
+  its v20 rule (line 4).
 
 ## v19. Gold on its 15-minute chart as well as its 1-hour chart (written 2026-12-10, with signal-alerts v52)
 
