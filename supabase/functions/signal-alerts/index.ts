@@ -163,7 +163,6 @@ import { GOLD_TICK_EVERY_MS, goldSeedRows, goldTickPlan, judgesWhileShut, nextTi
 import {
   STOCK_RUN_BUDGET_MS,
   STOCKMACD_CAP,
-  STOCKMACD_CHART_OF,
   STOCKMACD_INTERVALS,
   STOCKMACD_PAIRS,
   isListedStock,
@@ -595,7 +594,24 @@ import type { Candle } from "../analyze/indicators.ts";
 // interval), so a gold chart followed only under another rule is not fade-judged for a follower of the other gold chart.
 // The status call's macdx.limited sends each pair's charts (gold ["15min", "1h"]). The five pairs and the shares as in
 // v51.
-const FUNCTION_VERSION = "signal-alerts-v52-2026-12-10";
+// v53 (the owner, 2026-12-11: 「金の15分足取り消して、あとすべての判断1時間足にして。」, not measured first, as CLAUDE.md
+// says for a change of the emails' timeframe): every MACD fade email judged on the 1-hour chart. Gold: its 15-minute
+// chart (v52's) cancelled (indicators.ts MACDH_MORE_CHARTS_OF empty, so macdhChartsOf gives every pair and gold
+// ["1h"]): gold is read, judged and mailed on its 1-hour chart only, as in v50 and v51, under
+// macdx_12_26_9_w600_1h_fade100of120_in_v15, every '1h' mail byte for byte as in v51 and v52. Gold's '15min' 'macdx'
+// rows (v52's twins) are no 'macdx' charts: not read for the fade, refused by set and set_many, left out of the test
+// mail and of the econ digest's recipients (econ-calendar deployed by name after the merge), and left in the table as
+// written. The status call's macdx.limited gives every pair and gold ["1h"], macdx.intervals ["1h"]. The five pairs as
+// in v51. The shares: every share, the 22 and any share of the search (up to STOCKMACD_CAP), judged on its 1-hour bars
+// (stocks.ts stockmacdChartOf: STOCKMACD_DEFAULT_CHART "1h", STOCKMACD_CHART_OF empty), read as v43 to v52 read the
+// shares then on 1-hour bars (Yahoo's `60m` over `1y`, due in the half hour after each of its 1-hour closes, stocks.ts
+// CLOSES_1H; every New York share at 13:00 too on the US early closes, v47's), mailed under
+// stockmacd_12_26_9_w600_1h_fade100of120_in_v9 (the six 1-hour shares' id from v49), the mail's item 10 saying that
+// judging every share on 1-hour bars is the owner's choice (2026-12-11) and not measured. Their 5-, 15- and 30-minute
+// emails stop when v53 starts (a replacement). The follows stay every share's '15min' 'stockmacd' row (no row is added
+// or changed, no migration); the status call's stockmacd.charts names every share of its list ("1h"). Nothing is
+// measured on any of these charts. The other rules are as they were.
+const FUNCTION_VERSION = "signal-alerts-v53-2026-12-11";
 
 const MIN = 60_000;
 // What one sweep may spend on the feed before it stops starting new charts
@@ -1277,12 +1293,14 @@ Deno.serve(async (req: Request) => {
       // (`${pair}|${interval}`), not by pair: gold is on two charts ('15min'
       // and '1h'), and a follower of one of them is no follower of the other
       // (each of the five pairs is on one chart, so for them, and for gold's
-      // '1h' alone, this is v51's set of pairs)
+      // '1h' alone, this is v51's set of pairs). v53: gold's 15-minute chart
+      // cancelled, every pair and gold on '1h' only (macdhChartsOf): each
+      // pair on one chart again, so this is v51's set of pairs
       const fadeSubs = subs.filter((x) => x.rule === "macdx" && isMacdhChart(x.pair, x.interval));
       const fadeCharts = new Set(fadeSubs.map((x) => `${x.pair}|${x.interval}`));
       // At a close of the chart `interval` (v41: the pair's own, "15min" or
       // "1h"; v43: "5min" for the five pairs, "1h" for gold; v51: "1h" for
-      // all six; v52: and "15min" for gold), with the chart's
+      // all six; v52: and "15min" for gold; v53: "1h" for all six again), with the chart's
       // closed bars in hand (`closed`, oldest first; `newest` the newest one's
       // open): (1) not fresh (it closed more than freshFor(interval) ago, or
       // not yet; a bar ends LIVE_STEP_MS[interval] after its open): nothing;
@@ -1370,7 +1388,8 @@ Deno.serve(async (req: Request) => {
         // by now) or the other charts their judgment. v52: a chart with a
         // follower of its own (fadeCharts), so gold's 15-minute chart, read
         // for another rule, is not fade-judged for a follower of gold's 1-hour
-        // chart (nor the other way round)
+        // chart (nor the other way round). v53: gold's 15-minute chart is no
+        // fade chart (isMacdhChart), whoever follows it
         const said: { fade: JsonRecord; tags: string[]; unsent: string[] } = { fade: {}, tags: [], unsent: [] };
         const faded = isMacdhChart(pair, interval) && fadeCharts.has(`${pair}|${interval}`);
         if (faded) {
@@ -1388,7 +1407,8 @@ Deno.serve(async (req: Request) => {
           // pair at minutes 1 and 3, a 1-hour pair at minutes 3 and 5, gold
           // each minute to :29; v43: a pair 1 and 3 minutes after each 5-minute
           // close, gold as before; v52: gold's 15-minute chart each minute
-          // until the next quarter-hour close, twelveCloseDue). Judging again
+          // until the next quarter-hour close, twelveCloseDue; v53: gold's
+          // 1-hour chart only again). Judging again
           // sends nothing twice: the
           // other rules' mails and the fade's are claimed by their rows. A
           // follower left without a mail (a lookup that failed) does not make
@@ -1953,7 +1973,11 @@ Deno.serve(async (req: Request) => {
     // and 7267.T and 8058.T on their 5-minute bars (Yahoo's `5m` over `1mo`),
     // due at their 5-minute closes (read about once a minute through the
     // session, as a 15-minute share is), and 7974.T on its 1-hour bars as
-    // 4063.T; their '15min' follows read as the others'.
+    // 4063.T; their '15min' follows read as the others'. v53: every share on
+    // its 1-hour bars (stockmacdChartOf: STOCKMACD_DEFAULT_CHART), read as
+    // 4063.T's from v43 (Yahoo's `60m` over `1y`, in the half hour after each
+    // of its 1-hour closes only); the budget, the order of the reads and the
+    // '15min' follows are unchanged.
     const stockSweep = async (): Promise<JsonRecord> => {
       const nowMs = Date.now();
       const summary: JsonRecord = { ok: true, mode: "stocks", version: FUNCTION_VERSION, email_configured: emailConfigured };
@@ -1985,7 +2009,8 @@ Deno.serve(async (req: Request) => {
       // v43: each follower carries the chart its share is judged on (stockmacdChartOf: '1h' for 4063.T, '15min' for the
       // others), not its row's '15min': the row is the follow, and the signal is made on the share's own chart, so
       // mailRide and the mailer (which match a follower to a signal by its interval) hand a '15min' row of 4063.T its
-      // '1h' signal, once by the claim's key, and its row of signal_alerts carries '1h' and that chart's id (v6)
+      // '1h' signal, once by the claim's key, and its row of signal_alerts carries '1h' and that chart's id (v6). v53:
+      // '1h' for every share, so every '15min' row is handed its share's '1h' signal (the id v9 on '1h')
       const subs: IndicatorSub[] = rows
         .filter((r) => typeof r.user_id === "string" && isStockmacdChart(r.pair, r.interval) && typeof r.lang === "string")
         .map((r) => ({ user_id: r.user_id as string, pair: r.pair as string, interval: stockmacdChartOf(r.pair as string), lang: r.lang as string, rule: "stockmacd" as const }));
@@ -2102,7 +2127,7 @@ Deno.serve(async (req: Request) => {
         const cut = AbortSignal.timeout(Math.min(5_000, STOCK_RUN_BUDGET_MS - (Date.now() - nowMs)));
         // v43: the share's own chart (Yahoo's `60m` over `1y` for 4063.T, `15m`
         // over `60d` for the others; v44: `5m` over `1mo` for 7267.T and 8058.T,
-        // `60m` over `1y` for 7974.T), the one
+        // `60m` over `1y` for 7974.T; v53: `60m` over `1y` for every share), the one
         // the answer is read on and parsed on
         const chart = stockmacdChartOf(sym);
         try {
@@ -2764,7 +2789,8 @@ Deno.serve(async (req: Request) => {
           // ["5min", "1h"], the five pairs on 5 minutes and gold on 1 hour).
           // v52: a pair's charts (macdhChartsOf): gold ["15min", "1h"], each
           // of the five pairs ["1h"]; `intervals` ["15min", "1h"] (the screen
-          // offers a box only where both name the chart)
+          // offers a box only where both name the chart). v53: every pair and
+          // gold ["1h"], `intervals` ["1h"], as in v51
           macdx: { pairs: MACDH_PAIRS, intervals: MACDH_INTERVALS, limited: Object.fromEntries(MACDH_PAIRS.map((p) => [p, [...macdhChartsOf(p)]])) },
           // #291: the video's way's: gold's 1-minute chart
           sweepx: { pairs: SWEEPX_PAIRS, intervals: SWEEPX_INTERVALS },
@@ -2777,8 +2803,19 @@ Deno.serve(async (req: Request) => {
           // the column's ({"4063.T": "1h"}: its '15min' tick is the follow, its
           // emails are judged on its 1-hour bars; v44: and 7267.T's and
           // 8058.T's "5min", 7974.T's "1h"),
-          // for the screen to say so
-          stockmacd: { pairs, intervals: STOCKMACD_INTERVALS, charts: STOCKMACD_CHART_OF, cap: STOCKMACD_CAP, followed, shares },
+          // for the screen to say so. v53: every share of `pairs` with its
+          // chart (stockmacdChartOf: "1h" for every share, the 22 and the
+          // user's own), since none is judged on the column's '15min' any more
+          // (v43 to v52 sent stocks.ts STOCKMACD_CHART_OF, the shares on a chart
+          // of their own, which is empty from v53)
+          stockmacd: {
+            pairs,
+            intervals: STOCKMACD_INTERVALS,
+            charts: Object.fromEntries(pairs.map((p) => [p, stockmacdChartOf(p)])),
+            cap: STOCKMACD_CAP,
+            followed,
+            shares,
+          },
           // #395: a sharp rise or fall: the six's 1-hour chart
           spike: { pairs: SPIKE_PAIRS, intervals: SPIKE_INTERVALS },
         },
@@ -2934,7 +2971,9 @@ Deno.serve(async (req: Request) => {
       // before. v43: a pair's '15min' or '1h' 'macdx' row beside its '5min'
       // twin is left out the same way (isIndicatorChartFor). v43: a share's
       // 'stockmacd' row is named by the chart its email is judged on (its
-      // '15min' row, 4063.T's on '1h': stockmacdChartOf)
+      // '15min' row, 4063.T's on '1h': stockmacdChartOf). v53: every share's
+      // on '1h'; gold's '15min' 'macdx' row (v52's) is left out
+      // (isIndicatorChartFor), as the pairs' '5min' and '15min' rows are
       const outcome = await deliver(
         id,
         email,

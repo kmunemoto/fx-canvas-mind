@@ -184,7 +184,8 @@ export interface AlertSettings {
     // `followed` null, `shares` empty.
     // signal-alerts v43: `charts`, the shares whose emails are judged on another chart than the block's column, keyed by
     // the symbol ({"4063.T": "1h"}: its '15min' tick is the follow, its emails are judged on 1-hour bars); empty from a
-    // server that does not send it (v42 and before)
+    // server that does not send it (v42 and before). v53: every share of `pairs` with "1h" (every share's emails are
+    // judged on its 1-hour bars; the '15min' column stays the follow), no code here changes for it
     stockmacd: {
       pairs: string[];
       intervals: string[];
@@ -298,7 +299,7 @@ const alertRow = (v: unknown): AlertRow | null => {
 };
 
 // signal-alerts v43: the charts a share's email may be judged on (stocks.ts StockmacdChart; v44: and "5min", 7267.T's;
-// v45: and "30min", 8306.T's)
+// v45: and "30min", 8306.T's; v53: "1h" for every share, the others kept as stocks.ts keeps them)
 const STOCKMACD_JUDGED_CHARTS: readonly string[] = ["5min", "15min", "30min", "1h"];
 // v42 (research/allstocks-prod-spec.md 6.1): the stock MACD block, read from the server's object keyed by the symbol
 // with snake_case fields; a key that is not a share symbol, or a value that is not an object, is dropped, and so is a

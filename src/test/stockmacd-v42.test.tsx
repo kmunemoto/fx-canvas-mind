@@ -13,8 +13,13 @@
 // minutes late here, as production's did on 1-hour reads (docs §8.141); New York's on time. Nothing reaches a network.
 // v43: and the Tokyo session with 4063.T among the shares, read on its 1-hour chart (`60m`) only in the half hour after
 // each of its 1-hour closes, the budget holding.
+// v53 (the owner, 2026-12-11: every share judged on its 1-hour bars): every share is read on `60m` over `1y`, only in
+// the half hour after each of its market's seven 1-hour closes: 216 reads a US share and 215 a Tokyo one a weekday on
+// new instances (v42 to v52: 406 and 362 on the 15-minute chart), and on one warm instance a US share once a close (7)
+// and a Tokyo share 16 times a close (112: Yahoo 15 minutes behind). Counted from the code by this dry run, not measured
+// in production.
 import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
-import { CLOSES, STOCK_RUN_BUDGET_MS, localOf, stockBarEnd } from "../../supabase/functions/signal-alerts/stocks";
+import { CLOSES_1H, STOCK_RUN_BUDGET_MS, localOf, stockBarEnd, stockmacdChartOf } from "../../supabase/functions/signal-alerts/stocks";
 
 type Row = Record<string, unknown>;
 type Handler = (req: Request) => Promise<Response>;
@@ -47,6 +52,9 @@ const OPENS = { us: opensOf(false), jp: opensOf(true) };
 // v43: 4063.T's 1-hour bar opens on the same days (Tokyo 9:00 … 15:00 JST on the hour, the bar stamped 12:00 trading
 // 12:30-13:00, as docs §8.141 reports Yahoo's 1-hour answer)
 const HOUR_OPENS = [...new Set(OPENS.jp.map((t) => Math.floor(t / H) * H))].sort((a, b) => a - b);
+// v53: New York's 1-hour bar opens on the same days (9:30 … 15:30 local, the 15:30 bar ending at the close, 16:00, as
+// v40's 1-hour rows, docs §8.141)
+const US_HOUR_OPENS = OPENS.us.filter((t) => (localOf("DRA", t).min - (9 * 60 + 30)) % 60 === 0);
 
 const world = {
   subs: [] as Row[],
@@ -65,12 +73,13 @@ let ids = 0;
 
 // Yahoo's 15-minute answer at the clock (Tokyo's 15 minutes behind): the newest 40 bars opened by then, the one still
 // forming 0.5 above its open, Yahoo's last trade then. v43: a `60m` read (4063.T's chart) the newest 40 of HOUR_OPENS,
-// each closed at its own end (stockBarEnd: the 11:00 and 15:00 JST bars half an hour)
+// each closed at its own end (stockBarEnd: the 11:00 and 15:00 JST bars half an hour). v53: every share's read is
+// `60m`, a US share's the newest 40 of US_HOUR_OPENS (the 15:30 bar half an hour)
 const yahooAnswer = (sym: string, interval: string | null = "15m") => {
   const jp = isJp(sym);
   const hourly = interval === "60m";
   const seen = clock - (jp ? 15 * MIN : 0);
-  const opens = (hourly ? HOUR_OPENS : OPENS[jp ? "jp" : "us"]).filter((t) => t <= seen).slice(-40);
+  const opens = (hourly ? (jp ? HOUR_OPENS : US_HOUR_OPENS) : OPENS[jp ? "jp" : "us"]).filter((t) => t <= seen).slice(-40);
   const base = jp ? 2000 : 100;
   const ts: number[] = [];
   const q = { open: [] as number[], high: [] as number[], low: [] as number[], close: [] as number[], volume: [] as number[] };
@@ -171,7 +180,7 @@ describe("v42 dry run: 50 made-up shares through a Tokyo and a US session (resea
     expect(res.status).toBe(200);
     const s = JSON.parse(await res.text()) as Summary;
     // (v43 moved the five pairs' fade to 5-minute bars; the shares' run is v42's)
-    expect(s).toMatchObject({ ok: true, mode: "stocks", version: "signal-alerts-v52-2026-12-10" });
+    expect(s).toMatchObject({ ok: true, mode: "stocks", version: "signal-alerts-v53-2026-12-11" });
     return s;
   };
   const reset = (delayMs: number, shares: string[] = SHARES) => {
@@ -198,8 +207,9 @@ describe("v42 dry run: 50 made-up shares through a Tokyo and a US session (resea
     return n;
   };
 
-  it("a new module instance every minute, 530 ms a read: 406 reads a US share and 362 a Tokyo one, none left for the budget, one note a share a day in one request a run", { timeout: 600_000 }, async () => {
+  it("a new module instance every minute, 530 ms a read (v53: every share on its 1-hour chart): 216 reads a US share and 215 a Tokyo one, none left for the budget, one note a share a day in one request a run", { timeout: 600_000 }, async () => {
     reset(530);
+    expect(new Set(SHARES.map((p) => stockmacdChartOf(p)))).toEqual(new Set(["1h"]));
     const took: number[] = [];
     const readMinutes = new Map<string, number[]>();
     for (const m of MINUTES) {
@@ -210,69 +220,93 @@ describe("v42 dry run: 50 made-up shares through a Tokyo and a US session (resea
       took.push(Number(s.took_ms));
     }
     const n = perShare();
-    for (const p of US) expect(n.get(p), p).toBe(406);
-    for (const p of JP) expect(n.get(p), p).toBe(362);
-    // the windows: New York 9:45 to 16:30 local (14:45 to 21:30 UTC in winter), Tokyo 9:15 to 12:00 and 12:45 to 16:00
-    // (00:15 to 03:00 and 03:45 to 07:00 UTC); one read a run while a close is due, nothing outside
-    expect([readMinutes.get("DRA")![0], readMinutes.get("DRA")!.at(-1)].map(hm)).toEqual(["14:45", "21:30"]);
-    expect(readMinutes.get("9R00.T")!.filter((m) => m < 3 * 60 + 30).map(hm).filter((_, k, a) => k === 0 || k === a.length - 1)).toEqual(["00:15", "03:00"]);
-    expect(readMinutes.get("9R00.T")!.filter((m) => m > 3 * 60 + 30).map(hm).filter((_, k, a) => k === 0 || k === a.length - 1)).toEqual(["03:45", "07:00"]);
+    // the half hour after each 1-hour close, both ends read (31 minutes), on new instances every minute of it: New
+    // York's 10:30 … 14:30 closes (5 × 31) and its 15:30 and 16:00 ones together (15:30 to 16:30, 61); Tokyo's 10:00,
+    // 13:00 and 14:00 (3 × 31), its 11:00 and 11:30 (11:00 to 12:00, 61) and its 15:00 and 15:30 (15:00 to 16:00, 61)
+    for (const p of US) expect(n.get(p), p).toBe(5 * 31 + 61);
+    for (const p of JP) expect(n.get(p), p).toBe(3 * 31 + 61 + 61);
+    // (v42 to v52, on the 15-minute chart: 406 and 362)
+    expect(5 * 31 + 61).toBe(216);
+    expect(3 * 31 + 61 + 61).toBe(215);
+    // the windows: New York 10:30 to 16:30 local (15:30 to 21:30 UTC in winter), Tokyo 10:00 to 12:00, 13:00 to 14:30
+    // and 15:00 to 16:00 (01:00 to 03:00, 04:00 to 05:30 and 06:00 to 07:00 UTC); one read a run while a close is due,
+    // nothing outside
+    expect([readMinutes.get("DRA")![0], readMinutes.get("DRA")!.at(-1)].map(hm)).toEqual(["15:30", "21:30"]);
+    expect(readMinutes.get("9R00.T")!.filter((m) => m < 3 * 60 + 30).map(hm).filter((_, k, a) => k === 0 || k === a.length - 1)).toEqual(["01:00", "03:00"]);
+    expect(readMinutes.get("9R00.T")!.filter((m) => m > 3 * 60 + 30).map(hm).filter((_, k, a) => k === 0 || k === a.length - 1)).toEqual(["04:00", "07:00"]);
+    // (no read between 01:31 and 01:59 UTC, 10:31 to 10:59 JST: no close due)
+    expect(readMinutes.get("9R00.T")!.filter((m) => m > 60 + 30 && m < 2 * 60)).toEqual([]);
+    // every read `60m` over `1y`
+    expect(new Set(world.charts.map((c) => c.split(" ").slice(1).join(" ")))).toEqual(new Set(["60m 1y"]));
     // the two markets' windows do not overlap: a run reads 25 shares at most, about 13.25 s at 530 ms
     expect(Math.max(...took)).toBe(25 * 530);
     expect(Math.max(...took)).toBeLessThan(STOCK_RUN_BUDGET_MS);
     // one note a share a day, whatever the instance (the day is the table's), and at most one write a run
     expect([...notesPerShare().entries()].sort()).toEqual(SHARES.map((p) => [p, 1]).sort());
     expect(new Set(world.writes.map((w) => w.run)).size).toBe(world.writes.length);
-    // a Tokyo share's note at the 9:15 close (its first read): the newest bar Yahoo gave (today's 9:00, still forming,
-    // 15 minutes behind) and the closed bars' count
+    // a Tokyo share's note at the 10:00 close (its first read; v42 to v52: the 9:15 close): the newest bar Yahoo gave
+    // (today's 9:00, still forming, 15 minutes behind) and the closed bars' count (v53: 21, the made-up answer's three
+    // weekdays before, Thursday, Friday and Monday, seven 1-hour bars each; v42 to v52: 39 of the newest 40 15-minute bars)
     const tokyoNote = world.writes.flatMap((w) => w.body).find((x) => x.pair === "9R00.T")!;
-    expect(tokyoNote).toEqual({ pair: "9R00.T", last_bar_at: "2026-11-24T00:00:00.000Z", bars: 39, noted_at: new Date(at(15)).toISOString() });
+    expect(tokyoNote).toEqual({ pair: "9R00.T", last_bar_at: "2026-11-24T00:00:00.000Z", bars: 21, noted_at: new Date(at(60)).toISOString() });
     expect(world.unrouted).toEqual([]);
   });
 
-  it("a new module instance every minute through the Tokyo session, 1,300 ms a read (25 due: 23 read a run): two left each run, never the same share in two runs in a row", { timeout: 600_000 }, async () => {
+  it("a new module instance every minute through the Tokyo session, 1,300 ms a read (25 due: 23 read a run): two left each run, never the same share in two runs a minute apart (v53: 215 runs read, the 1-hour chart's windows)", { timeout: 600_000 }, async () => {
     reset(1_300);
     const left: string[][] = [];
+    const leftAt: number[] = [];
     for (const m of MINUTES.filter((x) => x < 7 * 60 + 30)) {
       const s = await run(await instance(), at(m));
       const reads = s.reads ?? [];
       if (reads.length === 0) continue;
       left.push(reads.filter((r) => r.skipped === "budget").map((r) => String(r.pair)));
+      leftAt.push(m);
       // reads start at 0, 1.3, …, 28.6 s; the next would start at 29.9 s, with under 1 s of the budget left
       expect(reads.filter((r) => r.skipped === undefined)).toHaveLength(23);
       expect(Number(s.took_ms)).toBe(23 * 1_300);
     }
-    expect(left).toHaveLength(362);
+    expect(left).toHaveLength(215);
     expect(left.every((l) => l.length === 2)).toBe(true);
-    for (let k = 1; k < left.length; k++) expect(left[k].filter((p) => left[k - 1].includes(p)), `runs ${k - 1} and ${k}`).toEqual([]);
+    // (v53: the windows are the half hours after the 1-hour closes, so two runs in a row may be half an hour apart, at the
+    // end of one window and the start of the next, both on an even minute: the same two shares left then, each read in
+    // the runs a minute before and a minute after)
+    for (let k = 1; k < left.length; k++) {
+      if (leftAt[k] === leftAt[k - 1] + 1) expect(left[k].filter((p) => left[k - 1].includes(p)), `runs ${k - 1} and ${k}`).toEqual([]);
+    }
+    expect(leftAt.filter((m, k) => k > 0 && m !== leftAt[k - 1] + 1).map(hm)).toEqual(["02:00", "04:00", "05:00", "06:00"]);
     // so each Tokyo share is read in every run but the ones that leave it (the last two of the order on an even minute,
     // the first two on an odd one)
     const n = perShare();
-    expect([...n.values()].reduce((a, b) => a + b, 0)).toBe(362 * 23);
-    for (const p of JP) expect(n.get(p)!, p).toBeGreaterThanOrEqual(362 - 181);
+    expect([...n.values()].reduce((a, b) => a + b, 0)).toBe(215 * 23);
+    // (v53: 110 of the 215 runs on an even minute, 105 on an odd one: the last two left 110 times, the first two 105)
+    expect(leftAt.filter((m) => m % 2 === 0)).toHaveLength(110);
+    for (const p of JP) expect(n.get(p)!, p).toBe(JP.slice(23).includes(p) ? 215 - 110 : JP.slice(0, 2).includes(p) ? 215 - 105 : 215);
     expect(new Set(left.flat())).toEqual(new Set([...JP.slice(0, 2), ...JP.slice(23)]));
     expect([...notesPerShare().entries()].sort()).toEqual(JP.map((p) => [p, 1]).sort());
   });
 
-  it("one instance throughout, 530 ms a read: a US share read once a close (26), a Tokyo share 332 times (Yahoo 15 minutes behind: its close due is done only after 11:30 and 15:30); one note a share a day", { timeout: 600_000 }, async () => {
+  it("one instance throughout, 530 ms a read (v53: every share on its 1-hour chart): a US share read once a close (7), a Tokyo share 16 times a close (112: Yahoo 15 minutes behind, its close due is done only once the bar is in); one note a share a day", { timeout: 600_000 }, async () => {
     reset(530);
     const h = await instance();
     for (const m of MINUTES) await run(h, at(m));
     const n = perShare();
-    for (const p of US) expect(n.get(p), p).toBe(CLOSES.us.length);
-    // 9:15 to 11:45 JST every minute (151: each close's bar comes 15 minutes later, when the next close is due, until
-    // the 11:30 close's at 11:45) and 12:45 to 15:45 (181), as spec 3.5's "about 330"
-    for (const p of JP) expect(n.get(p), p).toBe(151 + 181);
+    for (const p of US) expect(n.get(p), p).toBe(CLOSES_1H.us.length);
+    expect(CLOSES_1H.us.length).toBe(7);
+    // each close read every minute from the close to the minute its bar is in, 15 minutes on (16 reads), seven closes
+    // (v42 to v52, on the 15-minute chart: 151 + 181)
+    for (const p of JP) expect(n.get(p), p).toBe(CLOSES_1H.jp.length * 16);
     expect([...notesPerShare().entries()].sort()).toEqual(SHARES.map((p) => [p, 1]).sort());
     expect(world.unrouted).toEqual([]);
   });
 
   // v43: 4063.T judged on its 1-hour bars (stocks.ts STOCKMACD_CHART_OF), followed by its '15min' rows as every share;
-  // the 25 Tokyo shares here are 24 made-up ones and 4063.T (its bars made up too)
+  // the 25 Tokyo shares here are 24 made-up ones and 4063.T (its bars made up too). v53: the 24 on their 1-hour bars
+  // too, read as 4063.T is
   const JP43 = [...JP.slice(0, 24), "4063.T"];
   const tokyoMinutes = MINUTES.filter((x) => x < 7 * 60 + 30);
 
-  it("v43, a new module instance every minute through the Tokyo session, 530 ms a read: 4063.T read on `60m` over `1y` only in the half hour after each of its seven 1-hour closes (215 reads), the 15-minute shares as before (362), none left for the budget", { timeout: 600_000 }, async () => {
+  it("v43, a new module instance every minute through the Tokyo session, 530 ms a read: 4063.T read on `60m` over `1y` only in the half hour after each of its seven 1-hour closes (215 reads); v53: the other Tokyo shares alike (v43 to v52: 362 reads on `15m`), none left for the budget", { timeout: 600_000 }, async () => {
     reset(530, JP43);
     const readMinutes: number[] = [];
     for (const m of tokyoMinutes) {
@@ -284,7 +318,7 @@ describe("v42 dry run: 50 made-up shares through a Tokyo and a US session (resea
     }
     const n = perShare();
     expect(n.get("4063.T")).toBe(215);
-    for (const p of JP43.slice(0, 24)) expect(n.get(p), p).toBe(362);
+    for (const p of JP43.slice(0, 24)) expect(n.get(p), p).toBe(215);
     // its windows: 10:00, 11:00 to 12:00, 13:00, 14:00, 15:00 to 16:00 JST (01:00, 02:00 to 03:00, 04:00, 05:00, 06:00 to
     // 07:00 UTC), each close's half hour
     const runs: string[] = [];
@@ -294,19 +328,18 @@ describe("v42 dry run: 50 made-up shares through a Tokyo and a US session (resea
       else runs.push(`${m}-${m}`);
     }
     expect(runs.map((r) => r.split("-").map((x) => hm(Number(x))).join("–"))).toEqual(["01:00–01:30", "02:00–03:00", "04:00–04:30", "05:00–05:30", "06:00–07:00"]);
-    expect(new Set(world.charts.filter((c) => c.startsWith("4063.T ")))).toEqual(new Set(["4063.T 60m 1y"]));
-    expect(new Set(world.charts.filter((c) => !c.startsWith("4063.T ")).map((c) => c.split(" ").slice(1).join(" ")))).toEqual(new Set(["15m 60d"]));
+    expect(new Set(world.charts.map((c) => c.split(" ").slice(1).join(" ")))).toEqual(new Set(["60m 1y"]));
     expect([...notesPerShare().entries()].sort()).toEqual(JP43.map((p) => [p, 1]).sort());
     expect(world.unrouted).toEqual([]);
   });
 
-  it("v43, one instance throughout the Tokyo session: 4063.T read once a minute from each 1-hour close until its bar is in (15 minutes behind), 16 reads a close, 112 a day; the 15-minute shares as before (332)", { timeout: 600_000 }, async () => {
+  it("v43, one instance throughout the Tokyo session: 4063.T read once a minute from each 1-hour close until its bar is in (15 minutes behind), 16 reads a close, 112 a day; v53: the other Tokyo shares alike (v43 to v52: 332)", { timeout: 600_000 }, async () => {
     reset(530, JP43);
     const h = await instance();
     for (const m of tokyoMinutes) await run(h, at(m));
     const n = perShare();
     expect(n.get("4063.T")).toBe(7 * 16);
-    for (const p of JP43.slice(0, 24)) expect(n.get(p), p).toBe(151 + 181);
+    for (const p of JP43.slice(0, 24)) expect(n.get(p), p).toBe(7 * 16);
     expect(world.unrouted).toEqual([]);
   });
 });

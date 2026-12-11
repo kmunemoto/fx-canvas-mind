@@ -175,17 +175,22 @@ describe("the sales page's texts on the MACD fade (research/macdfade15min-prod-s
 
   // v50 (signal-alerts v50; the owner, 2026-12-07: 「金の判断して1時間足にして」): gold's emails on 1-hour bars again, so
   // the text was v46's again (OTHER_46), and v48's (OTHER_48) gone. v51: the three texts are v51's (FAQ_WIN_51,
-  // HONEST_51, OTHER_51); v46's (v50's) are gone. v52: OTHER is v52's (OTHER_52), v51's gone; FAQ_WIN and HONEST v51's
-  it("are word for word section 5's with v43's changes (and v46's; v48's, then v50's back to v46's; v51's; v52's), with the 〔adverse〕 chosen", () => {
+  // HONEST_51, OTHER_51); v46's (v50's) are gone. v52: OTHER is v52's (OTHER_52), v51's gone; FAQ_WIN and HONEST v51's.
+  // v53 (signal-alerts v53; the owner, 2026-12-11: 「金の15分足取り消して、あとすべての判断1時間足にして。」, not
+  // measured first): gold's 15-minute bars cancelled, so OTHER is v51's again (OTHER_51) and v52's (OTHER_52) gone;
+  // FAQ_WIN and HONEST v51's, as in v52
+  it("are word for word section 5's with v43's changes (and v46's; v48's, then v50's back to v46's; v51's; v52's, then v53's back to v51's), with the 〔adverse〕 chosen", () => {
     expect(answer(ja, "勝率はどのくらいですか？")).toBe(FAQ_WIN_51.ja);
     expect(answer(en, "What is the win rate?")).toBe(FAQ_WIN_51.en);
     expect(ja.lp.honestBody).toBe(HONEST_51.ja);
     expect(en.lp.honestBody).toBe(HONEST_51.en);
-    expect(answer(ja, "他のツールと何が違いますか？")).toBe(OTHER_52.ja);
-    expect(answer(en, "How is it different from other tools?")).toBe(OTHER_52.en);
-    // v52: v51's OTHER is not the page's any more
-    expect(answer(ja, "他のツールと何が違いますか？")).not.toBe(OTHER_51.ja);
-    expect(answer(en, "How is it different from other tools?")).not.toBe(OTHER_51.en);
+    expect(answer(ja, "他のツールと何が違いますか？")).toBe(OTHER_51.ja);
+    expect(answer(en, "How is it different from other tools?")).toBe(OTHER_51.en);
+    // v53: v52's OTHER (gold at 15-minute closes too) is not the page's any more
+    expect(answer(ja, "他のツールと何が違いますか？")).not.toBe(OTHER_52.ja);
+    expect(answer(en, "How is it different from other tools?")).not.toBe(OTHER_52.en);
+    expect(answer(ja, "他のツールと何が違いますか？")).not.toContain("金は15分足");
+    expect(answer(en, "How is it different from other tools?")).not.toContain("15-minute closes on gold");
     // v50's (v46's) and v48's are not the page's any more
     expect(answer(ja, "勝率はどのくらいですか？")).not.toBe(FAQ_WIN_46.ja);
     expect(answer(en, "What is the win rate?")).not.toBe(FAQ_WIN_46.en);
