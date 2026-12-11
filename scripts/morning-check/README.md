@@ -215,7 +215,14 @@ each replacement found exactly as often as expected, a count that does not match
   the 16 names prompt-v19 knows, prompt-v20's step 2 gives what prompt-v19's gives (sent with the same md5 and characters, or refused); the four new names are
   refused there (320 of 320 outcomes the same, 82 of them sends; the new names refused 80 of 80).
 
-**Not installed yet.** To install (after this folder and docs §8.164 and §8.165 reach main: prompt-v20's list of rules names them, so first check that
+**Installed** on 2026-12-11 17:48:58 UTC (the trigger updated by the main session after PR #321 was squash-merged at 17:48:12 UTC, main 74365a2, and
+`git show origin/main:docs/OPERATIONS.md | grep -E '^### 8\.16[45]'` found both headings), the same way as v16, v18 and v19 (v16.5, v18.5, v19.5): the trigger's
+short prompt (renamed 「毎朝の照合（MACD の逆張り・確定100%・5ペアと株は1時間足、金は30分足・火〜土）」) points at `routine/prompt-v20.txt` with its md5
+a3abaeba2d5389b16e49da6b4a0b864c. The readback of the installed short prompt matched what was sent (compared by eye, not by a program), and its step 1 run in
+the main session gave that md5 (`wc -m` 110,737 in the session's shell, which sets no locale and then counts bytes; 62,732 with `LC_ALL=C.UTF-8`). The first run
+that reads key 20261211 is Saturday 2026-12-12 00:16 UTC. The text below is how it was planned before it was installed.
+
+Before it was installed: to install (after this folder and docs §8.164 and §8.165 reach main: prompt-v20's list of rules names them, so first check that
 `git show origin/main:docs/OPERATIONS.md | grep -E '^### 8\.16[45]'` finds both headings; before the first 00:16 UTC run that reads key 20261211, Saturday 2026-12-12
 00:16 UTC): update the Routine's short prompt the same way as v16, v18 and v19 (v16.5, v18.5, v19.5) so that it points at `routine/prompt-v20.txt` with its md5
 **a3abaeba2d5389b16e49da6b4a0b864c** (62,732 characters): the run writes `git show origin/main:scripts/morning-check/routine/prompt-v20.txt` to a temporary file,
