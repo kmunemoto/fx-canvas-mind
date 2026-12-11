@@ -8,7 +8,9 @@ import type { SendResult } from "../../supabase/functions/signal-alerts/logic.ts
 // 15 minutes, the other four pairs on 5 minutes; v48: gold on 30 minutes; v50: gold on 1 hour again). v52 (the owner,
 // 2026-12-10: 「金の命令の判断15分足も追加して」): gold on its 15-minute chart too, its 1-hour chart kept
 // (MACDH_MORE_CHARTS_OF, read with MACDH_INTERVAL_OF through macdhChartsOf); OWN_CHART stays each pair's first chart
-// (MACDH_INTERVAL_OF's), and GOLD_MORE is gold's second one
+// (MACDH_INTERVAL_OF's), and GOLD_MORE was gold's second one. v53 (the owner, 2026-12-11: 「金の15分足取り消して、あと
+// すべての判断1時間足にして。」): gold's 15-minute chart cancelled, OWN_CHART every pair's and gold's one chart again;
+// GOLD_MORE is kept as the chart of gold's v52 rows, which make no recipient now
 const OWN_CHART: Record<string, string> = { "USD/JPY": "1h", "AUD/USD": "1h", "EUR/JPY": "1h", "AUD/JPY": "1h", "EUR/USD": "1h", "XAU/USD": "1h" };
 const GOLD_MORE = "15min";
 
@@ -274,7 +276,7 @@ describe("mailDigests", () => {
     expect(db2.mails[0]).toMatchObject({ status: "failed", error: "no_email" });
   });
 
-  it("only a subscription the MACD email follows (#384: the 15-minute chart from signal-alerts v31; #386: the 1-hour chart again from v33; v41: each pair's own chart, research/macdfade15min-prod-spec.md 3.6 and 7.1; v43: the five pairs' 5-minute chart, gold's 1-hour chart; v51: every pair's and gold's 1-hour chart; v52: and gold's 15-minute chart) makes a recipient; the other pairs still give the currencies", async () => {
+  it("only a subscription the MACD email follows (#384: the 15-minute chart from signal-alerts v31; #386: the 1-hour chart again from v33; v41: each pair's own chart, research/macdfade15min-prod-spec.md 3.6 and 7.1; v43: the five pairs' 5-minute chart, gold's 1-hour chart; v51: every pair's and gold's 1-hour chart; v52: and gold's 15-minute chart; v53: every pair's and gold's 1-hour chart alone, as v51) makes a recipient; the other pairs still give the currencies", async () => {
     // v51 (the owner, 2026-12-08: 「FX の通貨の判断を全部1時間足に変更して」): every pair's chart is '1h'
     for (const pair of ["USD/JPY", "AUD/USD", "EUR/JPY", "AUD/JPY", "EUR/USD", "XAU/USD"]) expect(OWN_CHART[pair], pair).toBe("1h");
     const db = freshDb();
@@ -286,7 +288,9 @@ describe("mailDigests", () => {
       ...["USD/JPY", "AUD/USD", "EUR/JPY", "AUD/JPY", "EUR/USD"].flatMap((pair) => ["5min", "15min", "30min", "1h"].filter((iv) => iv !== OWN_CHART[pair]).map((interval) => ({ user_id: OWNER, pair, interval, rule: "macdx", lang: "ja" }))),
       { user_id: OWNER, pair: "XAU/USD", interval: "5min", rule: "macdx", lang: "ja" },
       // v48: gold's '1h' rows (its chart up to v47) made no recipient; v50: its '30min' rows (v48 and v49's chart) make
-      // none; v52: its '15min' row makes one now (below), so it is not in this list (up to v51 it made none)
+      // none; v52: its '15min' row made one; v53: none again (the owner, 2026-12-11: 「金の15分足取り消して」; v52's
+      // rows stay in production)
+      { user_id: OWNER, pair: "XAU/USD", interval: GOLD_MORE, rule: "macdx", lang: "ja" },
       { user_id: OWNER, pair: "XAU/USD", interval: "30min", rule: "macdx", lang: "ja" },
       { user_id: OWNER, pair: "HKD/JPY", interval: "15min", rule: "macdx", lang: "ja" },
       { user_id: OWNER, pair: "HKD/JPY", interval: "1h", rule: "macdx", lang: "ja" },
@@ -306,16 +310,17 @@ describe("mailDigests", () => {
       expect(r.result, pair).toMatchObject({ recipients: 1 });
       expect(r.sent, pair).toHaveLength(1);
     }
-    // v52 (the owner, 2026-12-10: 「金の命令の判断15分足も追加して」): gold's '15min' row makes one alone (up to v51 it
-    // made none); the five pairs' '15min' rows still make none (they are in db.subs above)
+    // v52 (the owner, 2026-12-10: 「金の命令の判断15分足も追加して」): gold's '15min' row made one alone. v53 (the owner,
+    // 2026-12-11: 「金の15分足取り消して」): it makes none again, as up to v51 (it is in db.subs above), of another person
+    // too; the five pairs' '15min' rows still make none
     {
       const one = freshDb();
-      one.subs = [...db.subs, { user_id: OWNER, pair: "XAU/USD", interval: GOLD_MORE, rule: "macdx", lang: "ja" }];
+      one.subs = [...db.subs, { user_id: OTHER, pair: "XAU/USD", interval: GOLD_MORE, rule: "macdx", lang: "ja" }];
       const r = await run(one);
-      expect(r.result).toMatchObject({ recipients: 1 });
-      expect(r.sent).toHaveLength(1);
+      expect(r.result).toMatchObject({ recipients: 0 });
+      expect(r.sent).toHaveLength(0);
     }
-    // one person following both gold charts is one recipient with one mail (the digest is a person's, not a chart's)
+    // one person with both gold rows (v52's twin beside the '1h' row) is one recipient with one mail, by the '1h' row
     {
       const both = freshDb();
       both.subs = [

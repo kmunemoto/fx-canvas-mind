@@ -90,6 +90,26 @@
 // break: counted from the code, Yahoo's answer during the break not seen), and the session's last the 15:20 bar's. On the 5-minute chart Yahoo's Tokyo
 // delay (some 15 minutes, measured on the 1-hour reads) is some three bars; how many minutes it is on 5-minute reads is
 // not measured.
+//
+// v53: every share on its 1-hour bars. The owner (2026-12-11): 「金の15分足取り消して、あとすべての判断1時間足にして。」,
+// not measured first (CLAUDE.md: a change of the emails' timeframe is made at once, and what is not measured is said
+// so). Every share's email, the 22's and any share of the search's (up to STOCKMACD_CAP), is judged on its 1-hour bars:
+// STOCKMACD_DEFAULT_CHART ("1h", v41 to v52 the 15-minute chart) is the chart of every share STOCKMACD_CHART_OF does
+// not name, and that map is empty (until v52 it named twelve shares: 4063.T, 6861.T, 7974.T, 8035.T, META and TSLA on
+// "1h", 7203.T, 8306.T and MSFT on "30min", 7267.T, 8058.T and 9983.T on "5min"). A share is read, ended and judged as
+// v43 to v52 read the shares then on 1-hour bars: Yahoo's `60m` over `1y` (the shares' read from #391 to v40, when
+// every followed share was on its 1-hour bars; a share with under some 86 sessions of history in that year, 600 closed
+// bars at seven a day, counted from the code, has too few bars and is not judged, as on any chart; on the 15-minute
+// chart some 28 Tokyo or 24 New York sessions were enough), due in the half hour after each of its 1-hour closes
+// (CLOSES_1H), Tokyo's lunch break and closing auction and New York's close as v40's (stockBarEnd, BREAKS), and on the
+// US early closes (US_EARLY_CLOSES) every New York share is due at 13:00 too (v47's, until v52 TSLA's and META's
+// only). The signal is on '1h' and recorded under stockmacd_12_26_9_w600_1h_fade100of120_in_v9, the id the six
+// 1-hour shares' rows held from v49; the 5-, 15- and 30-minute ids still build (stockmacdRuleId), for the rows written
+// under them. The follows do not change: every share is followed by its 'stockmacd' '15min' row (STOCKMACD_INTERVALS,
+// isStockmacdChart, public.stockmacd_follow and the cap's count; no row is added or changed), and the run hands those
+// followers the share's '1h' signal, as it did for 4063.T from v43. The mail's item 10 says that judging every share
+// on 1-hour bars is the owner's choice (STOCKMACD_DEFAULT_CHOSEN, 2026-12-11) and not measured. Nothing of the fade
+// is measured on shares, on any chart.
 
 import type { Candle } from "../analyze/indicators.ts";
 import { barOpenMs } from "../analyze/state.ts";
@@ -115,7 +135,9 @@ export const isListedStock = (p: string) => STOCKMACD_PAIRS.includes(p);
 // one constant drives isStockmacdChart, the run's subscriptions, the bars read (Yahoo's `15m`), the status call, set /
 // set_many and the rule id. v43: it is the follow's chart only — the interval of every share's 'stockmacd' row (the
 // run's subscriptions, the status call's column, set / set_many, public.stockmacd_follow and the cap's count) — and the
-// chart of every share STOCKMACD_CHART_OF does not name; the chart a share is judged on is stockmacdChartOf's
+// chart of every share STOCKMACD_CHART_OF does not name; the chart a share is judged on is stockmacdChartOf's. v53: the
+// follow's chart only; no share is judged on it (STOCKMACD_DEFAULT_CHART, the 1-hour one, is the chart of every share
+// STOCKMACD_CHART_OF does not name)
 export const STOCKMACD_INTERVALS = ["15min"] as const;
 // v42 (research/allstocks-prod-spec.md 4.1): the symbol's shape (a US ticker or a Tokyo code on ".T"), not the list;
 // the cap is the database call's. v43: whether a row is a share's follow (its '15min' row, whatever chart the share is
@@ -123,7 +145,7 @@ export const STOCKMACD_INTERVALS = ["15min"] as const;
 export const isStockmacdChart = (pair: unknown, interval: unknown): boolean =>
   isStockSymbol(pair) && typeof interval === "string" && (STOCKMACD_INTERVALS as readonly string[]).includes(interval);
 // v43: the charts a share's email may be judged on (v44: and the 5-minute one, 7267.T's; v45: and the 30-minute one,
-// 8306.T's)
+// 8306.T's; v53: the 1-hour one only in force, the others kept for their ids and a chart of a share's own again)
 export type StockmacdChart = "5min" | "15min" | "30min" | "1h";
 // v43 (the owner, 2026-11-27: 「信越化学工業 のメールは1時間足で判断して」): the shares judged on a chart other than the
 // 15-minute one. The one place that says it: stockmacdChartOf reads it for the run (the bars read, the closes, the
@@ -141,19 +163,41 @@ export type StockmacdChart = "5min" | "15min" | "30min" | "1h";
 // for 8306.T and 7203.T, 775 for MSFT on 2026-11-29, so 600 closed bars are there); SoftBank Group (9984.T), Sony Group
 // (6758.T), Amazon (AMZN), Alphabet (GOOGL), Apple (AAPL) and Intel (INTC) stay on their 15-minute bars. Not measured
 // on any chart (the owner: no measuring)
-export const STOCKMACD_CHART_OF: Readonly<Record<string, StockmacdChart>> = {
-  "4063.T": "1h", "6861.T": "1h", "7203.T": "30min", "7267.T": "5min", "7974.T": "1h", "8035.T": "1h", "8058.T": "5min", "8306.T": "30min",
-  "9983.T": "5min", META: "1h", MSFT: "30min", TSLA: "1h",
-};
-// v44: the day the owner chose each share's own chart (the mail's item 10 says it)
-export const STOCKMACD_CHART_CHOSEN: Readonly<Record<string, string>> = {
-  "4063.T": "2026-11-27", "6861.T": "2026-11-29", "7203.T": "2026-11-29", "7267.T": "2026-11-29", "7974.T": "2026-11-29", "8035.T": "2026-11-29",
-  "8058.T": "2026-11-29", "8306.T": "2026-11-29", "9983.T": "2026-11-29", META: "2026-11-29", MSFT: "2026-11-29", TSLA: "2026-11-29",
+// v53 (the owner, 2026-12-11: 「金の15分足取り消して、あとすべての判断1時間足にして。」, not measured first): empty. Every
+// share is on STOCKMACD_DEFAULT_CHART, the 1-hour one; until v52 this map held 4063.T, 6861.T, 7974.T, 8035.T, META
+// and TSLA on "1h", 7203.T, 8306.T and MSFT on "30min", 7267.T, 8058.T and 9983.T on "5min" (chosen 2026-11-27 for
+// 4063.T, 2026-11-29 for the others, STOCKMACD_CHART_CHOSEN). Kept, with stockmacdChartOf, for a share given a chart of
+// its own again
+export const STOCKMACD_CHART_OF: Readonly<Record<string, StockmacdChart>> = {};
+// v44: the day the owner chose each share's own chart (the mail's item 10 says it). v53: empty, as STOCKMACD_CHART_OF
+export const STOCKMACD_CHART_CHOSEN: Readonly<Record<string, string>> = {};
+// v53 (the owner, 2026-12-11: 「金の15分足取り消して、あとすべての判断1時間足にして。」, not measured first): the chart a
+// share's email is judged on when STOCKMACD_CHART_OF names none, every share's in v53 (v41 to v52: the 15-minute one,
+// STOCKMACD_INTERVALS[0], which stays the follow's chart). It is the 1-hour chart as the six shares on it until v52
+// were read (Yahoo's `60m` over `1y`, CLOSES_1H, v40's ends and breaks, v47's 13:00 on the US early closes)
+export const STOCKMACD_DEFAULT_CHART: StockmacdChart = "1h";
+// v53: the day the owner chose it for every share (the mail's item 10 says it), UTC
+export const STOCKMACD_DEFAULT_CHOSEN = "2026-12-11";
+// v53 (the review of 2026-12-11): the UTC day v53 starts. A share's daily note (signal_alert_stocks: the newest bar's
+// open and the count of its closed bars, which the screen compares with 600 and labels with the share's chart) is
+// written once a UTC day (stockNoteDue); on this day v52 had already noted the Tokyo shares on their v52 charts (5-,
+// 15- or 30-minute bars for every share but the six on 1-hour bars) before v53 started, and nothing in a note says
+// which chart it counted. So on this one day every read writes the share's note again, on its 1-hour bars; from the
+// next UTC day on, once a day as before. It must be the deploy's UTC day: if the deploy moves to another day, this
+// moves with it (and so do STOCKMACD_DEFAULT_CHOSEN and the screen's dates)
+export const STOCKMACD_NOTES_REDONE_ON = "2026-12-11";
+// v42 (spec 2.3, 4.2): whether a read at `nowMs` writes the share's daily note, given the stored note's noted_at
+// (epoch ms as the run keeps it, or its ISO text; null: none): when there is none or it is of another UTC day than
+// `nowMs`'s. v53: and at every read on STOCKMACD_NOTES_REDONE_ON
+export const stockNoteDue = (notedAt: number | string | null, nowMs: number): boolean => {
+  const day = new Date(nowMs).toISOString().slice(0, 10);
+  return notedAt === null || new Date(notedAt).toISOString().slice(0, 10) !== day || day === STOCKMACD_NOTES_REDONE_ON;
 };
 // A share's chart: its entry in STOCKMACD_CHART_OF, else the 15-minute one (the map's own entries only, so no name
-// of Object.prototype reads as a share's)
+// of Object.prototype reads as a share's). v53: else STOCKMACD_DEFAULT_CHART, the 1-hour one, so every share's, the
+// 22's and any share of the search's
 export const stockmacdChartOf = (sym: string): StockmacdChart =>
-  Object.prototype.hasOwnProperty.call(STOCKMACD_CHART_OF, sym) ? STOCKMACD_CHART_OF[sym] : STOCKMACD_INTERVALS[0];
+  Object.prototype.hasOwnProperty.call(STOCKMACD_CHART_OF, sym) ? STOCKMACD_CHART_OF[sym] : STOCKMACD_DEFAULT_CHART;
 // v43: whether `chart` is the chart the share's email is judged on (a share's shape, and its chart)
 export const isStockmacdJudged = (pair: unknown, chart: unknown): boolean => isStockSymbol(pair) && chart === stockmacdChartOf(pair);
 // The rule's id (its own, so the FX record and the morning check's never take it in; it starts with "stockmacd", as
@@ -176,6 +220,9 @@ export const isStockmacdJudged = (pair: unknown, chart: unknown): boolean => isS
 // FADE_PCT 100): 9 on every chart, with the tag fade100of120 (no 'stockmacd' id ever held 9), e.g.
 // stockmacd_12_26_9_w600_15min_fade100of120_in_v9. The 96% ids (v5 to v8) are no longer built here; their rows stay
 // in signal_alerts as written
+// v53 (every share on '1h'): stockmacd_12_26_9_w600_1h_fade100of120_in_v9 is every share's, the id unchanged (the six
+// 1-hour shares' from v49; a row's pair tells the shares apart). The 5-, 15- and 30-minute ids still build, for the
+// rows written under them
 export const STOCKMACD_FADE_VERSION_OF: Readonly<Record<StockmacdChart, number>> = { "5min": 9, "15min": 9, "30min": 9, "1h": 9 };
 export const stockmacdRuleId = (chart: string): string => {
   if (!Object.prototype.hasOwnProperty.call(STOCKMACD_FADE_VERSION_OF, chart)) {
@@ -322,7 +369,10 @@ export const STOCK_FRESH_MS = 45 * MIN;
 // gold's run share pg_net's one queue (docs §8.112), and on 15-minute bars a Tokyo share is read about once a minute
 // through the session; so once a run has spent this long, no more reads are started, and the shares left are read
 // first by the next run (index.ts stockSweep). v43: unchanged; a share on the 1-hour chart is due only in the half hour
-// after one of its own 1-hour closes (stockCloseDue), so it adds no read outside those
+// after one of its own 1-hour closes (stockCloseDue), so it adds no read outside those. v53: unchanged, every share on
+// the 1-hour chart: a share is read only in those half hours (seven a session), not through the whole session as on
+// the 5-, 15- and 30-minute charts, so fewer reads are started (counted from the code, not measured); each read is of
+// a year of 1-hour bars
 export const STOCK_RUN_BUDGET_MS = 30_000;
 
 // v47 (task #23, the review of 2026-11-29): the days the US exchanges close early, at 13:00 New York time, by NYSE Group's
@@ -334,7 +384,9 @@ export const STOCK_RUN_BUDGET_MS = 30_000;
 // (stockCloseDue): its last bar, 12:30 to 13:00, ends at the session's end (stockBarEnd, Yahoo's currentTradingPeriod)
 // and is judged at the 13:00 read, not some 30 minutes later at the 13:30 one. On an early close not listed, it is
 // judged at the 13:30 read as before v47, still within STOCK_FRESH_MS, so a missing date delays the mail, it does not
-// lose it. The 15-minute and 30-minute closes have 13:00 already, and no New York share is on the 5-minute chart
+// lose it. The 15-minute and 30-minute closes have 13:00 already, and no New York share is on the 5-minute chart.
+// v53: every New York share is on the 1-hour chart (STOCKMACD_DEFAULT_CHART), so on these days every one of them is
+// due at 13:00 too, not TSLA and META only
 export const US_EARLY_CLOSES: ReadonlySet<string> = new Set(["2026-11-27", "2026-12-24", "2027-11-26", "2028-11-24"]);
 const NY_DATE = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" });
 // whether `ms` falls on one of US_EARLY_CLOSES, New York's date
@@ -345,7 +397,8 @@ export const usEarlyCloseOn = (ms: number): boolean => US_EARLY_CLOSES.has(NY_DA
 // closes of the share's own chart (CLOSES, or CLOSES_1H for a share on the 1-hour chart)
 export const stockCloseDue = (sym: string, nowMs: number): number | null => {
   const closes = closesOf(sym);
-  // v47: a New York share on the 1-hour chart is due at 13:00 too on the days of US_EARLY_CLOSES
+  // v47: a New York share on the 1-hour chart is due at 13:00 too on the days of US_EARLY_CLOSES (v53: every New York
+  // share)
   const early1h = stockmacdChartOf(sym) === "1h" && stockMarketOf(sym) === "us";
   const minute = Math.floor(nowMs / MIN) * MIN;
   for (let k = 0; k * MIN <= STOCK_POLL_MS; k++) {
@@ -401,7 +454,8 @@ const rec = (v: unknown): Record<string, unknown> | null =>
 // are parsed and ended on it (on "1h" as the live chart parses its 1-hour bars, Yahoo's closing point joined to the
 // session's last bar as v40's were). The run reads each share on its own chart and passes it (stockmacdChartOf: `60m`
 // for 4063.T); the default is the `15m` answer (yahooChartUrl(sym, "15min")), so a caller that reads every share's
-// `15m` bars, as research/allstocks-scan/scan.ts does, gets them as 15-minute bars for 4063.T too, not as 1-hour ones
+// `15m` bars, as research/allstocks-scan/scan.ts does, gets them as 15-minute bars for 4063.T too, not as 1-hour ones.
+// v53: the run passes "1h" for every share (`60m`); the default stays the `15m` answer, for such callers
 export const stockBarsOf = (
   sym: string,
   body: unknown,
@@ -551,18 +605,28 @@ const macdText = (sym: string, end: number | null): ((v: number | null) => strin
 // clause (Yahoo's delay was measured on the 1-hour reads only) and that a read judges only the newest bar closed by
 // then (a 5-minute bar is Yahoo's newest closed bar for some 5 minutes: runs missing that long miss its mail); on the
 // 1-hour chart it is v43's
+// v53: every share on the 1-hour chart (STOCKMACD_DEFAULT_CHART; STOCKMACD_CHART_OF is empty), so every share's mail
+// is the 1-hour one: the bar's word 「1時間足」 / "1-hour", item (8) v43's (a Tokyo share's some 15 minutes after the
+// close, Yahoo's delay measured on the 1-hour reads; a US share's at a read after the close), and item (10) its own
+// sentence for the chart every share is judged on: that judging every share on 1-hour bars is the owner's choice
+// (STOCKMACD_DEFAULT_CHOSEN, 2026-12-11) and not measured, and that the MACD pane is the newest 120 bars of the 1-hour
+// chart, the same as the app's 1-hour chart's. No share has a chart of its own, so "the other shares are judged on
+// ... bars" is in no mail (the `own` sentence is kept for a share given a chart of its own again, which would need
+// "every share" rewritten). A signal off its share's chart ('5min', '15min', '30min') is refused, as before
 export const renderStockMail = (s: IndicatorSignal, lang: Lang): Mail => {
   if (!isStockmacdJudged(s.pair, s.interval)) {
     throw new Error(`the stock MACD email: ${s.pair} is not judged on "${s.interval}" (its chart is ${stockmacdChartOf(s.pair)})`);
   }
   // v43: on the 1-hour chart (spec above), and the word of the other shares' chart. v44: `own`, a share on a chart of
-  // its own (not the 15-minute one), and the day that was chosen
+  // its own (not the 15-minute one), and the day that was chosen. v53: `own`, a share on a chart of its own, not
+  // STOCKMACD_DEFAULT_CHART (none in v53); the day is its own (STOCKMACD_CHART_CHOSEN) or, on the chart every share
+  // is judged on, STOCKMACD_DEFAULT_CHOSEN
   const hour = s.interval === "1h";
   const five = s.interval === "5min";
-  const own = s.interval !== STOCKMACD_INTERVALS[0];
-  const chosen = STOCKMACD_CHART_CHOSEN[s.pair] ?? null;
+  const own = s.interval !== STOCKMACD_DEFAULT_CHART;
+  const chosen = own ? (STOCKMACD_CHART_CHOSEN[s.pair] ?? null) : STOCKMACD_DEFAULT_CHOSEN;
   if (own && chosen === null) throw new Error(`the stock MACD email: ${s.pair} has a chart of its own and no day it was chosen`);
-  const others = tfLabel(lang, STOCKMACD_INTERVALS[0]);
+  const others = tfLabel(lang, STOCKMACD_DEFAULT_CHART);
   const f = s.fade ?? null;
   const jp = stockMarketOf(s.pair) === "jp";
   const d = stockDecimals(s.pair);
@@ -614,7 +678,7 @@ export const renderStockMail = (s: IndicatorSignal, lang: Lang): Mail => {
       "Not measured on shares.",
       own
         ? `This rule is Sextant's own, not a published indicator. ${FADE_PCT}%, judging at the bar's close, the fade side (shares included) and stating no take-profit or stop price are the app owner's choices. Judging this share on ${tf} bars (the other shares are judged on ${others} bars, except those given a chart of their own) is the app owner's choice too (${chosen}). The MACD pane is the newest ${ZONE_BARS} bars of the ${tf} chart, the same as the app's ${tf} chart's pane.`
-        : `This rule is Sextant's own, not a published indicator. ${FADE_PCT}%, judging at the bar's close, judging shares on ${tf} bars, the MACD pane of the newest ${ZONE_BARS} ${tf} bars, the fade side (shares included) and stating no take-profit or stop price are the app owner's choices. That pane is the same as the app's ${tf} chart's.`,
+        : `This rule is Sextant's own, not a published indicator. ${FADE_PCT}%, judging at the bar's close, the fade side (shares included) and stating no take-profit or stop price are the app owner's choices. Judging every share on ${tf} bars is the app owner's choice too (${chosen}; not measured). The MACD pane is the newest ${ZONE_BARS} bars of the ${tf} chart, the same as the app's ${tf} chart's pane.`,
       `${yahooName ? "The bars, the price and the stock's name are" : "The bars and the price are"} Yahoo Finance's public data (not an official feed; it may stop), the same as the app's stock chart. Check the latest state in the app before you place an order:\n${APP_URL}`,
       "To stop these emails, open Settings → Email alerts in the app and untick the share under Stock MACD.\nThis is reference information, not investment advice. Every trading decision is your own.",
     ]);
@@ -644,7 +708,7 @@ export const renderStockMail = (s: IndicatorSignal, lang: Lang): Mail => {
     "株では測っていません。",
     own
       ? `この決まりは Sextant 独自のもので、公開されているインジケーターではありません。${FADE_PCT}%・足の確定で判定すること・逆張りの向き（株にも当てはめること）・利確と損切りの値段を書かないことは、アプリのオーナーが決めたものです。この銘柄を${tf}で判定すること（ほかの株は、銘柄ごとに別の時間足にしたものを除いて、${others}で判定します）も、アプリのオーナーが決めたものです（${chosen}）。MACD の枠は${tf}の新しい${ZONE_BARS}本で、アプリの${tf}のチャートの枠と同じです。`
-      : `この決まりは Sextant 独自のもので、公開されているインジケーターではありません。${FADE_PCT}%・足の確定で判定すること・株を${tf}で判定すること・MACD の枠を${tf}の新しい${ZONE_BARS}本にすること・逆張りの向き（株にも当てはめること）・利確と損切りの値段を書かないことは、アプリのオーナーが決めたものです。この枠は、アプリの${tf}のチャートの枠と同じです。`,
+      : `この決まりは Sextant 独自のもので、公開されているインジケーターではありません。${FADE_PCT}%・足の確定で判定すること・逆張りの向き（株にも当てはめること）・利確と損切りの値段を書かないことは、アプリのオーナーが決めたものです。すべての株を${tf}で判定することも、アプリのオーナーが決めたものです（${chosen}。測っていません）。MACD の枠は${tf}の新しい${ZONE_BARS}本で、アプリの${tf}のチャートの枠と同じです。`,
     `${yahooName ? "足と値段と銘柄の名前は" : "足と値段は"} Yahoo Finance の公開データ（公式の配信ではないため、止まることがあります）で、アプリの株のチャートと同じです。注文の前にアプリで最新の状態を確認してください。\n${APP_URL}`,
     "この通知を止めるには、アプリの「設定」→「メール通知」の「株の MACD」でチェックを外してください。\n本メールは参考情報であり、投資助言ではありません。取引の最終判断はご自身の責任で行ってください。",
   ]);

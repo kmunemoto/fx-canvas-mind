@@ -339,7 +339,8 @@ const SignalAlertSettings = ({ call = callSignalAlerts, loadSearch }: Props) => 
                         const share = stock?.shares[pair] ?? null;
                         const name = isStock(pair) ? share?.name ?? stockName(pair, locale) : null;
                         // signal-alerts v43: a share whose emails are judged on another chart than the column's (4063.T:
-                        // 1-hour bars); its tick in the column stays its follow
+                        // 1-hour bars); its tick in the column stays its follow. v53: every share (the server sends "1h"
+                        // for each), so the note stands by every share
                         const charts = stock?.charts ?? {};
                         const judgedOn = Object.prototype.hasOwnProperty.call(charts, pair) ? charts[pair] : null;
                         const otherChart = judgedOn !== null && !ind.intervals.includes(judgedOn) ? judgedOn : null;
