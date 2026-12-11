@@ -8,6 +8,250 @@ Everything here is **read-only**. Each statement is ONE `WITH ... SELECT` for `m
 
 **What it checks:** that the e-mails of the rule went out exactly where the rule says they must: v3 = rule `macdx_12_26_9_w600_1h_k0.8mv_v3` (signal-alerts v26 for the five pairs, v27 for gold); v4 = rule `macdx_12_26_9_w600_1h_z90of120_v4` (signal-alerts v28, all six); v6 = rule `macdx_12_26_9_w600_1h_z95of120_v6` (signal-alerts v30, all six). **What it does NOT measure:** win rate, profit or loss per trade, or whether anybody read a mail. `sent_at` is the moment the mail service accepted the message, not the arrival in an inbox.
 
+## v20. Gold's 15-minute chart stopped, every share on its 1-hour chart, then gold on its 30-minute chart only (written 2026-12-11, with signal-alerts v53 and v54)
+
+Two releases on 2026-12-11, both implemented without measuring first, as CLAUDE.md says for a change of the timeframe of the mails (their records are to be docs
+§8.164 and §8.165, which were not in the repository when this was written):
+- **signal-alerts v53** (the owner: 「金の15分足取り消して、あとすべての判断1時間足にして。」): v52 last answered at 03:41:00 UTC, v53 first at 03:42:00. Gold's
+  15-minute MACD fade stopped (rule `macdx_12_26_9_w600_15min_fade100of120_in_v15` on gold; the last 15-minute bar v52 judged opened 03:15 UTC and closed 03:30), and
+  **every share** is judged on its 1-hour chart under `stockmacd_12_26_9_w600_1h_fade100of120_in_v9` (the follows stay the `'15min'` stockmacd rows). Before it each
+  share was on its v45 chart (stocks-v16's map: 4063.T, 6861.T, 7974.T, 8035.T, META and TSLA on 1h; 7203.T, 8306.T and MSFT on 30min; 7267.T, 8058.T and 9983.T on
+  5min; the rest on 15min). v52's last share judgments were due 03:35 and 03:40 UTC (5-minute shares); v53's first was due 04:00 UTC (Tokyo's 1-hour bar opened
+  03:00 UTC). Gold's 1-hour chart and the five pairs' (v18) were as before.
+- **signal-alerts v54** (the owner: 「やっぱり金は30分足で判断して」): v53 last answered at 13:21:00 UTC, v54 first at 13:22:00. Gold is judged on Twelve Data's
+  30-minute bars only (the stored row (XAU/USD, `'30min'`) or Twelve Data, a minute to 20 minutes after the close), under
+  `macdx_12_26_9_w600_30min_fade100of120_in_v15` (v48 and v49's id); gold's 1-hour fade stopped (the last 1-hour bar v53 judged opened 12:00 UTC and closed 13:00).
+  The first 30-minute bar v54 judged opened 13:00 UTC (judged 13:31 to 13:48); the bar opened 12:30 was not judged by v54 (it closed 22 minutes before v54's first
+  run) and lies inside v53's 1-hour bar opened 12:00: no gap, no overlap. The five pairs stay on `'1h'` (pairs1h-v18) all day, unchanged.
+
+So key 20261211 (2026-12-10 21:00 to 2026-12-11 21:00 UTC) holds four changes; from key 20261212 gold is on 30 minutes and every share on 1 hour. Four statements,
+each made from the one sent before it by `src/mk20.py` (`src/build20.sh`, run after `src/build.sh`), each change counted on the code lines (comment lines left
+as they are; a count that does not match stops the build; afterwards no marker but `{{START_MS}}` and `{{END_MS}}`, once each; the full `.sql` gets a header of
+its own, which says what changed and why, above the one it was made from):
+- **`gold1h-v20.min.sql`** (key 20261211 only) is gold1h-v17 with: `chart_end_ms` = END_1H (the close of the last 1-hour bar v53 judged) in `syms`; the bars
+  production could judge (`hj`) ending at it, so the STALE_ROW guard, `judgeable_hours_without_a_bar` and `last_day_bar_not_at_day_end` are measured against the last
+  bar the statement is responsible for, not the range's end (gold30-v15 answered STALE_ROW on key 20261207 for the part after its switch, v17.1); the reason
+  `after_end` for a bar that closes after `chart_end_ms` (an entry there is `not_mailable` `after_end`, never `missing`; a mail row there is `extra`, or `ok` with
+  "mailed although after_end"), counted in the SUMMARY's `not_mailable_why` (`after_end:N`); gold's `'30min'` rows under the `'30min'` v15 id left out of its other
+  rows (v54's; gold30-v20 recounts them; `'15min'` rows were never counted by it); the RUN's `sql` `gold1h.sql v20` and `chart_end_utc`. 9 lines differ from
+  gold1h-v17.min.sql.
+- **`gold15-v20.min.sql`** (key 20261211 only) is gold15-v19 with the same end (`chart_end_ms` = END_15, the close of the last 15-minute bar v52 judged), the same
+  judgeable bars, `after_end`, its count, the RUN's `gold15.sql v20` and `chart_end_utc`. `live_ms` and `end_1h_ms` stay G15_LIVE; its other rows and 1-hour rows after
+  the end leave out gold's `'1h'` v15 rows as gold15-v19 did; `'30min'` rows were never counted by it. 8 lines differ from gold15-v19.min.sql. The stored row
+  (XAU/USD, `'15min'`) is no longer refreshed by signal-alerts after 03:41 UTC; whether live-chart's chart reads refresh it was not checked: the statement reads either
+  (a stopped row gives no STALE_ROW and no LINE after the end; a refreshed row gives the bars after the end recounted, their entries `after_end`).
+- **`gold30-v20.min.sql`** (from key 20261211) is gold30-v15 (gold's 30-minute statement of v48 and v49, at 100%) with `live_ms` = G30_LIVE and `end_1h_ms` = END_1H
+  (both 13:00 UTC: `switch_gap_bars` and `switch_overlap_bars` are 0 on key 20261211 and every day), gold's `'1h'` rows under the `'1h'` v15 id left out of its other rows
+  (v50 to v53's; those whose bar closed after END_1H are still told by `macdx_1h_rows_after_end_1h`, which counts gold's `'1h'` macdx rows of any id), and the RUN's
+  `gold30.sql v20`. `'15min'` rows are not counted by it (as gold30-v15). 3 lines differ from gold30-v15.min.sql. Bars opened before 13:00 UTC are `not_mailable`
+  `before_go_live`.
+- **`stocks-v20.min.sql`** (from key 20261211) is stocks-v16 with each row's expected chart, id and longest bar chosen by **the time the row was written**,
+  `created_at`, against STOCK_SW: a row written before it is v52's (the map `ch`, as stocks-v16); a row written at or after it is v53's (`'1h'`, the 1-hour v9 id,
+  3600 s). Why `created_at`: production writes a share's row in the run that judged the bar (index.ts `stockFade` -> `mailRide` -> `mailerFor` -> `claimRow`, a POST
+  that sends no `created_at`, so the column's default `now()` of `public.signal_alerts` (supabase/migrations/20260925120000_signal_alerts.sql; bench/schema-v11.sql)
+  is the moment of that run; the same code in v52, v53 and v54); `closed_at` is the bar's end and says nothing of which version judged it (a Tokyo bar is judged about
+  15 minutes after its end, Yahoo's delay); `sent_at` is written after the send and is empty on a row that was not sent. Also: a one-row CTE `sw` (the ONE place
+  STOCK_SW is written in the statement); the SUMMARY's `chart` is the charts the share's rows of the day were judged on (`15min,1h`, `1h,5min`, ... on key 20261211;
+  `1h` from key 20261212; a share with other-id rows only: the chart in force at the day's end); the RUN's `stocks.sql v20`, `switch_utc` and `chart_after_switch`
+  (`charts` stays the map before the switch). 5 lines differ from stocks-v16.min.sql and one is added (`sw`).
+- Every other file of this folder stays byte for byte but this README (`bash src/build.sh && bash src/build20.sh` on 2026-12-11, three times: the md5 of every
+  file of this folder and of `supabase/migrations/20261113140000_morning_check_v9_fix.sql` compared before and after; the v3.md5 check; the three builds gave the
+  same bytes; every file git tracks in this folder but this README equal to HEAD, and `git diff --stat` lists this README only). `src/build.sh` is not changed:
+  the v20 block is its own script, `src/build20.sh`, which reads only the four statements build.sh writes (gold1h-v17, gold15-v19, gold30-v15, stocks-v16).
+
+### v20.1 Which statements for which GMO day, the constants
+
+| GMO day key | pairs | gold | shares |
+|---|---|---|---|
+| 20261210 (v52) | `pairs1h-v18` | `gold1h-v17` and `gold15-v19` | `stocks-v16` |
+| **20261211** (the switch day: v52, v53 from 03:42, v54 from 13:22) | `pairs1h-v18` | **`gold1h-v20`** (1-hour bars up to END_1H), **`gold15-v20`** (15-minute bars up to END_15) and **`gold30-v20`** (30-minute bars from G30_LIVE) | **`stocks-v20`** |
+| **20261212 and later** (v54) | `pairs1h-v18` | **`gold30-v20`** | **`stocks-v20`** |
+
+**The constants** (each written in ONE place, `src/build20.sh`, and in the header of its full `.sql`; read by the main session on 2026-12-11 from production's run
+records, the version strings and per chart the bars judged, no price; this worker did not read production):
+- END_15 = `chart_end_ms` of gold15-v20 = **1796959800000 (2026-12-11 03:30 UTC)**: the close of the last 15-minute bar v52 judged for gold (opened 03:15;
+  v52 last answered 03:41:00, v53 first 03:42:00, and no gold 15-minute read after 03:41).
+- END_1H = `chart_end_ms` of gold1h-v20 = `end_1h_ms` of gold30-v20 = **1796994000000 (2026-12-11 13:00 UTC)**: the close of the last 1-hour bar v53 judged for gold
+  (opened 12:00; v53 last answered 13:21:00).
+- G30_LIVE = `live_ms` of gold30-v20 = **1796994000000 (2026-12-11 13:00 UTC)**: the open of the first 30-minute bar v54 judged for gold (v54 first answered
+  13:22:00; that bar judged 13:31 to 13:48).
+- STOCK_SW = `sw_ms` of stocks-v20 = **1796961000000 (2026-12-11 03:50:00 UTC)**: after the last row v52 could write and before the first share row v53 could
+  write. v52 last answered at 03:41:00 (the answer times are given to the minute). Each minute's stocks run is its own call (index.ts, `body.mode === "stocks"`); it
+  keeps starting Yahoo reads until 29 s after its start (`STOCK_RUN_BUDGET_MS` 30 s, less 1 s), each with a timeout of up to 5 s, and claims a row right after a
+  read (`stockFade` -> `mailRide` -> `mailerFor` -> `claimRow`, no `created_at` sent, so `now()`), so a row of v52's 03:41 run may be created until about 03:41:35
+  to 03:41:40 (an estimate, not measured: no read goes on past 30 s after the run's start, since each read's timeout is the smaller of 5 s and the budget
+  left; later if the run itself started late). At 03:41 the 5-minute shares (7267.T, 8058.T, 9983.T) were still due on the 03:40 close (Tokyo's 12:40 JST,
+  `CLOSES_5M`), so such a row is possible (unlikely: a fresh bar, a 100% fade and slow reads). v53 first answered 03:42:00, and no v53 share row can exist before
+  04:00: on the 1-hour chart Tokyo's closes run 11:30 JST then 13:00 JST (04:00 UTC; written about 04:15, Yahoo's delay), and New York was closed. The first build
+  had 1796960490000 (03:41:30), 30 s after v52's last answer: a v52 row claimed late in its 03:41 run would have been read as v53's (`interval_not_its_chart` and
+  `rule_not_its_chart` on a row on its right chart: a false finding; the bench's t12, v20.3). 03:50:00 lies about 8 minutes after the latest a v52 row could be
+  written and 10 minutes before the earliest a v53 share row could.
+- Unchanged: gold1h-v20's `live_ms` (G1H_LIVE, 2026-12-07 14:00 UTC), gold15-v20's `live_ms` and `end_1h_ms` (G15_LIVE, 2026-12-10 09:30 UTC).
+
+**How key 20261211 reads.** gold15-v20: entries on 15-minute bars that close after 03:30 UTC are `not_mailable` `after_end` (v53 no longer judged them: no mail is
+right); if the stored `'15min'` row stopped at 03:41, those bars are not there and their count cannot be told (not 0); STALE_ROW is decided up to the bar opened 03:15.
+gold1h-v20: the same with 13:00 UTC and the bar opened 12:00. gold30-v20: entries on 30-minute bars opened before 13:00 UTC are `not_mailable` `before_go_live`.
+stocks-v20: rows written before 03:50:00 UTC on the map's chart and rows written after it on `'1h'` are both right; a row of an old chart written after it, or a
+`'1h'` row of a share not on 1h in the map written before it, is told (`interval_not_its_chart`, `rule_not_its_chart`). The three gold statements leave each other's
+v15 rows out of their other rows (gold15-v20: `'1h'` v15 and `'30min'`; gold1h-v20: `'30min'` v15 and `'15min'`; gold30-v20: `'1h'` v15 and `'15min'`); a row of
+another id is still a finding, and one row lands in the counts of two or three statements (the prompt's switch-day reading (5) lists them all and writes the row
+once, with every count it is in). A gold `'1h'` row of another id: the `other_macdx_1h_rule_rows` of gold1h-v20, gold15-v20 and gold30-v20, and gold15-v20's
+`macdx_1h_rows_after_end_1h` (its `end_1h_ms` is G15_LIVE, so every `'1h'` bar of that key); if its bar closed after 13:00 UTC, gold30-v20's
+`macdx_1h_rows_after_end_1h` as well (4 or 5 counts). A `'30min'` row of another id: gold1h-v20's and gold30-v20's other rows. A `'15min'` row of another id:
+gold15-v20's other rows only. A `'1h'` v15 row whose bar closed after 13:00 UTC: gold30-v20's `macdx_1h_rows_after_end_1h` and a gold1h-v20 LINE (`extra`, or
+`ok` with "mailed although after_end"), the same row (bench c5 and c2, v20.3). From key 20261212 only gold30-v20 and stocks-v20 are
+sent for gold and the shares; a gold `'1h'` row is told by gold30-v20's `macdx_1h_rows_after_end_1h`, a gold `'15min'` row by step 3 (d) (outside the check).
+
+### v20.2 The answer
+
+gold1h-v20: as gold1h-v17's (v17.2), RUN `sql` `gold1h.sql v20` with `chart_end_utc` 2026-12-11 13:00 beside `go_live_utc` 2026-12-07 14:00. gold15-v20: as
+gold15-v19's (v19.2), RUN `gold15.sql v20` with `chart_end_utc` 2026-12-11 03:30 (`go_live_utc` and `end_1h_utc` 2026-12-10 09:30). Both: a LINE's reasons may hold
+`after_end`; the SUMMARY's `not_mailable_why` may hold `after_end:N`. On a key after 20261211 they answer NO_DATA (no judgeable bar; the words "a Saturday key" of
+`no_data_why` are not meant for it): they are not sent then. gold30-v20: as gold30-v15's (v16.2, v15.2), RUN `gold30.sql v20`, `go_live_utc` and `end_1h_utc` both
+2026-12-11 13:00. stocks-v20: as stocks-v16's (v16.2, v13.3), RUN `stocks.sql v20` with `switch_utc` 2026-12-11 03:50:00 and `chart_after_switch` 1h; the SUMMARY's and
+the LINE's `chart` as above.
+
+### v20.3 How v20 was tested (2026-12-11, the local bench: PostgreSQL 16.15, Deno 2.9.6; production's own code as it is on main, signal-alerts v54)
+
+`bench/run20.sh` (new; `MC_PSQL` as the other benches; it drops and creates the databases mc20g, mc20e and mc20s), run with seeds 5, 3, 1 and 7: exit 0 (about 3 minutes). The
+simulations and checkers are the v11 / v12 benches' (`sim11.ts`, `sim12.ts`, `check11.py`, `check12.py`), unchanged; new: `bench/structure20.py`, `bench/mkend20.py`,
+`bench/scen20gold.py`, `bench/scen20stocks.py`. Per seed ONE database holds gold's three stored rows (`'1h'` from `gen_gold.py`, `'15min'` from `gen_gold19.py`,
+`'30min'` from `gen_gold12.py ... 30`) and the rows the three simulations wrote (sim11.ts under the `'1h'` v15 id; sim12.ts with G15_LIVE; sim12.ts `MC_TF=30min`
+with G30_LIVE), each chart as production left it (`mkend20.py end`: no mail row on a bar that closed after its chart's end; every entry there expected `not_mailable`
+with `after_end` added). The 30-minute data get one flat bar opened Sunday 2026-12-13 21:30 UTC (`mkend20.py addbar`; its price the next bar's open) so that the
+Monday key 20261214 can read as production's would; without it every Monday key reads CHECK `judgeable_hours_without_a_bar=1` on the bench (v15.3, v19.3).
+- `structure20.py`: problems 0 (ASCII, strip, markers, no `;`, no DDL word, the Routine's own check of step 2 (1); the lines that differ from each source: 9, 8, 3
+  and 5 + 1 added; every text mk20.py writes, counted).
+- **Every key, DIFFS 0 on each seed** (seeds 5 / 3 / 1 / 7): gold1h-v20, 59 keys (20261102 to 20270108, Saturday keys too), 27 / 21 / 30 / 27 lines; SUMMARY 24 OK,
+  6 CHECK `judgeable_hours_without_a_bar=1` (the Monday keys), 9 NO_DATA (the Saturday keys) and 20 NO_DATA "no hour of the range can be judged" (the weekday keys
+  after 20261211: by design, not sent). gold15-v20, 59 keys (20261024 to 20261231), 100 / 91 / 96 / 91 lines; SUMMARY 27 OK, 2 CHECK `history_shorter_than_600_before_day`
+  (the first keys), 6 CHECK `judgeable_hours_without_a_bar=1`, 10 NO_DATA (Saturday keys), 14 NO_DATA (weekday keys after 20261211). gold30-v20, 51 keys (20261103 to
+  20261231), 45 / 29 / 29 / 32 lines; SUMMARY 26 OK, 12 CHECK `history_shorter_than_600_before_day` (the bench's 30-minute bars start 2026-11-01), 5 CHECK
+  `judgeable_hours_without_a_bar=1` (the Monday keys but 20261214), 8 NO_DATA (Saturday keys); no SUMMARY with a switch gap or overlap.
+- **Key 20261211** (the entries the simulations found that day differ by seed): seed 5: gold15-v20 OK, 2 entries after 03:30 `not_mailable` `after_end`; seed 3:
+  gold15-v20 OK, 1 entry before 03:30 `ok`, 1 after `after_end`; gold30-v20 OK, 2 entries before 13:00 `before_go_live`; seed 1: gold1h-v20, gold15-v20 OK, one entry
+  each before the end `ok`; gold30-v20 OK, 1 `before_go_live`; seed 7: gold1h-v20 OK, 1 `ok`; gold15-v20 OK, 5 `after_end`; gold30-v20 OK, 1 `ok` from 13:00. Every
+  other SUMMARY of that key OK. No seed has a 1-hour entry after 12:00 on that key; `after_end` on the 1-hour chart is tried on the later keys (DIFFS 0) and by the edge
+  step. **Key 20261214, gold30-v20: SUMMARY OK on each seed** (3 / 0 / 2 / 1 entries, all `ok`).
+- **The stored `'1h'` and `'15min'` rows stopped** at the read before the end (as v53's read of 13:01:05 and v52's of 03:31:05 UTC left them, the forming bar in):
+  gold1h-v20 every key up to 20261211, DIFFS 0 (21 / 15 / 16 / 14 lines); gold15-v20 every key up to 20261211, DIFFS 0 (65 / 63 / 63 / 67 lines); key 20261211
+  SUMMARY **OK** on each seed (newest closed bar 12:00 and 03:15, the last judgeable bar the same).
+- **The teeth** (seed 5): gold1h-v17 on the same rows, keys from 20261211: DIFFS 12 (the 6 entries after END_1H `missing`), SUMMARY CHECK `missing` and
+  `other_macdx_1h_rule_rows` (the `'30min'` v15 rows); gold15-v19, keys from 20261211: DIFFS 70 (35 entries after END_15 `missing`); on the stopped rows, key
+  20261211: gold1h-v17 **STALE_ROW** (`last_day_bar_not_at_day_end; judgeable_hours_without_a_bar=7`), gold15-v19 **STALE_ROW**
+  (`last_day_bar_not_at_day_end; judgeable_hours_without_a_bar=69`).
+- **Rows changed on purpose** (`scen20gold.py`, seed 5, keys 20261207 to 20261218; each in a transaction rolled back): **19 of 19 passed**. a1 to a3: gold `'15min'`
+  v15 and `'30min'` v15 rows added (gold1h-v20), `'1h'` v15 and `'30min'` v15 rows (gold15-v20), `'1h'` v15 and `'15min'` v15 rows (gold30-v20): every answer of the
+  11 keys equal to the answer with those intervals' rows deleted. b1, b2: gold1h-v20 and gold30-v20 less mk20.py's change of their other rows: key 20261211
+  `other_macdx_1h_rule_rows` 2; b3, b4: gold1h-v17 and gold30-v15 on the same rows: 2 (the findings v20 avoids). c1: a `'30min'` row of v14's id still an other row
+  of gold1h-v20 and gold30-v20; c2: a `'1h'` v15 row on the bar opened 13:00 (and one on key 20261214): gold30-v20 `macdx_1h_rows_after_end_1h=1`, gold1h-v20's LINE
+  `extra` or "mailed although after_end", never `missing`; c3: a `'15min'` row of v12's id an other row of gold15-v20; c4: a `'15min'` v15 row after END_15: its LINE
+  `extra` or "mailed although after_end". c5 (every count one stray row lands in on key 20261211, as (other rows, 1-hour rows after the end) per statement, gold1h-v20
+  having no 1-hour rows after the end): a `'1h'` row of v11's id on the bar opened 10:00: gold1h-v20 (1, -), gold15-v20 (1, 1), gold30-v20 (1, 0); the same on the
+  bar opened 14:00: (1, -), (1, 1), (1, 1); a `'30min'` row of v14's id: (1, -), (0, 0), (1, 0); a `'15min'` row of v12's id: (0, -), (1, 0), (0, 0); a `'1h'` v15
+  row on the bar opened 14:00: (0, -), (0, 0), (0, 1) (and gold1h-v20's LINE, c2). These are the lists in v20.1 and in the prompt's switch-day reading (5).
+- **The end's edge** (seed 5): `chart_end_ms` moved onto the close of an entry production mailed and onto its open, in the expectation and in the statement.
+  15 minutes (the entry on the bar opened 2026-12-11 05:45 UTC): at its close DIFFS 0 (the entry `ok`), and `>=` in place of `>` DIFFS 1; at its open DIFFS 0 (the
+  entry `not_mailable` `after_end`), and the open `j2.ot >` in place of the close `j2.ot + 900000 >` DIFFS 2. 1 hour (the bar opened 2026-11-18 18:00 UTC): the same,
+  DIFFS 0, 1, 0 and 2.
+- **The shares** (`scen20stocks.py`, database mc20s, rows with `created_at` as production's run writes them; made-up prices): **13 of 13 passed**: t00 key 20261210, one
+  row on each chart of the map, all `ok`; t01 key 20261211, rows of the old charts written before STOCK_SW and `'1h'` rows written after it (Tokyo and New York), all
+  `ok`, SUMMARY chart `1h,5min`, `15min,1h`, `1h,30min`, `1h`, RUN `switch_utc` 2026-12-11 03:50:00 and `chart_after_switch` 1h; t02 to t05: a `'15min'`, `'5min'`
+  and `'30min'` row written after STOCK_SW and a `'1h'` row of a 15-minute share written before it: `interval_not_its_chart` and `rule_not_its_chart`; t06, t07:
+  `closed_at_not_within_its_bar` by the chart in force (61 minutes on `'1h'` after; 11 minutes on `'5min'` before); t08 the instant: written 1 ms before STOCK_SW
+  and at it, both ways; t09 key 20261214: `'1h'` rows of shares of every old chart, all `ok`, SUMMARY OK, chart `1h`; t10, t11: a share with another id's row only:
+  chart `1h` on key 20261214, `15min` on key 20261210; t12 key 20261211: a `'5min'` row of 7267.T (the bar due 03:40) claimed at 03:41:38, as v52's 03:41 stocks run
+  could write it: `ok`, chart `5min`. Teeth: stocks-v16 on t01's rows tells 7267.T, 8306.T, 9984.T, AAPL and MSFT (the `'1h'` rows after the switch of shares not on
+  1h), on t09's rows six shares, on t02's none (3 of 3 as expected); stocks-v20 with the switch read from `closed_at`, and from `sent_at`, instead of `created_at`: t08
+  fails (each); stocks-v20 with the first build's STOCK_SW, 03:41:30 (1796960490000): t12 fails (`interval_not_its_chart`, `rule_not_its_chart`; with t00, t01 and
+  t08, which name 03:50:00).
+- Not run: the v20 statements on the production database (this worker has no database tool; the first real run is the Routine's); the Routine's whole prompt end to
+  end; real rows of v53 or v54; a 1-hour entry after 12:00 UTC on key 20261211 (none in the four seeds); whether the stored `'15min'` and `'1h'` rows are still
+  refreshed after their stop (both cases benched); other seeds; whether a v52 share row was in fact written after 03:41:30 (not read: STOCK_SW was moved instead,
+  v20.1). Reviewed by other agents on 2026-12-11; their findings and the changes are v20.6.
+
+### v20.4 Files and md5
+
+**Files** (characters as Python counts them, the same as `wc -m` with `LC_ALL=C.UTF-8`; md5 of the bytes): `gold1h-v20.min.sql` 23,905,
+ebcbfa90a247cf4af77807f3d825078b; `gold1h-v20.sql` 44,528, 1d70c19f93e0e4735e014dde05310646; `gold15-v20.min.sql` 25,288, 396fc11935fc256fa6ad3d498d3496fc;
+`gold15-v20.sql` 49,783, 7b2b3aa1d1b67dbad0362ffb24e184f5; `gold30-v20.min.sql` 24,783, 6e1acbaae791b9e7bc6e2f4de54ea711; `gold30-v20.sql` 48,553,
+adfdf820aa296552d8bb9670ddb51860; `stocks-v20.min.sql` 9,838, 337a48b624665081193cffdcda3623d5; `stocks-v20.sql` 21,282, f661555184f5e9e99dfd8b6f98b04b87;
+`routine/prompt-v20.txt` 62,732 characters (110,737 bytes), a3abaeba2d5389b16e49da6b4a0b864c. Filled for key 20261211 by step 2 (1) (the file with its last
+newline, as the Routine sends it): gold1h-v20 23,909 characters, 550f7c8b570f0c08dda3226a0f914c1e; gold15-v20 25,292, fc36a9f89b0c9013f03cfd7426d2f6d7; gold30-v20
+24,787, c5203ffd28674cf04ee4b1a00684a9e6; stocks-v20 9,842, a3841fa311dfc2ec5821431fda1c0810. New: `src/build20.sh`, `src/mk20.py`, `src/mkprompt20.py`,
+`bench/structure20.py`, `bench/mkend20.py`, `bench/scen20gold.py`, `bench/scen20stocks.py`, `bench/run20.sh`. Every other file of this folder but this README: byte
+for byte as before (`src/build.sh` too).
+
+### v20.5 How the Routine sends it
+
+`routine/prompt-v20.txt` is prompt-v19 made v20's by `src/mkprompt20.py` (`python3 -I src/mkprompt20.py routine/prompt-v19.txt routine/prompt-v20.txt` in this folder;
+each replacement found exactly as often as expected, a count that does not match stops it and writes nothing; it is not part of `src/build.sh` or `src/build20.sh`):
+- the opening sentence and a v20 rule at the top of the rules (the owner's words 「金の15分足取り消して、あとすべての判断1時間足にして。」 (v53) and
+  「やっぱり金は30分足で判断して」 (v54), 2026-12-11, not measured; v52 / v53 / v54's first and last answers, the stops, STOCK_SW and why it lies there, the sends, what gold1h-v20, gold15-v20, gold30-v20 and
+  stocks-v20 change), docs §8.164 / §8.165 and
+  README v20 in the list of rules; the shares' map bounded at STOCK_SW (the opening sentence, the v13 to v15 bullet 「・株（日の鍵 20261130 から、2026-12-11 03:50:00
+  UTC より前に書かれた行まで。signal-alerts v45〜v52）」, step 4's shares paragraph, which points at the stocks-v20 reading); the v17 and v19 rules' sentences on
+  gold's sends now end at key 20261210; step 2's list (`gold30-v20`, `stocks-v20`,
+  `gold1h-v20`, `gold15-v20` added to NAMES); the day's set chosen by START_MS: `V21_FROM` = 1796936400000 (key 20261211: `pairs1h-v18`, `gold1h-v20`, `gold15-v20`,
+  `gold30-v20`, `stocks-v20`), `V22_FROM` = 1797022800000 (key 20261212 and later: `pairs1h-v18`, `gold30-v20`, `stocks-v20`); the keys before 20261211 send what
+  prompt-v19 sends; the RUN `sql` values (`gold1h.sql v20`, `gold15.sql v20`, `gold30.sql v20`, `stocks.sql v20`), go-live, `end_1h_utc`, `chart_end_utc` and the
+  shares' `switch_utc` / `chart_after_switch`; step 3's order (key 20261211: (a) pairs1h-v18 -> (b) gold1h-v20 -> (b3) gold15-v20 -> (b4) gold30-v20 -> (s)
+  stocks-v20; from key 20261212: (a) -> (b) gold30-v20 -> (s) stocks-v20) and Tuesday 2026-12-15's 「先週金曜」, key 20261211, the switch day; (d)'s watched groups
+  (gold 15 minutes up to the 03:30 close, gold 1 hour up to the 13:00 close, gold 30 minutes from 13:00, the shares' groups of the map before 03:50:00 and `'1h'` for
+  every share after it; (d) reads no time, so the split is stocks-v20's); new readings: 「v20 の切り替えの日〈日の鍵 20261211〉の読み方」 (after_end, the stopped or
+  refreshed stored rows, before_go_live, the shares' switch, the three gold statements' other rows, and every count one stray row lands in, in two or three statements), 「金の30分足〈gold30-v20〉の
+  読み方」 and 「株〈stocks-v20〉の読み方」; step 4's bar lengths, SUMMARY rows, fields, lag and the reason `after_end`; step 5's interval of `net._http_response` (on
+  2026-12-11, v53's `'1h'` up to the 13:00 close, v54's `'30min'` from the bar opened 13:00); the Saturday reading (the last judgeable 30-minute bar, Friday 20:00 UTC;
+  key 20261211's ends); the report: the statements used, three gold lines on key 20261211 (「金（1時間足。2026-12-11 13:00 UTC までに確定した足）」,
+  「金（15分足。2026-12-11 03:30 UTC までに確定した足）」, 「金（30分足。2026-12-11 13:00 UTC に始まる足から）」, after_end in 「仕組み上出せない」, not missing) and
+  「金（30分足）」 from key 20261212, the other-rows lines, the shares' line, 25 lines on key 20261211 and on Tuesday 2026-12-15 (which reads it as 先週金曜; the
+  Friday part may use the switch day's lines), the fixed sentences when gold30-v20, gold1h-v20, gold15-v20 or
+  stocks-v20 is not sent, and in what is not measured 「金の15分足をやめて株をすべて1時間足にした後も、金を30分足だけにした後も」.
+- Step 1's and step 2 (1)'s scripts were taken out of prompt-v20 and run (step 2 reading this folder's files instead of `git show origin/main`, the only change): X =
+  2026-12-12 gives key 20261211, X = 2026-12-15 keys 20261214 and 20261211 (先週金曜), X = 2026-12-11 key 20261210. Key 20261211 prepared the five statements above and
+  refused the other 15 names (stocks-v20 filled 9,842 characters, a3841fa311dfc2ec5821431fda1c0810; the gold ones as v20.4); key 20261214 prepared `pairs1h-v18`,
+`gold30-v20` and `stocks-v20` and refused the others; key 20261210 prepared `pairs1h-v18`,
+  `gold1h-v17`, `gold15-v19` and `stocks-v16` with the same md5 and characters as prompt-v19's step 2 gives. For every key from 20261121 to 20261210 and every one of
+  the 16 names prompt-v19 knows, prompt-v20's step 2 gives what prompt-v19's gives (sent with the same md5 and characters, or refused); the four new names are
+  refused there (320 of 320 outcomes the same, 82 of them sends; the new names refused 80 of 80).
+
+**Not installed yet.** To install (after this folder and docs §8.164 and §8.165 reach main: prompt-v20's list of rules names them, so first check that
+`git show origin/main:docs/OPERATIONS.md | grep -E '^### 8\.16[45]'` finds both headings; before the first 00:16 UTC run that reads key 20261211, Saturday 2026-12-12
+00:16 UTC): update the Routine's short prompt the same way as v16, v18 and v19 (v16.5, v18.5, v19.5) so that it points at `routine/prompt-v20.txt` with its md5
+**a3abaeba2d5389b16e49da6b4a0b864c** (62,732 characters): the run writes `git show origin/main:scripts/morning-check/routine/prompt-v20.txt` to a temporary file,
+checks its md5, reads it whole and follows it, and when the md5 differs or the file cannot be read, reports that and checks nothing; the rules the short prompt keeps
+(read-only, no user_id / e-mail / event_id, no cron.job command or vault, no docs, git fetch / show only, the Routine unchanged, no workflows, say what was not
+measured) stay as they are. Until it is installed, the Routine reads key 20261211 with prompt-v19 (gold1h-v17, gold15-v19, stocks-v16): gold's 15-minute entries after
+03:30 and 1-hour entries after 13:00 then show as `missing`, a stopped stored row as STALE_ROW, the `'30min'` v15 rows as gold1h-v17's other rows, and the shares'
+`'1h'` rows of shares not on 1h in the map as `interval_not_its_chart` / `rule_not_its_chart` (the findings v20.3's teeth show); gold's 30-minute mails of that day
+are not recounted.
+
+### v20.6 Fix round (2026-12-11): the review's findings and what changed
+
+Other agents reviewed the first build; each finding below was confirmed by a second agent, and each is fixed:
+- **STOCK_SW too close to v52's last answer.** The first build had 1796960490000 (03:41:30), 30 s after v52's last answer, inside the time v52's 03:41 stocks
+  run could still claim a row (v20.1). It is now 1796961000000 (03:50:00), in `src/build20.sh`, `src/mk20.py` (the header's time and reason), `bench/structure20.py`,
+  `bench/scen20stocks.py` (SW, `switch_utc`; new t12, a v52 row claimed at 03:41:38), `bench/run20.sh` (new teeth: the old constant fails t12) and
+  `src/mkprompt20.py` (every place that named 03:41:30). stocks-v20.min.sql differs from the first build's in that constant only; the three gold statements are
+  byte for byte the first build's.
+- **`src/build.sh` was changed**, against the rule that among the existing files only this README changes. It is back to HEAD byte for byte; the v20 block is
+  the new `src/build20.sh` (the same constants, STOCK_SW as above), run after it.
+- **One stray row in several counts, not all listed.** v20.1 and the prompt's switch-day reading (5) now list every count a row of another id (or a `'1h'` v15
+  row after 13:00 UTC) lands in; bench c5 checks the lists. The prompt's v20 rule now says that gold1h-v20 also leaves the `'30min'` v15 rows out of its other
+  rows.
+- **The shares' map without an end.** The prompt's opening sentence, its v13 to v15 bullet on the shares and step 4's shares paragraph now bound the map at
+  STOCK_SW and point at the stocks-v20 reading.
+- **25 lines on Tuesday 2026-12-15.** Step 6 now gives 25 lines also to the Tuesday that reads key 20261211 as 先週金曜, its Friday part on separate lines.
+Rebuilt (`bash src/build.sh && bash src/build20.sh`, three times) and rerun (`bench/run20.sh`, the prompt's step 1 and step 2 (1)): the numbers in v20.3 to v20.5.
+- **The reason for 03:50:00, worded again** (a check of docs §8.165 by other agents, 2026-12-11). v52's stocks run starts Yahoo reads until **29 s** after its
+  start, and no read goes on past 30 s (each read's timeout is the smaller of 5 s and the budget left); the first fix round's texts said reads start for up
+  to 30 s. A v52 row can still be written after 03:41:30, because the row is written after the read and the run itself may start late; about 03:41:35 to
+  03:41:40 is an estimate, not measured. Reworded in the prompt's v20 rule (by `src/mkprompt20.py`; also: v52's last share **reads** were due on the 03:35
+  and 03:40 closes, not 'judgments'), the header of `stocks-v20.sql` (by `src/mk20.py`), the comment in `src/build20.sh`, `bench/scen20stocks.py`'s t12 note
+  and v20.1. Nothing that is sent or run changed but the prompt: `stocks-v20.min.sql` and the three gold files are byte for byte as before; prompt-v20 is
+  now a3abaeba2d5389b16e49da6b4a0b864c (62,732 characters), and it differs from the fix round's a6de39225c5cc7c8cf56377b5673146e only in those words of
+  its v20 rule (line 4).
+
 ## v19. Gold on its 15-minute chart as well as its 1-hour chart (written 2026-12-10, with signal-alerts v52)
 
 signal-alerts v52 (the owner, 2026-12-10: 「金の命令の判断15分足も追加して」; implemented without measuring first, as CLAUDE.md says for a change of the
