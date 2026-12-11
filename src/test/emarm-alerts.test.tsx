@@ -180,7 +180,7 @@ describe("#387 the EMA 20 / 200 way's email (signal-alerts v34)", () => {
     // (#397: v39 made the MACD email a ride; v40 the fade; v41 moved it to 15-minute bars; v42 opened the shares' email to
     // any share; v43 moved the five pairs' fade to 5-minute bars, gold's kept on 1-hour bars; the EMA 20 / 200 way is as
     // v34 brought it)
-    expect(fn).toContain('const FUNCTION_VERSION = "signal-alerts-v53-2026-12-11";');
+    expect(fn).toContain('const FUNCTION_VERSION = "signal-alerts-v54-2026-12-11";');
     expect(renderTestMail([{ pair: "USD/JPY", interval: "15min", rule: "emarm" }], "ja").text).toContain("登録中のチャート: ドル/円 15分足（EMAクロス＋リターンムーブ）");
     expect(renderTestMail([{ pair: "USD/JPY", interval: "15min", rule: "emarm" }], "en").text).toContain("Charts you follow: USD/JPY 15-minute (EMA cross + return move)");
     const mig = readFileSync("supabase/migrations/20261030070000_signal_alert_emarm.sql", "utf8");

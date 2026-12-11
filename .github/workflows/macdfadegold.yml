@@ -1,0 +1,188 @@
+# The owner (2026-12-11): 「金の判断1時間足でやるか30分足でやるかどっちが正確やと思う？ちょっと測ってみて。過去のデータから。」
+# Gold's MACD fade email as it is now (100%), judged on the 30-minute chart and on the 1-hour chart, both cut from the
+# same Dukascopy minute bid/ask files, measured as the owner holds (take profit $1.00, no stop, funds unlimited), the
+# other side (flow), the same holding with no signal (the baseline) and fixed exits at 1, 4 and 24 hours. The study:
+# research/macdfadegold.ts, its rule research/macdfadegold-spec.md (the authority, with the answer's rule fixed before
+# any number), and the Python written apart from it (research/macdfadegold-check.py): the numbers are printed only
+# after every row and number agree.
+#
+#   syn   the hand cases, two seeded walks (SEEDS 1,2) over a short period of their own, in memory and written as
+#         dukascopy.py's files and read back (checks 1 to 6 and 8), then the Python on each walk's files and rows
+#   real  after syn: Dukascopy's minute files (the dukascopy-xau- caches, the missing files fetched here: GitHub's
+#         runners reach the feed, the development container cannot), the study, the Python, ten driftless walks, the
+#         numbers and the verdict worked out mechanically
+#
+# The repository and these logs are public: no step prints a gold price level (counts, percentages, dollar P/L and
+# move sizes, durations and dates only; dukascopy.py's --report and --closes, which print prices, are never run).
+# Uploaded: the outputs (no price in them), never the minute files. Read-only: public files fetched; it writes nothing
+# to the repository and holds no secret.
+name: Research macdfadegold
+
+on:
+  push:
+    branches:
+      - claude/app-confirmation-jvmk03
+    paths:
+      - research/macdfadegold*
+      - .github/workflows/macdfadegold.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macdfadegold
+  cancel-in-progress: false
+
+jobs:
+  syn:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # the syn job's own period: New York's winter and summer, the walks' weekends and daily breaks
+    env:
+      LOAD_FROM: "2023-11-01T00:00:00Z"
+      START: "2024-01-01T00:00:00Z"
+      END: "2024-04-01T00:00:00Z"
+      MID: "2024-02-15T12:00:00Z"
+      OUT: research/out/macdfadegold-syn
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.6
+      - name: The hand cases and two walks, in memory and read back from their files (checks 1 to 6 and 8)
+        env:
+          MODE: synthetic
+          SEEDS: "1,2"
+        run: |
+          set -eu
+          deno run --v8-flags=--max-old-space-size=8192 --allow-read=. --allow-write=research/out --allow-env research/macdfadegold.ts
+          sha256sum $OUT/walk1/twelve/rows.csv $OUT/walk1/twelve/summary.json $OUT/walk1/none/rows.csv $OUT/walk1/none/summary.json
+          sha256sum $OUT/walk2/twelve/rows.csv $OUT/walk2/twelve/summary.json $OUT/walk2/none/rows.csv $OUT/walk2/none/summary.json
+      # check 7: the Python written apart from the TypeScript rebuilds every row and number from each walk's minute
+      # files and holds them field by field, then as text; a difference fails this step, so the real job does not run
+      - name: The Python on walks 1 and 2 (research/macdfadegold-check.py, check 7)
+        run: |
+          set -eu
+          for s in 1 2; do
+            python3 -I research/macdfadegold-check.py --duka $OUT/walk$s/duka --out $OUT/walk$s
+          done
+      # kept when a step fails, to look into (the walks' made-up minute files left out)
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: macdfadegold-syn-failed-${{ github.run_id }}
+          path: |
+            research/out/macdfadegold-syn/walk*/*/rows.csv
+            research/out/macdfadegold-syn/walk*/*/summary.json
+          if-no-files-found: ignore
+
+  real:
+    needs: [syn]
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    # the real job's constants: the defaults of both implementations (research/macdfadegold-spec.md "Constants")
+    env:
+      LOAD_FROM: "2023-11-01T00:00:00Z"
+      START: "2024-01-01T00:00:00Z"
+      END: "2026-12-10T00:00:00Z"
+      MID: "2025-06-21T00:00:00Z"
+      OUT: research/out/macdfadegold
+      DUKA: research/.cache/dukascopy
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.6
+      # the same path list as research/gold.yml's, so its caches are found (they may be gone after 7 days unused)
+      - uses: actions/cache/restore@v4
+        with:
+          path: research/.cache/dukascopy
+          key: dukascopy-xau-none
+          restore-keys: dukascopy-xau-
+      # The minute files from LOAD_FROM's date to the day before END's, in passes: a pass fetches only the files not
+      # held yet (a file kept is not fetched again; a failed one is not written); up to five passes, a wait of
+      # pass x 60 s between, until a pass's closing JSON has failed + notStarted 0 (about 1,946 files if nothing is
+      # kept). Printed: each file's path and what each try got, and each pass's counts; never a price (no --report,
+      # --closes or --hours-from). Files still missing after the passes stop the job at the next step but one.
+      - name: Dukascopy's minute files (no price printed)
+        timeout-minutes: 240
+        run: |
+          set -eu
+          start="${LOAD_FROM:0:10}"
+          end=$(date -u -d "${END:0:10} - 1 day" +%F)
+          echo "minute files from $start to $end (Saturdays left out)"
+          mkdir -p research/out
+          for pass in 1 2 3 4 5; do
+            echo "pass $pass"
+            python3 research/dukascopy.py --start "$start" --end "$end" --workers 2 --attempts 8 --budget-minutes 45 \
+              | tee research/out/dukascopy-pass.log
+            # the files not held after this pass: the closing JSON's failed + notStarted (counts only)
+            left=$(python3 -I -c 'import json, sys
+          t = open(sys.argv[1]).read().splitlines()
+          i = max(k for k, l in enumerate(t) if l == "{")
+          d = json.loads("\n".join(t[i:]))
+          print(d["failed"] + d["notStarted"])' research/out/dukascopy-pass.log)
+            echo "pass $pass: files not held $left"
+            [ "$left" = "0" ] && break
+            [ "$pass" = "5" ] || sleep $((pass * 60))
+          done
+      # always (also when a step before failed or timed out), so the files fetched are not fetched again
+      - if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: research/.cache/dukascopy
+          key: dukascopy-xau-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Every date held in both folders (counts and dates only)
+        run: |
+          python3 -I - <<'EOF'
+          import datetime as dt, os, sys
+          d = dt.date.fromisoformat(os.environ['LOAD_FROM'][:10])
+          last = dt.date.fromisoformat(os.environ['END'][:10]) - dt.timedelta(days=1)
+          base = os.path.join(os.environ['DUKA'], 'XAUUSD', 'm1')
+          want = miss = 0
+          dates = []
+          while d <= last:
+              if d.weekday() != 5:
+                  want += 1
+                  if not all(os.path.isfile(os.path.join(base, s, d.isoformat() + '.json')) for s in ('BID', 'ASK')):
+                      miss += 1
+                      dates.append(d.isoformat())
+              d += dt.timedelta(days=1)
+          print(f'dates wanted {want}, not held in both folders {miss}')
+          if miss:
+              print('first 20: ' + ' '.join(dates[:20]))
+              print('::error::run the workflow again: the cache keeps what was fetched')
+              sys.exit(1)
+          EOF
+      - name: The study (MODE=real; the data lines and checks only, no result printed)
+        env:
+          MODE: real
+        run: |
+          set -eu
+          deno run --v8-flags=--max-old-space-size=12288 --allow-read=. --allow-write=research/out --allow-env research/macdfadegold.ts
+          sha256sum $OUT/twelve/rows.csv $OUT/twelve/summary.json $OUT/none/rows.csv $OUT/none/summary.json
+      # check 7 on the real files: every row and number of both fills, before anything is printed
+      - name: The Python on the same files and rows (research/macdfadegold-check.py, check 7)
+        run: python3 -I research/macdfadegold-check.py --duka $DUKA --out $OUT
+      - name: Ten driftless walks over the same period (the noise of the edges and of Δ)
+        env:
+          MODE: "null"
+          NULL_SEEDS: "1..10"
+        run: deno run --v8-flags=--max-old-space-size=12288 --allow-read=. --allow-write=research/out --allow-env research/macdfadegold.ts
+      # only after the Python agreed; MODE=print stops unless null.json's meta (less seeds) is summary.json's (less
+      # fill), then prints the numbers of the spec's (f), the verdict worked out mechanically, and sha256 of each file
+      - name: The numbers and the verdict (the Python agreed)
+        env:
+          MODE: print
+        run: deno run --allow-read=. --allow-env research/macdfadegold.ts
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macdfadegold-${{ github.run_id }}
+          path: |
+            research/out/macdfadegold/twelve/rows.csv
+            research/out/macdfadegold/twelve/summary.json
+            research/out/macdfadegold/none/rows.csv
+            research/out/macdfadegold/none/summary.json
+            research/out/macdfadegold/null.json
+          retention-days: 30
