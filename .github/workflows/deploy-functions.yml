@@ -56,9 +56,14 @@ jobs:
             exit 1
           fi
 
+      # version: latest asks GitHub's API which release is newest. Without a token
+      # that call shares the runner's anonymous rate limit, and on 2026-12-11 it
+      # was refused ("rate limit exceeded") and the deploy failed before it began.
+      # The job's own token lifts that limit; it needs no secret of ours.
       - uses: supabase/setup-cli@v1
         with:
           version: latest
+          github-token: ${{ github.token }}
 
       - name: Deploy
         run: |
