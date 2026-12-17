@@ -78,6 +78,8 @@ import { RCI_DEFAULTS, RCI_LEVELS, rci as rciOf } from "@/lib/rci";
 import { CCI_DEFAULTS, CCI_LEVELS, cci as cciOf } from "@/lib/cci";
 import { WILLR_DEFAULTS, WILLR_LEVELS, williamsR } from "@/lib/williamsR";
 import { MADEV_DEFAULTS, maDeviation } from "@/lib/maDeviation";
+import { compactCount, groupedCount, volumePaneTop, volumePaneUp, volumePaneValues } from "@/lib/volumePane";
+import { isStock } from "@/lib/stocks";
 import type { DowTf } from "@/lib/liveChart";
 
 interface Level {
@@ -232,7 +234,9 @@ interface Props {
 
 // #140: what the lock covers — every indicator added to the chart (#117 on)
 const LOCKED_OVERLAYS = ["kalman", "supertrend", "utBot", "fvgProfile", "zoneShift", "dow", "gainzPro", "ema50", "ema200", "ma3", "qTrend", "qtBlsh", "autoTrend", "maCross", "ichimoku", "ultra", "zlTema", "sweepx", "amdPo3", "emaReturn", "analog", "srZones", "trendGuide", "spike"] as const;
-const LOCKED_KEYS = new Set<string>([...LOCKED_OVERLAYS, "stoch", "pctB", "rci", "cci", "willR", "maDev", "blsh", "macd", "adx"]);
+// (2026-12-17: the volume pane too, an indicator added to the chart as #396's
+// strips were)
+const LOCKED_KEYS = new Set<string>([...LOCKED_OVERLAYS, "stoch", "pctB", "rci", "cci", "willR", "maDev", "blsh", "macd", "adx", "volume"]);
 // #201: the three moving averages' switches
 const MA_KEYS = new Set<string>(MA_SLOTS.map((m) => m.key));
 // #291: and the owner's video's way, on the moving averages' own chart only
@@ -645,7 +649,7 @@ const PriceChart = ({
     if (maOnly) {
       const overlays = { ...saved.overlays };
       for (const k of Object.keys(overlays) as Array<keyof ChartOverlays>) if (!MA_CHART_KEYS.has(k)) overlays[k] = false;
-      p = { ...saved, rsi: false, stoch: false, pctB: false, rci: false, cci: false, willR: false, maDev: false, blsh: false, macd: false, adx: false, overlays };
+      p = { ...saved, rsi: false, stoch: false, pctB: false, rci: false, cci: false, willR: false, maDev: false, blsh: false, macd: false, adx: false, volume: false, overlays };
     } else if (saved.overlays.sweepx) {
       // #291: the video's way is the moving averages' chart's own
       p = { ...saved, overlays: { ...saved.overlays, sweepx: false } };
@@ -653,7 +657,7 @@ const PriceChart = ({
     if (!indicatorsLocked) return p;
     const overlays = { ...p.overlays };
     for (const k of LOCKED_OVERLAYS) overlays[k] = false;
-    return { ...p, stoch: false, pctB: false, rci: false, cci: false, willR: false, maDev: false, blsh: false, macd: false, adx: false, overlays };
+    return { ...p, stoch: false, pctB: false, rci: false, cci: false, willR: false, maDev: false, blsh: false, macd: false, adx: false, volume: false, overlays };
   }, [saved, indicatorsLocked, maOnly]);
   const stoch = useMemo(() => stochastic(candles, prefs.stochParams), [candles, prefs.stochParams]);
   // #135: Bollinger %b and RCI, computed only while switched on
@@ -663,6 +667,23 @@ const PriceChart = ({
   const cciRead = useMemo(() => (prefs.cci ? cciOf(candles) : null), [prefs.cci, candles]);
   const willRRead = useMemo(() => (prefs.willR ? williamsR(candles) : null), [prefs.willR, candles]);
   const maDevRead = useMemo(() => (prefs.maDev ? maDeviation(candles) : null), [prefs.maDev, candles]);
+  // 2026-12-17: the volume pane — a share's volume, a pair's or gold's range
+  // (high − low) in its place (src/lib/volumePane.ts), each bar in its own
+  // candle's direction's colour. A share's newest `tail` bars (the one
+  // forming, and those the prices started after the last read) have no
+  // volume bar: their volume is only what it was at the read and does not
+  // grow with the price, so it would read as a collapse; the reading then
+  // falls back to the last closed bar. A pair's and gold's range does grow
+  // with the price, so theirs stay.
+  const stockPair = isStock(pair);
+  const volRead = useMemo(() => {
+    if (!prefs.volume) return null;
+    const values = volumePaneValues(candles, stockPair);
+    return {
+      values: stockPair ? values.map((v, i) => (i >= candles.length - tail ? null : v)) : values,
+      up: volumePaneUp(candles),
+    };
+  }, [prefs.volume, candles, stockPair, tail]);
   // #119: what is drawn over the price, as switched in the chart's list
   const ov = prefs.overlays;
   const hasSar = !!sar && sar.length === candles.length;
@@ -1043,7 +1064,8 @@ const PriceChart = ({
   // #150
   const showMacd = prefs.macd && macdRead !== null && macdRead.macd.some((v) => v !== null);
   const showAdx = prefs.adx && dmiRead !== null && dmiRead.adx.some((v) => v !== null);
-  const strips = (showRsi ? 1 : 0) + (showStoch ? 1 : 0) + (showPctB ? 1 : 0) + (showRci ? 1 : 0) + (showCci ? 1 : 0) + (showWillR ? 1 : 0) + (showMaDev ? 1 : 0) + (showBlsh ? 1 : 0) + (showMacd ? 1 : 0) + (showAdx ? 1 : 0);
+  const showVolume = volRead !== null && volRead.values.some((v) => v !== null);
+  const strips = (showVolume ? 1 : 0) + (showRsi ? 1 : 0) + (showStoch ? 1 : 0) + (showPctB ? 1 : 0) + (showRci ? 1 : 0) + (showCci ? 1 : 0) + (showWillR ? 1 : 0) + (showMaDev ? 1 : 0) + (showBlsh ? 1 : 0) + (showMacd ? 1 : 0) + (showAdx ? 1 : 0);
   // In full screen the strips take a share of the height and the price the
   // rest (#118: the switches live in the settings sheet there); on a short
   // screen (a phone on its side) the strips give way first, so all of it fits
@@ -1659,6 +1681,7 @@ const PriceChart = ({
     ichimoku: t.chart.ichimokuNote,
     macd: t.chart.macd.note,
     adx: t.chart.adx.note,
+    volume: t.chart.volume.note(stockPair),
     // #151
     ultra: t.chart.ultraNote,
     // #385
@@ -1758,6 +1781,9 @@ const PriceChart = ({
     ...(zsListed ? [{ key: "zoneShift", group: "trend" as const, name: t.chart.overlayNames.zoneShift(ZS_DEFAULTS.length), on: ov.zoneShift, toggle: flip("zoneShift") }] : []),
     ...(dow ? [{ key: "dow", group: "trend" as const, name: t.chart.overlayNames.dow, on: ov.dow, toggle: flip("dow") }] : []),
     ...(gpListed ? [{ key: "gainzPro", group: "trend" as const, name: t.chart.overlayNames.gainzPro, on: ov.gainzPro, toggle: flip("gainzPro") }] : []),
+    // 2026-12-17: the volume pane, off until switched on (first: it is drawn
+    // right under the price)
+    { key: "volume", group: "oscillator" as const, name: t.chart.volume.name(stockPair), on: prefs.volume, toggle: () => setChartPrefs({ volume: !prefs.volume }) },
     ...(hasRsi ? [{ key: "rsi", group: "oscillator" as const, name: t.chart.rsiLabel, on: prefs.rsi, toggle: () => setChartPrefs({ rsi: !prefs.rsi }) }] : []),
     {
       key: "stoch",
@@ -3149,6 +3175,12 @@ const PriceChart = ({
           {noteOf.adx}
         </p>
       )}
+      {/* 2026-12-17 */}
+      {prefs.volume && (
+        <p className="px-1 pb-1 text-[9px] text-muted-foreground" data-testid="chart-volume-legend">
+          {noteOf.volume}
+        </p>
+      )}
     </>
   );
 
@@ -3177,8 +3209,9 @@ const PriceChart = ({
     levels: Array<{ v: number; color: string; dash: string; opacity: number }>;
     // #145: an area from `base` to the values, `up` above it and `down` below
     area?: { values: Array<number | null>; base: number; up: string; down: string; opacity: number };
-    // #150: a bar from `base` to each value, in its own colour (MACD's histogram)
-    histogram?: { values: Array<number | null>; colors: Array<string | null>; base: number };
+    // #150: a bar from `base` to each value, in its own colour (MACD's histogram;
+    // 2026-12-17: the volume pane's, a little see-through: `opacity`)
+    histogram?: { values: Array<number | null>; colors: Array<string | null>; base: number; opacity?: number };
     band?: { from: number; to: number; color: string; opacity: number };
     bands?: Array<{ from: number; to: number; color: string; opacity: number; key: string }>;
     // the values at the strip's top and foot (0–100 unless given)
@@ -3190,6 +3223,11 @@ const PriceChart = ({
     // and the decimals of the value's tag on the axis (2 unless given)
     unit?: string;
     tagDigits?: number;
+    // 2026-12-17: how the reading's value and the tag's are written, in
+    // place of the decimals above (the volume pane's counts: "12,345,678"
+    // read, "12.3M" on the axis)
+    format?: (v: number) => string;
+    tagFormat?: (v: number) => string;
   }) => {
     const top = 8;
     const bottom = RH - 6;
@@ -3274,7 +3312,7 @@ const PriceChart = ({
         )}
         {/* #150: the histogram's bars */}
         {o.histogram && (
-          <g data-testid={`${o.testid}-histogram`}>
+          <g data-testid={`${o.testid}-histogram`} opacity={o.histogram.opacity}>
             {Array.from({ length: Math.max(0, to - from) }, (_, k) => from + k).map((i) => {
               const h = o.histogram!;
               const v = h.values[i];
@@ -3282,7 +3320,7 @@ const PriceChart = ({
               const y0 = ry(h.base);
               const y1 = ry(v);
               const w = Math.max(1, bodyW * 0.8);
-              return <rect key={i} x={x(i) - w / 2} y={Math.min(y0, y1)} width={w} height={Math.max(0.5, Math.abs(y1 - y0))} fill={h.colors[i] ?? COLORS.text} />;
+              return <rect key={i} data-i={i} x={x(i) - w / 2} y={Math.min(y0, y1)} width={w} height={Math.max(0.5, Math.abs(y1 - y0))} fill={h.colors[i] ?? COLORS.text} />;
             })}
           </g>
         )}
@@ -3369,7 +3407,7 @@ const PriceChart = ({
             <g key={`tag-${ln.name || "line"}`} data-testid={`${o.testid}-tag${ln.name ? `-${ln.name.replace("%", "")}` : ""}`}>
               <rect x={W - PAD_RIGHT + 1} y={cy - tagH / 2} width={axisW - 2} height={tagH} rx="2" fill={fill} />
               <text x={AXIS_X} y={cy + labelSize * 0.36} fontSize={labelSize} fontWeight="700" fill={typeof ln.tagText === "function" ? ln.tagText(fill) : ln.tagText ?? "#fff"} fontFamily="monospace">
-                {v.toFixed(o.tagDigits ?? 2)}
+                {o.tagFormat ? o.tagFormat(v) : v.toFixed(o.tagDigits ?? 2)}
               </text>
             </g>
           ));
@@ -3381,7 +3419,7 @@ const PriceChart = ({
             const v = i === null ? null : (ln.values[i] as number);
             return (
               <tspan key={ln.name || "line"} fill={ln.name ? (i !== null && ln.colorAt ? ln.colorAt(i) : ln.color) : COLORS.text}>
-                {` ${ln.name ? `${ln.name} ` : ""}${v === null ? "—" : `${v.toFixed(o.digits ?? 1)}${o.unit ?? ""}`}`}
+                {` ${ln.name ? `${ln.name} ` : ""}${v === null ? "—" : `${o.format ? o.format(v) : v.toFixed(o.digits ?? 1)}${o.unit ?? ""}`}`}
               </tspan>
             );
           })}
@@ -5482,6 +5520,25 @@ const PriceChart = ({
       {!full && stochSettings && <div className="px-1 pt-1">{stochForm}</div>}
       {/* #200: the moving averages' numbers, opened from a line's gear */}
       {!full && maSettings && !indicatorsLocked && <div className="px-1 pt-1">{maForm}</div>}
+      {/* 2026-12-17: the volume pane, right under the price — a share's
+          volume, a pair's or gold's range (high − low) in its place; a bar
+          for each candle, from 0 up, in that candle's own up or down colour,
+          its scale the largest on screen; a share's bar without a volume has
+          none */}
+      {showVolume && volRead && (() => {
+        const colors = volRead.up.map((u) => (u ? COLORS.up : COLORS.down));
+        return strip({
+          testid: "chart-volume",
+          aria: t.chart.volume.name(stockPair),
+          label: t.chart.volume.name(stockPair),
+          lines: [{ name: "", values: volRead.values, color: COLORS.text, hidden: true, colorAt: (i) => colors[i] ?? COLORS.text }],
+          levels: [],
+          histogram: { values: volRead.values, colors, base: 0, opacity: 0.75 },
+          range: { min: 0, max: volumePaneTop(volRead.values, from, to) },
+          format: stockPair ? groupedCount : (v) => v.toFixed(decimals),
+          tagFormat: stockPair ? compactCount : (v) => v.toFixed(decimals),
+        });
+      })()}
       {/* #104: RSI under the price, on the same x scale so a bar here is the
           bar above it. The two outer lines are the rule's levels (#132: 25/75) */}
       {showRsi && rsi && strip({

@@ -166,7 +166,12 @@ const candle = (v: unknown): NumericCandle | null => {
   if (!c || typeof c.datetime !== "string") return null;
   const [o, h, l, cl] = [num(c.open), num(c.high), num(c.low), num(c.close)];
   if (o === null || h === null || l === null || cl === null) return null;
-  return { datetime: c.datetime, open: o, high: h, low: l, close: cl };
+  // the volume pane: a share's volume as the function sends it (live-chart
+  // v21), kept only when it is a number of 0 or more; none is never made 0
+  const vol = num(c.volume);
+  return vol !== null && vol >= 0
+    ? { datetime: c.datetime, open: o, high: h, low: l, close: cl, volume: vol }
+    : { datetime: c.datetime, open: o, high: h, low: l, close: cl };
 };
 
 export const normalizeLiveRead = (value: unknown): LiveRead | null => {
