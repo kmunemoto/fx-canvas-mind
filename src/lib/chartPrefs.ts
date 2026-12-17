@@ -209,6 +209,11 @@ export interface ChartPrefs {
   // #150: TradingView's MACD and ADX (DMI) strips, off until switched on
   macd: boolean;
   adx: boolean;
+  // 2026-12-17 (the owner: 「出来高表示するやつ…チャートに」): the bars
+  // under the price — a share's volume (Yahoo's), and on a pair or gold,
+  // whose feeds give no volume, each bar's range (high − low) instead; off
+  // until switched on
+  volume: boolean;
   // #118: the chart's background — the app's dark one, or white
   theme: ChartTheme;
   overlays: ChartOverlays;
@@ -241,6 +246,7 @@ export const CHART_PREFS_DEFAULTS: ChartPrefs = {
   blsh: true,
   macd: false,
   adx: false,
+  volume: false,
   theme: "dark",
   overlays: OVERLAY_DEFAULTS,
   live: LIVE_PREFS_DEFAULTS,
@@ -272,6 +278,7 @@ export const chartPrefsFrom = (stored: unknown): ChartPrefs => {
     blsh: typeof v.blsh === "boolean" ? v.blsh : CHART_PREFS_DEFAULTS.blsh,
     macd: typeof v.macd === "boolean" ? v.macd : CHART_PREFS_DEFAULTS.macd,
     adx: typeof v.adx === "boolean" ? v.adx : CHART_PREFS_DEFAULTS.adx,
+    volume: typeof v.volume === "boolean" ? v.volume : CHART_PREFS_DEFAULTS.volume,
     theme: v.theme === "light" ? "light" : "dark",
     overlays: overlaysOf(v.overlays),
     live: livePrefsOf(v.live),

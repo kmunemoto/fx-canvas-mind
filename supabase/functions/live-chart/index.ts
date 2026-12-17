@@ -118,6 +118,7 @@ import {
   yahooChartUrl,
   yahooQuoteUrl,
   yahooSearchUrl,
+  type StockCandle,
   type StockHit,
   type StockQuote,
 } from "./stocks.ts";
@@ -135,7 +136,12 @@ import {
 // bar before it (the price now while a session trades; Tokyo's 15:30 point
 // at night) is joined to that bar, not drawn as a bar of its own. Every
 // other chart is as it was.
-const FUNCTION_VERSION = "live-chart-v20-2026-11-05T17:00:00Z";
+// v21 (2026-12-17, the chart's volume pane): a share's bars carry Yahoo's
+// volume where it has one (stocks.ts StockCandle; a point joined to the bar
+// before it adds its volume), in the bars read's candles only (not the
+// history's, not the Dow reading's). The pairs' and gold's answers are as
+// they were: their pane is each bar's high − low, worked out in the browser.
+const FUNCTION_VERSION = "live-chart-v21-2026-12-17";
 // v3: Twelve Data fetches this instance may make in a minute for the
 // fallback, so a person flipping through every pair and timeframe cannot
 // spend the analysis's shared eight-a-minute key. #146: five — gold's
@@ -236,7 +242,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, Math.max(0, ms)))
 const STOCK_TTL_MS = 20_000;
 const STOCK_QUOTE_TTL_MS = 4_000;
 const STOCK_SEARCH_TTL_MS = 10 * 60_000;
-const stockCache = new Map<string, { at: number; bars: Candle[] }>();
+const stockCache = new Map<string, { at: number; bars: StockCandle[] }>();
 const stockQuoteCache = new Map<string, { at: number; quote: StockQuote | null }>();
 const stockSearchCache = new Map<string, { at: number; hits: StockHit[] }>();
 
@@ -549,7 +555,7 @@ Deno.serve(async (req: Request) => {
     // they were read; while Yahoo does not answer with bars, the last ones
     // this instance read (as of when they were read: one forming then is
     // left out once its time is up, closedBy), else none
-    const stockBars = async (symbol: string, interval: string): Promise<{ bars: Candle[]; fetchedAt: string } | null> => {
+    const stockBars = async (symbol: string, interval: string): Promise<{ bars: StockCandle[]; fetchedAt: string } | null> => {
       const key = `${symbol}|${interval}`;
       const hit = stockCache.get(key);
       const kept = hit ? { bars: hit.bars, fetchedAt: new Date(hit.at).toISOString() } : null;

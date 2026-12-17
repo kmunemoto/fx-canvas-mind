@@ -299,6 +299,10 @@ export interface NumericCandle {
   high: number;
   low: number;
   close: number;
+  // the chart's volume pane (2026-12-17): a share's bar as the live chart
+  // reads it from Yahoo, the shares traded in it; absent where Yahoo gave
+  // none, and on every pair's and gold's bar (GMO and Twelve Data give none)
+  volume?: number;
 }
 
 // 'untriggered': the entry price was never reached, so no trade happened.
