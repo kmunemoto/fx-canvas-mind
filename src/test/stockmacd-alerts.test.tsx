@@ -2411,7 +2411,7 @@ describe("#391 the MACD email on shares in the settings", () => {
     // measured; the reads every minute of the session and 30 minutes after; both sides at once not sent
     expect(notes).toContain("日本株・米国株とも、2026年12月18日〈現地の日付〉の取引の足から、足の確定を待たず、足の途中で青い線が端の100%に届いた時点でメールを送ります（それより前の足は、足の確定で判定していました。この形は測っていません）。");
     expect(notes).toContain("取引時間の間（日本株は東京の 9:00〜11:30 と 12:30〜15:30、米国株はニューヨークの 9:30〜16:00）と、それぞれが終わってから30分の間、毎分 Yahoo を読んで、作られている途中の足を見ます");
-    expect(notes).toContain("上と下の両方に届いた足は、送りません。");
+    expect(notes).toContain("その時までの高値と安値で、上と下の両方に同時に届いていた時は、送りません。");
     // v53: the 1-hour closes of both markets, and Yahoo's delay on the 1-hour reads with no "not measured yet" clause
     // (v55: a Tokyo share's mail some 15 minutes after the price moved, not yet seen under the touch rule)
     expect(notes).toContain("米国株はニューヨークの 10:30・11:30・12:30・13:30・14:30・15:30・16:00 に足が確定し（15:30 の足は 16:00 までです）、日本株は東京の 10:00・11:00・11:30・13:00・14:00・15:00・15:30 に足が確定し");

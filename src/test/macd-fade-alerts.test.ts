@@ -3024,6 +3024,34 @@ describe("v43 the fade in the function, each pair on its own chart (the five pai
       clean();
     });
 
+    it("the week's first bar (Sunday 22:00 UTC, the bar before it Friday 20:00): the read at minute 0 finds no bar to judge (not_yet) but makes and writes the forming bar's state from its own read, closes through Friday 20:00 (the weekend's hours closed time); with no row, the retry minute 6 makes it by a read of its own (the final review of 2026-12-17: no test held this weekly path)", async () => {
+      world.subs = [follow("userA")];
+      world.formingWick = null;
+      const WK = (() => {
+        for (let k = 700; k < N - 2; k++) {
+          const d = new Date(htimes[k]);
+          if (d.getUTCDay() === 0 && d.getUTCHours() === 22) return k;
+        }
+        throw new Error("no Sunday 22:00 bar");
+      })();
+      const before = new Date(htimes[WK - 1]);
+      expect([before.getUTCDay(), before.getUTCHours()]).toEqual([5, 20]);
+      const z = await fresh(inBar(WK, 0));
+      expect(readOf(z)).toMatchObject({ skipped: "not_yet" });
+      expect(touchOf(z)).toMatchObject({ open: iso(htimes[WK]), state_from: "computed", state_store: "stored" });
+      const row = world.fadeState.find((r) => r.pair === "USD/JPY" && r.bar_time === iso(htimes[WK]));
+      expect(row).toMatchObject({ interval: "1h", closes_to: iso(htimes[WK - 1]), ...fadeStateRow(fadeStateOf(closes.slice(0, WK))!) });
+      // the same bar with the row gone: minutes 1 to 5 wait for the close's reads or read nothing of their own, minute 6
+      // reads the chart and makes it again
+      world.fadeState = [];
+      const w1 = await fresh(inBar(WK, 1));
+      expect(touchOf(w1)).toMatchObject({ state_from: "none", skipped: "no_state", fallback: "close_window" });
+      const w6 = await fresh(inBar(WK, 6));
+      expect(touchOf(w6)).toMatchObject({ open: iso(htimes[WK]), state_from: "computed", state_store: "stored" });
+      expect(world.fadeState.find((r) => r.pair === "USD/JPY" && r.bar_time === iso(htimes[WK]))).toMatchObject({ closes_to: iso(htimes[WK - 1]) });
+      clean();
+    });
+
     it("the catch-up at the close: a touch no minute's read saw (its wick only in the closed bar) is mailed at the read right after the close, priced at the bar's bid close, closed_at the moment seen, the mail saying it was seen after the close; minutes 3 and 5 mail nobody twice", async () => {
       world.subs = [follow("userA"), follow("userC", "en")];
       world.wickAt.set(`1h|${K}`, { up: 10, down: 0 });
@@ -3818,6 +3846,20 @@ describe("v43 the fade in the function, each pair on its own chart (the five pai
       const kd = await fresh(gtimes[GB] + 51 * MIN + 2_000);
       expect(goldTouchOf(kd)).toMatchObject({ open: iso(gtimes[GB]), state_from: "computed", state_store: "stored" });
       expect(world.fadeState.map((r) => [r.pair, r.interval, r.bar_time, r.closes_to])).toEqual([["XAU/USD", "1h", iso(gtimes[GB]), iso(gtimes[GB - 1])]]);
+      expect(world.sent).toHaveLength(1);
+      // (the final review of 2026-12-17) the first retry minute is 31: at minute 30, past the loop's window, no read of
+      // the row (retry_wait); at minute 31 the row read once and the state made
+      world.fadeState = [];
+      world.goldReadIntervals = [];
+      world.gold = goldStored(GB, gtimes[GB + 1] + 61_000);
+      const k30 = await fresh(gtimes[GB + 1] + 30 * MIN + 2_000);
+      expect(goldTouchOf(k30)).toMatchObject({ open: iso(gtimes[GB + 1]), state_from: "none", skipped: "no_state", fallback: "retry_wait" });
+      expect(world.goldReadIntervals).toEqual([]);
+      expect(world.fadeState).toEqual([]);
+      const k31 = await fresh(gtimes[GB + 1] + 31 * MIN + 2_000);
+      expect(goldTouchOf(k31)).toMatchObject({ open: iso(gtimes[GB + 1]), state_from: "computed", state_store: "stored" });
+      expect(world.goldReadIntervals).toEqual(["eq.1h"]);
+      expect(world.fadeState.map((r) => [r.pair, r.interval, r.bar_time, r.closes_to])).toEqual([["XAU/USD", "1h", iso(gtimes[GB + 1]), iso(gtimes[GB])]]);
       expect(world.sent).toHaveLength(1);
       // the state written by the close's read, the minutes of another bar only (the bar before's): no_ticks
       resetWorld();
