@@ -9,7 +9,7 @@
 -- minute-by-minute check reads one row of some 200 bytes instead of the 600 bars it is made from (a pair's GMO files
 -- some 150 KB a read, gold's stored Twelve Data bars some 120 KB; the project's database egress is limited, docs
 -- §8.138). Written by the function at the reads right after a close (or, when none of them wrote it, by the minute
--- check from a read of its own, at most once a bar an instance: the state fallback), from the closed closes through
+-- check from a read of its own at the bar's retry minutes: the state fallback), from the closed closes through
 -- that close (macd-fade-touch.ts fadeStateOf): EMA 12, EMA 26 and the signal line at the newest closed bar, the highest and
 -- lowest of the MACD line, the signal line and the histogram over the 119 closed bars before the forming one (and 0),
 -- and whether the newest closed bar's line was at the pane's top or bottom edge at its close (zp_top, zp_bottom). The

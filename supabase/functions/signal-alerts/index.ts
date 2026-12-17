@@ -683,16 +683,18 @@ import type { Candle } from "../analyze/indicators.ts";
 // release; the '30min' row stays, unread for the fade). Twelve Data: about one read an hourly close while gold's
 // 1-hour chart is followed, fewer than v54's one a half-hour close (counted from the code, not measured).
 //   No state for the forming bar (neither the instance's copy nor the table's row): the minute check makes it itself
-// (fadeStateMade, design section 11), at most once a bar an instance by a read of its own: a pair's chart read whole
-// (this run's read after the close when there is one, else, once the reads after the close are over for the bar
-// (minute 6 on), preload and fetchLiveQuotes with the hole guard), gold's stored Twelve Data row (fetched at or after
-// the bar's open; read past the Twelve Data loop's window only). The bars are taken only when the newest closed bar is
+// (fadeStateMade, design section 11) by a read of its own, made only at the bar's retry minutes (a pair's 6, 16, ...,
+// 56; gold's 31, 41 and 51; once a retry minute an instance, the runs coming on a new instance most minutes: at most 6
+// reads a pair's bar and 3 gold's, counted from the code, not measured; the review of 2026-12-17, the database's
+// egress): a pair's chart read whole (this run's read after the close when there is one, else preload and
+// fetchLiveQuotes with the hole guard), gold's stored Twelve Data row (fetched at or after the bar's open; read past
+// the Twelve Data loop's window only). The bars are taken only when the newest closed bar is
 // the one right before the forming bar, or, for a pair, only the market's closed time lies between them (the weekend;
 // gold's must be the bar right before, Twelve Data returning a bar for every hour of its week, its daily break
 // included), so no state is made a bar short. So the week's first bar of a pair (opened Sunday 22:00 UTC, with no bar closed at 21:00 for the
 // reads at minutes 0, 3 and 5 to judge) is judged while it forms once its state is made (from this run's read at
 // minute 0, the Friday 20:00 bar the newest closed one), and an hour whose reads after the close all failed is judged
-// from the first minute after them whose own read works.
+// from the first retry minute whose own read works.
 //   The shares: read every minute of the session (stocks.ts stockTouchDue: Tokyo 9:00-11:30 and 12:30-15:30, New York
 // 9:30-16:00, 13:00 on the US early closes) and 30 minutes after each segment (STOCK_TOUCH_TAIL_MS; Yahoo's Tokyo
 // prices come some 15 minutes late; the catch-up of the segment's last bar: 20 minutes as first built left Tokyo's
@@ -804,12 +806,18 @@ const fadeStateMemo = new Map<string, FadeState>();
 const FADE_STATE_MEMO_MAX = 200;
 const fadeTouchDone = new Set<string>();
 const FADE_TOUCH_DONE_MAX = 2000;
-// v55 (design section 11): the forming bars (`${pair}|${interval}|${open}`) whose
-// state the minute check tried to make by a read of its own (fadeStateMade: a
-// pair's chart read whole from GMO, gold's stored Twelve Data row), so that it
-// is tried at most once a bar an instance, whatever came of it
+// v55 (design section 11): the forming bars and minutes (`${pair}|${interval}|${open}|${minute}`) at which the
+// minute check tried to make the bar's state by a read of its own (fadeStateMade: a pair's chart read whole from
+// GMO, gold's stored Twelve Data row), so that an instance tries it at most once a retry minute, whatever came of
+// it. The retry minutes (FADE_STATE_RETRY_MIN apart from the first a read of its own is allowed at: minute 6 of a
+// pair's 1-hour bar, after the close's reads at minutes 0, 3 and 5; minute 31 of gold's, after the Twelve Data loop's
+// half hour) hold for every instance alike: the runs come on a new instance most minutes (docs/OPERATIONS.md), so a
+// memo of an instance alone would let each minute read the 120 to 150 KB again while a state cannot be made (the
+// review of 2026-12-17; the database's egress, docs §8.138). At most 6 reads of its own a pair's bar, 3 gold's
+// (counted from the code, not measured)
 const fadeStateTried = new Set<string>();
 const FADE_STATE_TRIED_MAX = 500;
+const FADE_STATE_RETRY_MIN = 10;
 // when each Twelve Data chart was last read here (besides the stored row's
 // time, which twelveReadDue goes by: this holds when storing it failed)
 const twelveReadAt = new Map<string, number>();
@@ -1903,19 +1911,25 @@ Deno.serve(async (req: Request) => {
       // open. They are taken only when the newest closed bar is the one right before the forming bar, or, for a pair,
       // every bar between them lies in the market's closed time (isPossiblyClosedFor: the weekend; gold's must be the
       // bar right before, Twelve Data returning its daily break's bar too), so a state is never made a bar short (the
-      // close's bar not read yet). A read of its own is made at most once a bar an instance (fadeStateTried), within
-      // the run's deadline and GMO's pacing (paced). The state made is kept (rememberFadeState) and written
+      // close's bar not read yet). A read of its own is made only at the bar's retry minutes (the first allowed one
+      // and every FADE_STATE_RETRY_MIN minutes after: a pair's 6, 16, ..., 56; gold's 31, 41 and 51), at most once
+      // a retry minute an instance (fadeStateTried), within the run's deadline and GMO's pacing (paced). The state made is kept (rememberFadeState) and written
       // (keepFadeState, never throws). Never throws: { state, why } with why the reason there is none
       // ("close_due": the close's reads of the bar are due this minute and come first; "close_window": a pair's
-      // minute before the last of those reads; "tried"; "deadline";
+      // minute before the last of those reads; "retry_wait": not a retry minute; "tried": tried in this retry minute
+      // by this instance; "deadline";
       // "maintenance"; "unavailable": no sound read; "stale_row": gold's row older than the bar; "bar_short": the
       // bars end before the bar before; "short": fewer than 599 closes or a gap), and `stored` the write's outcome
       const fadeStateMade = async (pair: string, interval: string, open: number): Promise<{ state: FadeState | null; why: string | null; stored?: string }> => {
         const gold = pair === GOLD;
         const step = LIVE_STEP_MS[interval];
         const key = `${pair}|${interval}`;
-        const triedKey = `${key}|${open}`;
-        const ownRead = (): string | null => {
+        // a read of its own: only at the bar's retry minutes (from `first`, every FADE_STATE_RETRY_MIN minutes), once
+        // a retry minute an instance
+        const ownRead = (first: number): string | null => {
+          const minute = Math.floor((nowMs - open) / 60_000);
+          if (minute < first || (minute - first) % FADE_STATE_RETRY_MIN !== 0) return "retry_wait";
+          const triedKey = `${key}|${open}|${minute}`;
           if (fadeStateTried.has(triedKey)) return "tried";
           if (Date.now() > deadline) return "deadline";
           if (fadeStateTried.size >= FADE_STATE_TRIED_MAX) fadeStateTried.clear();
@@ -1926,11 +1940,11 @@ Deno.serve(async (req: Request) => {
         if (gold) {
           // this run's read of the stored row (or of Twelve Data); else, past the loop's window after the close (1 to
           // freshFor(interval) minutes, minute 0 included: the Twelve Data loop reads the row then and writes the
-          // state), the row read once
+          // state), the row read at the retry minutes (31, 41 and 51 on the 1-hour chart)
           let stored = twelveStored.get(key) ?? null;
           if (stored === null) {
             if (nowMs - open <= freshFor(interval)) return { state: null, why: "close_due" };
-            const no = ownRead();
+            const no = ownRead(Math.floor(freshFor(interval) / 60_000) + 1);
             if (no !== null) return { state: null, why: no };
             const rows = await readRows(`live_chart_fallback?pair=eq.${enc(pair)}&interval=eq.${enc(interval)}&select=bars,fetched_at`);
             stored = rows.length > 0 && Array.isArray(rows[0].bars) && typeof rows[0].fetched_at === "string"
@@ -1947,14 +1961,13 @@ Deno.serve(async (req: Request) => {
             // and write the state; a read of its own only in the other minutes
             if (gmoDue.includes(interval)) return { state: null, why: "close_due" };
             // nor before the last of them (minute 5 on the 1-hour chart): GMO's newest file can be a few minutes
-            // behind just after the close, and the one try of a bar spent then would leave the bar unjudged by this
-            // instance once the reads at minutes 3 and 5 had failed too (the review of 2026-12-17; macdxNotes [12]: the
-            // one read again after those reads)
+            // behind just after the close, and a try spent then would come before the reads at minutes 3 and 5 (the
+            // review of 2026-12-17; macdxNotes [12]: read again after those reads, at the retry minutes 6, 16, ..., 56)
             let lastDue = 0;
             for (let m = 1; m < 10 && m * 60_000 < step; m++) if (gmoIntervalsDue(open + m * 60_000).includes(interval)) lastDue = m;
             if (nowMs - open < (lastDue + 1) * 60_000) return { state: null, why: "close_window" };
             if (maintenance) return { state: null, why: "maintenance" };
-            const no = ownRead();
+            const no = ownRead(lastDue + 1);
             if (no !== null) return { state: null, why: no };
             await preload(pair, interval);
             const holes = files.hole;

@@ -2936,12 +2936,13 @@ describe("v43 the fade in the function, each pair on its own chart (the five pai
       clean();
     });
 
-    it("the minute path without the bar's state row (design section 11, the state fallback): the minute check makes the state itself from GMO's 1-hour chart read whole (the close's reads' 601 bars, the hole guard on), writes it and judges the forming bar; once a bar an instance (its own copy after that); bars that end a bar short (the closed bar missing from GMO's answer) make no state (bar_short), and an instance that tried once does not try again in the bar (tried); a state row that cannot be read (a 503): an error, nothing made or mailed", async () => {
+    it("the minute path without the bar's state row (design section 11, the state fallback): the minute check makes the state itself from GMO's 1-hour chart read whole (the close's reads' 601 bars, the hole guard on), writes it and judges the forming bar; at the retry minutes only (6, 16, ..., 56; once a retry minute an instance; its own copy after that); bars that end a bar short (the closed bar missing from GMO's answer) make no state (bar_short), an instance that tried does not try again in that minute (tried), and none reads between the retry minutes (retry_wait); a state row that cannot be read (a 503): an error, nothing made or mailed", async () => {
       world.subs = [follow("userA"), follow("userB", "ja", "AUD/JPY")];
       world.formingWick = { up: 10, down: 0 };
       // no close read wrote bar K's state (the run at its open never came): a fresh instance at minute 30 reads the
       // chart itself, makes the state of the closes through bar K - 1 and judges the bar
-      const s = await fresh(inBar(K, 30));
+      // (minute 26: a retry minute, 6, 16, ..., 56; the review of 2026-12-17)
+      const s = await fresh(inBar(K, 26));
       expect(touchOf(s)).toMatchObject({ pair: "USD/JPY", interval: "1h", touch: true, open: iso(htimes[K]), state_from: "computed", state_store: "stored", state: "hit", entry: "SELL", signals: ["macdx:SELL"] });
       expect(touchOf(s, "AUD/JPY")).toMatchObject({ state_from: "computed", state_store: "stored", state: "hit", entry: "SELL", signals: ["macdx:SELL"] });
       const want = fadeStateRow(fadeStateOf(closes.slice(0, K))!);
@@ -2950,15 +2951,15 @@ describe("v43 the fade in the function, each pair on its own chart (the five pai
         expect(row, pair).toMatchObject({ interval: "1h", closes_to: iso(htimes[K - 1]), ...want });
       }
       expect(mails().sort()).toEqual([`userA: ${subjectJa("ドル/円", "SELL")}`, `userB: ${subjectJa("豪ドル/円", "SELL")}`].sort());
-      expect(alertsOf(U1H).map((r) => [r.pair, r.bar_time, r.closed_at, r.side])).toEqual(expect.arrayContaining([["USD/JPY", iso(htimes[K]), iso(inBar(K, 30)), "SELL"], ["AUD/JPY", iso(htimes[K]), iso(inBar(K, 30)), "SELL"]]));
+      expect(alertsOf(U1H).map((r) => [r.pair, r.bar_time, r.closed_at, r.side])).toEqual(expect.arrayContaining([["USD/JPY", iso(htimes[K]), iso(inBar(K, 26)), "SELL"], ["AUD/JPY", iso(htimes[K]), iso(inBar(K, 26)), "SELL"]]));
       // the same instance with the table emptied: its own copy, no read of its own again
       world.fadeState = [];
       const h = await instance();
-      await sweep(h, inBar(K, 31));
+      await sweep(h, inBar(K, 36));
       world.fadeState = [];
       const asked = world.gmoAsked.length;
       const kept = world.klineGets.length;
-      const m = await sweep(h, inBar(K, 32));
+      const m = await sweep(h, inBar(K, 37));
       expect(touchOf(m)).toMatchObject({ state_from: "memo", state: "hit", done: true });
       // (no preload of the kept files; GMO's newest 1-hour file alone, BID and ASK of each pair, the forming bar's)
       expect(world.klineGets.length).toBe(kept);
@@ -2967,9 +2968,11 @@ describe("v43 the fade in the function, each pair on its own chart (the five pai
       // bar K2: its day's files fail (a 503 from GMO), so no read holds bar K2 - 1. At minute 3 the close's read finds
       // its newest bar the day before's last (not_yet), and the minute check makes no state from those bars: they end
       // a bar short (bar_short; a state is never made a bar short). At minutes 1, 2 and 4 no read of its own is made:
-      // the close's reads come first, to the last of them at minute 5 (close_window; the review of 2026-12-17: the one
-      // try of a bar is not spent while GMO is expected to lag). At minute 6 its own read finds the same (bar_short),
-      // and on that instance it is not tried again (tried) once GMO answers; a fresh instance makes it then, and mails
+      // the close's reads come first, to the last of them at minute 5 (close_window; the review of 2026-12-17: no try
+      // spent while GMO is expected to lag). At minute 6, the first retry minute, its own read finds the same
+      // (bar_short). Once GMO answers: the same instance in the same minute does not read again (tried), and no
+      // instance reads before the next retry minute, 16 (retry_wait; the review of 2026-12-17: the runs come on a new
+      // instance most minutes, and each would read the chart again); at minute 16 a fresh instance makes it, and mails
       world.subs = [follow("userA")];
       world.sent = [];
       world.formingWick = { up: 10, down: 0 };
@@ -2987,11 +2990,20 @@ describe("v43 the fade in the function, each pair on its own chart (the five pai
       expect(touchOf(u6)).toMatchObject({ state_from: "none", skipped: "no_state", fallback: "bar_short" });
       expect(world.fadeState.some((r) => r.pair === "USD/JPY" && r.bar_time === iso(htimes[K2]))).toBe(false);
       world.gmoFault.clear();
+      const t6 = await sweep(h2, inBar(K2, 6) + 30_000);
+      expect(touchOf(t6)).toMatchObject({ state_from: "none", skipped: "no_state", fallback: "tried" });
       const t7 = await sweep(h2, inBar(K2, 7));
-      expect(touchOf(t7)).toMatchObject({ state_from: "none", skipped: "no_state", fallback: "tried" });
+      expect(touchOf(t7)).toMatchObject({ state_from: "none", skipped: "no_state", fallback: "retry_wait" });
+      const gets8 = world.klineGets.length;
+      for (const m of [8, 15]) {
+        const f = await fresh(inBar(K2, m));
+        expect(touchOf(f), `minute ${m}`).toMatchObject({ state_from: "none", skipped: "no_state", fallback: "retry_wait" });
+      }
+      // (no kept file read by the instances that waited)
+      expect(world.klineGets.length).toBe(gets8);
       expect(world.sent).toEqual([]);
-      const f8 = await fresh(inBar(K2, 8));
-      expect(touchOf(f8)).toMatchObject({ state_from: "computed", state: "hit", entry: "SELL", signals: ["macdx:SELL"] });
+      const f16 = await fresh(inBar(K2, 16));
+      expect(touchOf(f16)).toMatchObject({ state_from: "computed", state: "hit", entry: "SELL", signals: ["macdx:SELL"] });
       expect(world.fadeState.find((r) => r.pair === "USD/JPY" && r.bar_time === iso(htimes[K2]))).toMatchObject({ closes_to: iso(htimes[K2 - 1]), ...fadeStateRow(fadeStateOf(closes.slice(0, K2))!) });
       expect(mails()).toEqual([`userA: ${subjectJa("ドル/円", "SELL")}`]);
       // a state row that cannot be read (a 503): the error said (no state made), nothing mailed; read again: judged from
@@ -3004,9 +3016,9 @@ describe("v43 the fade in the function, each pair on its own chart (the five pai
       expect(touchOf(e)).toEqual({ pair: "USD/JPY", interval: "1h", touch: true, open: iso(htimes[K2]), state_from: "none", error: "state_unread_503" });
       expect(world.sent).toEqual([]);
       world.failFadeStateRead = null;
-      const r = await fresh(inBar(K2, 32));
+      const r = await fresh(inBar(K2, 36));
       expect(touchOf(r)).toMatchObject({ state_from: "read", state: "hit", entry: "SELL", signals: ["macdx:SELL"] });
-      // (AUD/JPY had no row for bar K2: made here)
+      // (AUD/JPY had no row for bar K2: made here, minute 36 a retry minute)
       expect(touchOf(r, "AUD/JPY")).toMatchObject({ state_from: "computed", state: "hit", entry: "SELL", signals: ["macdx:SELL"] });
       expect(mails().sort()).toEqual([`userA: ${subjectJa("ドル/円", "SELL")}`, `userB: ${subjectJa("豪ドル/円", "SELL")}`].sort());
       clean();
@@ -3740,7 +3752,7 @@ describe("v43 the fade in the function, each pair on its own chart (the five pai
       clean();
     });
 
-    it("gold's minute path without the bar's state row (design section 11): within the Twelve Data loop's window after the close (to 30 minutes, freshFor('1h')) the state is left to the loop's read (close_due), nobody mailed; past it the stored row is read once and the state made from it (computed, written), the touch mailed; a row that ends a bar short (bar_short) or was fetched before the bar opened (stale_row) makes none; with the state but no minute recorded in the bar: no_ticks", async () => {
+    it("gold's minute path without the bar's state row (design section 11): within the Twelve Data loop's window after the close (to 30 minutes, freshFor('1h')) the state is left to the loop's read (close_due), nobody mailed; past it the stored row is read at the retry minutes only (31, 41 and 51; retry_wait between them) and the state made from it (computed, written), the touch mailed; a row that ends a bar short (bar_short) or was fetched before the bar opened (stale_row) makes none; with the state but no minute recorded in the bar: no_ticks", async () => {
       world.subs = [goldFollow("userA")];
       world.goldTicks = ticks(GK, 0, 25, { at: 25, up: 600 });
       // no stored row read this run, no state row: minute 26 is within the loop's window
@@ -3750,12 +3762,18 @@ describe("v43 the fade in the function, each pair on its own chart (the five pai
       expect(world.goldReadIntervals).toEqual(["eq.1h"]);
       expect(world.sent).toEqual([]);
       world.goldReadIntervals = [];
-      // minute 40, past the window: the stored row (fetched after the bar opened, its newest bar the bar before) read
-      // once, the state made and written, the touch mailed; no Twelve Data read
+      // minute 35, past the window but not a retry minute (31, 41 and 51; the review of 2026-12-17: the runs come on a
+      // new instance most minutes, and each would read the row again): no read of the row (retry_wait)
       world.gold = goldStored(GK - 1, gtimes[GK] + 61_000);
       world.goldTicks = ticks(GK, 0, 39, { at: 25, up: 600 });
+      const w = await fresh(gtimes[GK] + 35 * MIN + 2_000);
+      expect(goldTouchOf(w)).toMatchObject({ state_from: "none", skipped: "no_state", fallback: "retry_wait" });
+      expect(world.goldReadIntervals).toEqual([]);
+      expect(world.sent).toEqual([]);
+      // minute 41, a retry minute: the stored row (fetched after the bar opened, its newest bar the bar before) read
+      // once, the state made and written, the touch mailed; no Twelve Data read
       const h = await instance();
-      const seen = gtimes[GK] + 40 * MIN + 2_000;
+      const seen = gtimes[GK] + 41 * MIN + 2_000;
       const f = await sweep(h, seen);
       expect(goldTouchOf(f)).toMatchObject({ state_from: "computed", state_store: "stored", state: "hit", entry: "SELL", signals: ["macdx:SELL"] });
       expect(world.goldReadIntervals).toEqual(["eq.1h"]);
@@ -3764,19 +3782,19 @@ describe("v43 the fade in the function, each pair on its own chart (the five pai
       expect(alertsOf(U1H).map((r) => [r.bar_time, r.closed_at, r.side])).toEqual([[iso(gtimes[GK]), iso(seen), "SELL"]]);
       expect([world.twelveCalls, world.twelveCredits]).toEqual([0, 0]);
       // the same instance a minute on: its own copy, the row not read again
-      const g = await sweep(h, gtimes[GK] + 41 * MIN + 2_000);
+      const g = await sweep(h, gtimes[GK] + 42 * MIN + 2_000);
       expect(goldTouchOf(g)).toMatchObject({ state_from: "memo", done: true });
       expect(world.goldReadIntervals).toEqual(["eq.1h"]);
       expect(world.sent).toHaveLength(1);
       // a row that ends a bar short (the bar before not in it): no state made
       world.fadeState = [];
       world.gold = goldStored(GK - 2, gtimes[GK] + 61_000);
-      const b = await fresh(gtimes[GK] + 42 * MIN + 2_000);
+      const b = await fresh(gtimes[GK] + 51 * MIN + 2_000);
       expect(goldTouchOf(b)).toMatchObject({ state_from: "none", skipped: "no_state", fallback: "bar_short" });
       expect(world.fadeState).toEqual([]);
       // a row fetched before the bar opened (it cannot hold the bar before as closed): none either
       world.gold = goldStored(GK - 1, gtimes[GK] - 60_000);
-      const o = await fresh(gtimes[GK] + 43 * MIN + 2_000);
+      const o = await fresh(gtimes[GK] + 51 * MIN + 32_000);
       expect(goldTouchOf(o)).toMatchObject({ state_from: "none", skipped: "no_state", fallback: "stale_row" });
       expect(world.fadeState).toEqual([]);
       expect(world.sent).toHaveLength(1);
@@ -3792,12 +3810,12 @@ describe("v43 the fade in the function, each pair on its own chart (the five pai
       })();
       expect([isGoldBreak(gtimes[GB - 1]), isGoldBreak(gtimes[GB]), isGoldBreak(gtimes[GB - 2])]).toEqual([true, false, false]);
       world.gold = goldStored(GB - 2, gtimes[GB] + 61_000);
-      const kb = await fresh(gtimes[GB] + 42 * MIN + 2_000);
+      const kb = await fresh(gtimes[GB] + 41 * MIN + 2_000);
       expect(goldTouchOf(kb)).toMatchObject({ open: iso(gtimes[GB]), state_from: "none", skipped: "no_state", fallback: "bar_short" });
       expect(world.fadeState).toEqual([]);
       // with the break's bar in the row: made
       world.gold = goldStored(GB - 1, gtimes[GB] + 61_000);
-      const kd = await fresh(gtimes[GB] + 43 * MIN + 2_000);
+      const kd = await fresh(gtimes[GB] + 51 * MIN + 2_000);
       expect(goldTouchOf(kd)).toMatchObject({ open: iso(gtimes[GB]), state_from: "computed", state_store: "stored" });
       expect(world.fadeState.map((r) => [r.pair, r.interval, r.bar_time, r.closes_to])).toEqual([["XAU/USD", "1h", iso(gtimes[GB]), iso(gtimes[GB - 1])]]);
       expect(world.sent).toHaveLength(1);
