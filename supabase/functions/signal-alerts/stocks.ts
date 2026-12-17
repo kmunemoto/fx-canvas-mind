@@ -115,6 +115,8 @@ import type { Candle } from "../analyze/indicators.ts";
 import { barOpenMs } from "../analyze/state.ts";
 import { ZONE_BARS } from "../_shared/macd-level.ts";
 import { FADE_PCT, FADE_SHARE, fadeCloseEntryAt, fadeRuleId, type FadeEntry } from "../_shared/macd-fade.ts";
+// v55: the touch rule (the fade judged while the bar forms) and the moment it starts
+import { FADE_TOUCH_FROM_MS, touchEntryAt, type TouchResult } from "../_shared/macd-fade-touch.ts";
 import { isStockSymbol, parseYahooChart, stockDecimals, stockMarketOf } from "../live-chart/stocks.ts";
 // (indicators.ts imports this file too: nothing of it is used here while the module is loaded, only inside the mails)
 import type { IndicatorSignal } from "./indicators.ts";
@@ -223,7 +225,13 @@ export const isStockmacdJudged = (pair: unknown, chart: unknown): boolean => isS
 // v53 (every share on '1h'): stockmacd_12_26_9_w600_1h_fade100of120_in_v9 is every share's, the id unchanged (the six
 // 1-hour shares' from v49; a row's pair tells the shares apart). The 5-, 15- and 30-minute ids still build, for the
 // rows written under them
-export const STOCKMACD_FADE_VERSION_OF: Readonly<Record<StockmacdChart, number>> = { "5min": 9, "15min": 9, "30min": 9, "1h": 9 };
+// v55 (the owner, 2026-12-17: 「メールの判断、足確定してからじゃなくて、足が 100% に届いた時点でメールちょうだい。…すべてそれに
+// 変えて。」, not measured first, as CLAUDE.md says): 10 on the 1-hour chart, every share's, for the touch rule
+// (_shared/macd-fade-touch.ts: mailed the moment the line reaches 100% during the bar, not at its close):
+// stockmacd_12_26_9_w600_1h_fade100of120_in_v10 (no 'stockmacd' id ever held 10), so a touch row is never a close row.
+// v9's '1h' id is no chart's in force from v55; it and the 5-, 15- and 30-minute ids (v9, no chart in force) are kept
+// at 9 as they were
+export const STOCKMACD_FADE_VERSION_OF: Readonly<Record<StockmacdChart, number>> = { "5min": 9, "15min": 9, "30min": 9, "1h": 10 };
 export const stockmacdRuleId = (chart: string): string => {
   if (!Object.prototype.hasOwnProperty.call(STOCKMACD_FADE_VERSION_OF, chart)) {
     throw new Error(`stockmacdRuleId: the stock MACD fade has no version on the chart "${chart}"`);
@@ -372,7 +380,9 @@ export const STOCK_FRESH_MS = 45 * MIN;
 // after one of its own 1-hour closes (stockCloseDue), so it adds no read outside those. v53: unchanged, every share on
 // the 1-hour chart: a share is read only in those half hours (seven a session), not through the whole session as on
 // the 5-, 15- and 30-minute charts, so fewer reads are started (counted from the code, not measured); each read is of
-// a year of 1-hour bars
+// a year of 1-hour bars. v55 (the touch rule, stockTouchDue): unchanged, but a share is read every minute of its session
+// (at most once in 50 seconds an instance) and 30 minutes after each segment (STOCK_TOUCH_TAIL_MS), each
+// read a year of 1-hour bars (how long the reads take on these answers every minute is not measured)
 export const STOCK_RUN_BUDGET_MS = 30_000;
 
 // v47 (task #23, the review of 2026-11-29): the days the US exchanges close early, at 13:00 New York time, by NYSE Group's
@@ -558,6 +568,95 @@ export const stockBarBreak = (sym: string, openMs: number): "close" | "lunch" | 
   return l.min === b.us.close ? "close" : null;
 };
 
+// ---- v55: the fade on a share judged while the bar forms (the touch rule, _shared/macd-fade-touch.ts) --------------
+//
+// v55 (the owner, 2026-12-17: 「メールの判断、足確定してからじゃなくて、足が 100% に届いた時点でメールちょうだい。…すべてそれに
+// 変えて。」, not measured first, as CLAUDE.md says): a share's email goes the moment its 1-hour bar's high so far (low so
+// far) puts the MACD line at the pane's top (bottom) edge, the bar before having closed not at that edge, without
+// waiting for the bar to close. So a share is read every minute of its session, not only in the half hour after each
+// close (stockCloseDue, CLOSES_1H: v40 to v54's, kept for the tests and the record), and each read is judged twice
+// (stockTouchOf): (i) the bar forming, its high and low so far, against the closed bars before it (touchEntryAt on
+// their newest 599 closes: no state table for the shares, each read brings the bars); (ii) the CATCH-UP of the newest
+// closed bar while it is fresh (STOCK_FRESH_MS), its final high and low against the closed bars before it, for a touch
+// in its last minutes that no read saw while it formed (Yahoo's Tokyo prices come some 15 minutes late, docs §8.141).
+// Only bars that opened at or after FADE_TOUCH_FROM_MS are judged (v54 judged the earlier ones at their close). Both are
+// mailed under stockmacd_..._1h_fade100of120_in_v10 (STOCKMACD_FADE_VERSION_OF), one mail a bar a side a follower (the
+// claim's key) and one side a bar (index.ts mailRide). Nothing of this is measured.
+
+// How long after a session segment ends a share is still read each minute: Yahoo's Tokyo prices some 15 minutes late
+// (docs §8.141: 891 to 933 seconds on 2026-11-06), and the catch-up of the segment's last bar. 30 minutes (the first
+// build had 20): Tokyo's bars that end a segment (the 11:00 bar at 11:30, the 15:00 bar at 15:30) reach Yahoo some
+// 15.5 minutes after their end, so 20 minutes left their catch-up 4 to 5 minutes of reads; 30 leave it about 15
+// (counted from the code, not measured). In Tokyo the morning's tail, to 12:00, still falls in the lunch break
+export const STOCK_TOUCH_TAIL_MS = 30 * MIN;
+// The regular session's segments, in the market's time of day (minutes, [open, end)): Tokyo 9:00-11:30 and 12:30-15:30
+// (the closing auctions included), New York 9:30-16:00 (13:00 on US_EARLY_CLOSES)
+export const SESSIONS: Record<"us" | "jp", ReadonlyArray<readonly [number, number]>> = {
+  jp: [[hm(9, 0), hm(11, 30)], [hm(12, 30), hm(15, 30)]],
+  us: [[hm(9, 30), hm(16, 0)]],
+};
+
+// The minute now (ms, on the minute) when a share is read for the touch rule: a weekday, within a session segment or
+// up to STOCK_TOUCH_TAIL_MS after its end (in Tokyo the morning's tail, to 12:00, falls in the lunch break); null
+// otherwise. A holiday is told by the bars (stockTouchOf noSession)
+export const stockTouchDue = (sym: string, nowMs: number): number | null => {
+  const minute = Math.floor(nowMs / MIN) * MIN;
+  const l = localOf(sym, minute);
+  if (l.wd < 1 || l.wd > 5) return null;
+  const market = stockMarketOf(sym);
+  const tail = STOCK_TOUCH_TAIL_MS / MIN;
+  for (const [from, to] of SESSIONS[market]) {
+    const end = market === "us" && usEarlyCloseOn(minute) ? Math.min(to, hm(13, 0)) : to;
+    if (l.min >= from && l.min < end + tail) return minute;
+  }
+  return null;
+};
+
+// What a read of a share's bars gives the touch rule (stockTouchOf):
+//   closed     the closed bars, oldest first
+//   forming    the newest bar while it forms: not closed, Yahoo's last price (marketMs) inside [its open, its end) (not a
+//              bar left standing after the session), the bar before it closed, opened at or after FADE_TOUCH_FROM_MS,
+//              on the share's judged chart; else null
+//   catchUp    the newest closed bar while it is fresh (ended at most STOCK_FRESH_MS ago), opened at or after
+//              FADE_TOUCH_FROM_MS, not yet judged by this instance (`judgedOpen`), on the judged chart; else null
+//   noSession  the share did not trade today: no bar in the six hours before `due` (nothing else is given then)
+export interface StockTouchStep {
+  closed: StockBar[];
+  forming: StockBar | null;
+  catchUp: StockBar | null;
+  noSession: boolean;
+}
+export const stockTouchOf = (
+  sym: string,
+  bars: ReadonlyArray<StockBar>,
+  marketMs: number | null,
+  due: number,
+  judgedOpen: number | undefined,
+  nowMs: number,
+): StockTouchStep => {
+  const last = bars.length > 0 ? bars[bars.length - 1] : null;
+  if (!last || last.open_ms < due - 6 * HOUR) return { closed: [], forming: null, catchUp: null, noSession: true };
+  const judged = isStockmacdJudged(sym, stockmacdChartOf(sym));
+  const closed = bars.filter((b) => b.closed);
+  const before = bars.length > 1 ? bars[bars.length - 2] : null;
+  const forming = judged && !last.closed && before !== null && before.closed && marketMs !== null &&
+      last.open_ms <= marketMs && marketMs < last.end && last.open_ms >= FADE_TOUCH_FROM_MS
+    ? last
+    : null;
+  const newest = closed.length > 0 ? closed[closed.length - 1] : null;
+  const catchUp = judged && newest !== null && stockBarFresh(newest, nowMs) && newest.open_ms !== judgedOpen &&
+      newest.open_ms >= FADE_TOUCH_FROM_MS
+    ? newest
+    : null;
+  return { closed, forming, catchUp, noSession: false };
+};
+
+// The touch rule on a share's bar `bar` (forming: its high and low so far; closed: its final ones), from the closed
+// bars before it (`before`, oldest first; the newest 599 closes are taken), all rounded as the chart draws them
+// (stockBarsOf)
+export const stockTouchAt = (before: ReadonlyArray<StockBar>, bar: Pick<StockBar, "high" | "low">): TouchResult =>
+  touchEntryAt(before.map((b) => b.close), bar.high, bar.low);
+
 // The MACD numbers as the email writes them: the price's decimals, or more where the pane's edge the mail is about
 // (`end`) would come out with fewer than two significant digits; the minus as the chart's (U+2212). v40: the edge is
 // the pane's on the fade's side, the top for a SELL and the bottom for a BUY (#397: the ride's was the top for a BUY)
@@ -613,6 +712,28 @@ const macdText = (sym: string, end: number | null): ((v: number | null) => strin
 // chart, the same as the app's 1-hour chart's. No share has a chart of its own, so "the other shares are judged on
 // ... bars" is in no mail (the `own` sentence is kept for a share given a chart of its own again, which would need
 // "every share" rewritten). A signal off its share's chart ('5min', '15min', '30min') is refused, as before
+// v55 (the owner, 2026-12-17: 「メールの判断、足確定してからじゃなくて、足が 100% に届いた時点でメールちょうだい。…すべてそれに
+// 変えて。」, not measured first, as CLAUDE.md says; _shared/macd-fade-touch.ts, the touch rule, stockTouchOf): a share's
+// mail says that the blue line REACHED the pane's edge (100%) during the bar, by the bar's high (the top) or low (the
+// bottom) so far, the bar before having closed below it, and that the email goes at the first read that sees it,
+// without waiting for the bar to close (a touch no read saw while the bar formed is seen after its close, by its final
+// high or low: the catch-up); at the close the line may no longer be at the edge (not measured). Rewritten, ja and en,
+// the item layout kept: the subject (「…100%に届きました」 / "reached 100%", no longer 「…で確定」 / "closed at"); (2) the
+// bar by its open and its end (fade.barEnd, else the signal's closedAt, which was the bar's end to v54) and the moment
+// it was seen (the signal's closedAt from v55, the run's clock); (3) the touch; (5) the price when seen, Yahoo's latest
+// price of the bar as read (its close if the bar had closed by then), Tokyo's about 15 minutes late; the session-break
+// sentence where it is still true: on a bar that ends at the lunch break or the session's end (stockBarBreak), that
+// trading stops at its end when it was seen before its end, and that nothing can be traded until the market opens
+// again when it was seen after; (8) the reads: about once a minute through the session (SESSIONS, the US early close
+// at 13:00) and STOCK_TOUCH_TAIL_MS after each part, each read judging the bar forming and once more the newest closed
+// bar (a bar more than STOCK_FRESH_MS past its close is not sent), Tokyo's prices about 15 minutes late (measured on
+// 2026-11-06), a touch between two reads seen at the next, how long a mail takes not measured; (9) not measured on
+// shares, and the touch rule not measured anywhere; (10) the owner's choices: 100%, sending when the line reaches it
+// during the bar (FADE_TOUCH_CHOSEN; not measured), the fade side, no take-profit or stop price, and the chart as
+// before. Item (8) no longer depends on the chart (the 5- and 15-minute clauses went: no share is judged on those)
+const FADE_TOUCH_CHOSEN = "2026-12-17";
+// a market's time of day (minutes) as the mail writes it, 9:30
+const hhmm = (m: number) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`;
 export const renderStockMail = (s: IndicatorSignal, lang: Lang): Mail => {
   if (!isStockmacdJudged(s.pair, s.interval)) {
     throw new Error(`the stock MACD email: ${s.pair} is not judged on "${s.interval}" (its chart is ${stockmacdChartOf(s.pair)})`);
@@ -621,8 +742,6 @@ export const renderStockMail = (s: IndicatorSignal, lang: Lang): Mail => {
   // its own (not the 15-minute one), and the day that was chosen. v53: `own`, a share on a chart of its own, not
   // STOCKMACD_DEFAULT_CHART (none in v53); the day is its own (STOCKMACD_CHART_CHOSEN) or, on the chart every share
   // is judged on, STOCKMACD_DEFAULT_CHOSEN
-  const hour = s.interval === "1h";
-  const five = s.interval === "5min";
   const own = s.interval !== STOCKMACD_DEFAULT_CHART;
   const chosen = own ? (STOCKMACD_CHART_CHOSEN[s.pair] ?? null) : STOCKMACD_DEFAULT_CHOSEN;
   if (own && chosen === null) throw new Error(`the stock MACD email: ${s.pair} has a chart of its own and no day it was chosen`);
@@ -642,73 +761,81 @@ export const renderStockMail = (s: IndicatorSignal, lang: Lang): Mail => {
   const name = stockNameOf(s.pair, lang, s.stockName ?? null);
   const yahooName = name !== null && NAMES[s.pair] === undefined;
   const open = Date.parse(s.barTime);
-  // the bar's end (stockBarEnd), as the run gives it
-  const close = Date.parse(s.closedAt);
-  // the price in: the bar's close (spec 2.3)
+  // v55: the moment the touch was seen (the signal's closedAt), and the bar's end (fade.barEnd; to v54 the closedAt)
+  const seen = Date.parse(s.closedAt);
+  const close = f?.barEnd !== undefined ? Date.parse(f.barEnd) : seen;
+  // the price when seen: Yahoo's latest price of the bar as read (its close once the bar has closed)
   const price = f ? f.price : s.close;
-  // trading stops at the end of this bar: a session's last bar, Tokyo's bar before the lunch break
+  // trading stops at the end of this bar: a session's last bar, Tokyo's bar before the lunch break. v55: seen after
+  // that end (the catch-up, or Tokyo's late prices), nothing can be traded until the market opens again
   const brk = Number.isFinite(open) ? stockBarBreak(s.pair, open) !== null : false;
-  // the minutes after its close a bar is still mailed (45)
+  const after = Number.isFinite(seen) && Number.isFinite(close) && seen >= close;
+  // the minutes after its close a bar is still mailed (45), and after a session's part it is still read (30)
   const freshMin = STOCK_FRESH_MS / MIN;
+  const tailMin = STOCK_TOUCH_TAIL_MS / MIN;
+  // the session's parts, as the market's clock reads them (SESSIONS)
+  const parts = SESSIONS[jp ? "jp" : "us"].map(([a, b]) => [hhmm(a), hhmm(b)] as const);
   // the bar's word: 「15分足」 / "15-minute" on the rule's chart (spec 3.3 item 7); v43: 「1時間足」 / "1-hour" on 4063.T's
   const tf = tfLabel(lang, s.interval);
   if (lang === "en") {
     const side = buy ? "BUY" : "SELL";
     const end = top ? "top" : "bottom";
+    const extreme = top ? "high" : "low";
     const market = jp ? "Tokyo" : "US";
     const label = name === null ? `${s.pair} ` : `${name} (${s.pair}) `;
     const on = name === null ? `${s.pair} (${market})` : `${name} (${s.pair}, ${market})`;
-    return assemble(`[Sextant] ${label}${tf} ${buy ? "BUY" : "SELL (short sale)"}: the MACD line closed at ${FADE_PCT}% of the ${end} (Stock MACD)`, [
+    const session = jp
+      ? `Tokyo time ${parts.map(([a, b]) => `${a} to ${b}`).join(" and ")}`
+      : `New York time ${parts.map(([a, b]) => `${a} to ${b}`).join(" and ")}; 13:00 on the days the exchanges close early`;
+    return assemble(`[Sextant] ${label}${tf} ${buy ? "BUY" : "SELL (short sale)"}: the MACD line reached ${FADE_PCT}% of the ${end} (Stock MACD)`, [
       `A MACD fade ${side} signal on ${on}, ${tf} chart.${buy ? "" : " A SELL on a share is a short sale."}`,
       [
-        `Bar judged: the ${tf} bar that closed at ${clock(close, 0)} UTC (${clock(close, 9)} JST)`,
-        `At this bar's close the MACD line (blue) was at ${FADE_PCT}% or more of the ${end} of the MACD pane of the newest ${ZONE_BARS} bars (${tf}) (the ${top ? "highest" : "lowest"} of the blue line, the orange line and the bars), measured from the zero line. At the close of the bar before, it was below ${FADE_PCT}%. It is the ${end}, so this is a fade ${side} signal.`,
+        `Bar: the ${tf} bar from ${clock(open, 0)} to ${clock(close, 0).slice(11)} UTC (${clock(open, 9)} to ${clock(close, 9).slice(11)} JST); seen at ${clock(seen, 0)} UTC (${clock(seen, 9)} JST)`,
+        `During this bar the MACD line (blue) reached ${FADE_PCT}% of the ${end} of the MACD pane of the newest ${ZONE_BARS} bars (${tf}) (the ${top ? "highest" : "lowest"} of the blue line, the orange line and the bars), measured from the zero line, with the bar's ${extreme} (so far, while it formed) as its price. At the close of the bar before, it was below ${FADE_PCT}%. It is the ${end}, so this is a fade ${side} signal. This email is sent at the first read that sees it, without waiting for the bar to close (a touch no read saw while the bar formed is seen after its close, by its final ${extreme}); at the bar's close the line may no longer be at ${FADE_PCT}% (how often has not been measured).`,
         `MACD = ${mx(f?.m ?? null)}, the pane's ${end} = ${mx(edge)} (${FADE_PCT}% of it = ${mx(mark)})`,
-        `This bar's close: ${px(price)}`,
-        ...(brk ? ["At this bar's close nothing can be traded until the market opens again."] : []),
+        `Price when seen: ${px(price)} (Yahoo's latest price of this bar when it was read; its close if the bar had closed by then${jp ? "; Tokyo's prices come about 15 minutes late" : ""})`,
+        ...(brk ? [after ? "By the time it was seen this bar had ended, and nothing can be traded until the market opens again." : "Trading stops at this bar's end until the market opens again."] : []),
       ].join("\n"),
       "There is no take-profit price and no stop price. That is how this rule is built; it is not advice to hold without a stop.",
       "This is the only email: nothing more is sent about this signal. A later signal on the same chart and side is sent too, whatever came before it.",
-      (jp
-        ? hour
-          ? "Yahoo's Tokyo prices come about 15 minutes late (measured on 2026-11-06, on the 1-hour reads), so this email is judged and sent some 15 minutes after the bar closed."
-          : `Yahoo's Tokyo prices come about 15 minutes late (measured on 2026-11-06, on the 1-hour reads), so this email is judged and sent some 15 minutes after the bar closed (how many minutes on ${tf} bars has not been measured yet${five ? "; a read judges only the newest bar closed by then" : ""}).`
-        : `This email is judged and sent at a read after the bar closes (a read judges only the newest bar closed by then; a bar more than ${freshMin} minutes past its close is not sent; how long it takes to arrive has not been measured).`) +
-        " The price when it arrives may differ from the close above (the difference has not been measured).",
-      "Not measured on shares.",
+      `This share is read about once a minute through its session (${session}) and for ${tailMin} minutes after ${jp ? "each part" : "it"} ends. ` +
+        (jp ? "Yahoo's Tokyo prices come about 15 minutes late (measured on 2026-11-06, on the 1-hour reads), so a touch is seen some 15 minutes after the price got there. " : "") +
+        `Each read judges the bar forming (its high and low so far) and, once more, the newest closed bar with its final high and low (for a touch no read saw while it formed; a bar more than ${freshMin} minutes past its close is not sent). A touch between two reads is seen at the next one, as the bar's high and low so far are used. How long the email takes to arrive has not been measured. The price when it arrives may differ from the price above (the difference has not been measured).`,
+      `Not measured on shares. This rule, sent the moment the MACD line reaches ${FADE_PCT}% of the pane's edge during the bar, has not been measured anywhere yet.`,
       own
-        ? `This rule is Sextant's own, not a published indicator. ${FADE_PCT}%, judging at the bar's close, the fade side (shares included) and stating no take-profit or stop price are the app owner's choices. Judging this share on ${tf} bars (the other shares are judged on ${others} bars, except those given a chart of their own) is the app owner's choice too (${chosen}). The MACD pane is the newest ${ZONE_BARS} bars of the ${tf} chart, the same as the app's ${tf} chart's pane.`
-        : `This rule is Sextant's own, not a published indicator. ${FADE_PCT}%, judging at the bar's close, the fade side (shares included) and stating no take-profit or stop price are the app owner's choices. Judging every share on ${tf} bars is the app owner's choice too (${chosen}; not measured). The MACD pane is the newest ${ZONE_BARS} bars of the ${tf} chart, the same as the app's ${tf} chart's pane.`,
+        ? `This rule is Sextant's own, not a published indicator. ${FADE_PCT}%, sending the email the moment the line reaches it during the bar rather than waiting for the bar's close (${FADE_TOUCH_CHOSEN}; not measured), the fade side (shares included) and stating no take-profit or stop price are the app owner's choices. Judging this share on ${tf} bars (the other shares are judged on ${others} bars, except those given a chart of their own) is the app owner's choice too (${chosen}). The MACD pane is the newest ${ZONE_BARS} bars of the ${tf} chart, the same as the app's ${tf} chart's pane.`
+        : `This rule is Sextant's own, not a published indicator. ${FADE_PCT}%, sending the email the moment the line reaches it during the bar rather than waiting for the bar's close (${FADE_TOUCH_CHOSEN}; not measured), the fade side (shares included) and stating no take-profit or stop price are the app owner's choices. Judging every share on ${tf} bars is the app owner's choice too (${chosen}; not measured). The MACD pane is the newest ${ZONE_BARS} bars of the ${tf} chart, the same as the app's ${tf} chart's pane.`,
       `${yahooName ? "The bars, the price and the stock's name are" : "The bars and the price are"} Yahoo Finance's public data (not an official feed; it may stop), the same as the app's stock chart. Check the latest state in the app before you place an order:\n${APP_URL}`,
       "To stop these emails, open Settings → Email alerts in the app and untick the share under Stock MACD.\nThis is reference information, not investment advice. Every trading decision is your own.",
     ]);
   }
   const sideJ = `${buy ? "買い" : "売り"}（${s.side}）`;
   const end = top ? "上" : "下";
+  const extremeJ = top ? "高値" : "安値";
   const market = jp ? "東証" : "米国";
   const labelJ = name === null ? `${s.pair} ` : `${name}（${s.pair}）`;
   const onJ = name === null ? `${s.pair}（${market}）` : `${name}（${s.pair}、${market}）`;
-  return assemble(`【Sextant】${labelJ}${tf} ${buy ? "買い（BUY）" : "売り（SELL・空売り）"}: 青い線が${end}の端の${FADE_PCT}%で確定（株の MACD）`, [
+  const sessionJ = jp
+    ? `東京の時刻で ${parts.map(([a, b]) => `${a}〜${b}`).join("・")}`
+    : `ニューヨークの時刻で ${parts.map(([a, b]) => `${a}〜${b}`).join("・")}。早く終わる日は 13:00 まで`;
+  return assemble(`【Sextant】${labelJ}${tf} ${buy ? "買い（BUY）" : "売り（SELL・空売り）"}: 青い線が${end}の端の${FADE_PCT}%に届きました（株の MACD）`, [
     `${onJ}の${tf}で、MACD の逆張りの${sideJ}の合図が出ました。${buy ? "" : "株の売りは空売りです。"}`,
     [
-      `判定した足: ${clock(close, 9)}（日本時間）に確定した${tf}`,
-      `この足の終わりで、青い線（MACD）が、新しい${ZONE_BARS}本（${tf}）の MACD の枠の${end}の端（青い線・オレンジの線・棒の${top ? "一番高い" : "一番低い"}所）の${FADE_PCT}%以上（0の線から測って）でした。一つ前の足の終わりでは、${FADE_PCT}%に届いていませんでした。${end}の端なので、逆張りの${sideJ}の合図です。`,
+      `足: ${clock(open, 9)}〜${clock(close, 9).slice(11)}（日本時間）の${tf}。見た時: ${clock(seen, 9)}（日本時間）`,
+      `この足の${extremeJ}（足の途中ではその時までの${extremeJ}）で、青い線（MACD）が、新しい${ZONE_BARS}本（${tf}）の MACD の枠の${end}の端（青い線・オレンジの線・棒の${top ? "一番高い" : "一番低い"}所）の${FADE_PCT}%（0の線から測って）に届きました。一つ前の足の終わりでは、${FADE_PCT}%に届いていませんでした。${end}の端なので、逆張りの${sideJ}の合図です。足の確定を待たずに、届いたのを最初に見た読み込みで送っています（足の途中の読み込みで見なかった時は、足の確定の後に、確定した${extremeJ}で見ます）。足の終わりでは、青い線がもう${FADE_PCT}%にないことがあります（どれくらいあるかは測っていません）。`,
       `MACD = ${mx(f?.m ?? null)}、枠の${end}の端 = ${mx(edge)}（その${FADE_PCT}% = ${mx(mark)}）`,
-      `この足の終値: ${px(price)}`,
-      ...(brk ? ["この足の終値では、次に市場が開くまで売買できません。"] : []),
+      `見た時の値段: ${px(price)}（読んだ時の Yahoo のこの足の最新の値段。足が確定していれば、その終値です${jp ? "。東証の値段は約15分遅れです" : ""}）`,
+      ...(brk ? [after ? "見た時には、この足はもう終わっていて、次に市場が開くまで売買できません。" : "この足の終わりで市場が閉まり、次に開くまで売買できません。"] : []),
     ].join("\n"),
     "利確の値段も損切りの値段もありません。これはこの決まりの作りで、損切りをしないことを勧めるものではありません。",
     "メールはこの1通だけです。このあと、この合図について知らせは送りません。同じチャート・同じ向きに前の合図があっても、次の合図は送ります。",
-    (jp
-      ? hour
-        ? "東証の値段は Yahoo では約15分遅れて届きます（2026-11-06 に、1時間足の読み込みで測りました）。そのため、このメールは足が確定してから15分ほど後に判定して送ります。"
-        : `東証の値段は Yahoo では約15分遅れて届きます（2026-11-06 に、1時間足の読み込みで測りました）。そのため、このメールは足が確定してから15分ほど後に判定して送ります（${tf}で実際に何分後になるかは、まだ測っていません${five ? "。読み込みで判定するのは、その時に確定している一番新しい足だけです" : ""}）。`
-      : `このメールは、足の確定の後の読み込みで判定して送ります（読み込みで判定するのは、その時に確定している一番新しい足だけです。確定から${freshMin}分を過ぎた足は送りません。実際に何分で届くかは測っていません）。`) +
-      "届いた時の値段は、上の終値と違うことがあります（その差は測っていません）。",
-    "株では測っていません。",
+    `この銘柄は、取引の時間（${sessionJ}）の間と、${jp ? "それぞれ" : ""}終わった後の${tailMin}分間、約1分ごとに読みます。` +
+      (jp ? "東証の値段は Yahoo では約15分遅れて届きます（2026-11-06 に、1時間足の読み込みで測りました）。そのため、届いたのを見るのは、値段がそこに来てから15分ほど後です。" : "") +
+      `読み込みのたびに、途中の足（その時までの高値・安値）と、一番新しい確定した足（確定した高値・安値。足の途中で見なかった届きの分。確定から${freshMin}分を過ぎた足は送りません）を判定します。読み込みと読み込みの間に届いた時は、次の読み込みで見ます（その時までの高値・安値を使うため）。実際に何分で届くかは測っていません。届いた時の値段は、上の値段と違うことがあります（その差は測っていません）。`,
+    `株では測っていません。足の途中で青い線が端の${FADE_PCT}%に届いた時点で送るこの決まりは、どこでもまだ測っていません。`,
     own
-      ? `この決まりは Sextant 独自のもので、公開されているインジケーターではありません。${FADE_PCT}%・足の確定で判定すること・逆張りの向き（株にも当てはめること）・利確と損切りの値段を書かないことは、アプリのオーナーが決めたものです。この銘柄を${tf}で判定すること（ほかの株は、銘柄ごとに別の時間足にしたものを除いて、${others}で判定します）も、アプリのオーナーが決めたものです（${chosen}）。MACD の枠は${tf}の新しい${ZONE_BARS}本で、アプリの${tf}のチャートの枠と同じです。`
-      : `この決まりは Sextant 独自のもので、公開されているインジケーターではありません。${FADE_PCT}%・足の確定で判定すること・逆張りの向き（株にも当てはめること）・利確と損切りの値段を書かないことは、アプリのオーナーが決めたものです。すべての株を${tf}で判定することも、アプリのオーナーが決めたものです（${chosen}。測っていません）。MACD の枠は${tf}の新しい${ZONE_BARS}本で、アプリの${tf}のチャートの枠と同じです。`,
+      ? `この決まりは Sextant 独自のもので、公開されているインジケーターではありません。${FADE_PCT}%・足の確定を待たずに、足の途中で届いた時点でメールを送ること（${FADE_TOUCH_CHOSEN}。測っていません）・逆張りの向き（株にも当てはめること）・利確と損切りの値段を書かないことは、アプリのオーナーが決めたものです。この銘柄を${tf}で判定すること（ほかの株は、銘柄ごとに別の時間足にしたものを除いて、${others}で判定します）も、アプリのオーナーが決めたものです（${chosen}）。MACD の枠は${tf}の新しい${ZONE_BARS}本で、アプリの${tf}のチャートの枠と同じです。`
+      : `この決まりは Sextant 独自のもので、公開されているインジケーターではありません。${FADE_PCT}%・足の確定を待たずに、足の途中で届いた時点でメールを送ること（${FADE_TOUCH_CHOSEN}。測っていません）・逆張りの向き（株にも当てはめること）・利確と損切りの値段を書かないことは、アプリのオーナーが決めたものです。すべての株を${tf}で判定することも、アプリのオーナーが決めたものです（${chosen}。測っていません）。MACD の枠は${tf}の新しい${ZONE_BARS}本で、アプリの${tf}のチャートの枠と同じです。`,
     `${yahooName ? "足と値段と銘柄の名前は" : "足と値段は"} Yahoo Finance の公開データ（公式の配信ではないため、止まることがあります）で、アプリの株のチャートと同じです。注文の前にアプリで最新の状態を確認してください。\n${APP_URL}`,
     "この通知を止めるには、アプリの「設定」→「メール通知」の「株の MACD」でチェックを外してください。\n本メールは参考情報であり、投資助言ではありません。取引の最終判断はご自身の責任で行ってください。",
   ]);

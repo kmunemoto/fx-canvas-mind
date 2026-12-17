@@ -258,11 +258,16 @@ export const MEASURED_PCT: number = (() => {
 // FADE_NOT_MEASURED_ON_MAILED_TF went): the rule at FADE_PCT has not been measured, and the numbers in the app's
 // settings notes (macdxNotes [7] and [8], FADE_MEASURED_NOTES below) are the MEASURED_PCT rule's, on 15-minute and
 // 1-hour bars. FADE_PCT equal to MEASURED_PCT stops the build (the sentence would call the measured rule an earlier one).
+// v55 (the owner, 2026-12-17: 「メールの判断、足確定してからじゃなくて、足が 100% に届いた時点でメールちょうだい。…すべてそれに
+// 変えて。」, not measured first, as CLAUDE.md says; _shared/macd-fade-touch.ts): the emails' rule is the touch rule, sent
+// the moment the line reaches FADE_PCT of the pane's edge during the bar (not at its close). The sentence names it so,
+// and says the notes' MEASURED_PCT rule was judged at the bar's close. The guard is as before (the sentence calls the
+// MEASURED_PCT rule an earlier one, which it would not be at FADE_PCT === MEASURED_PCT)
 export const FADE_NOT_MEASURED: Readonly<Record<FadeLang, string>> = (() => {
   if (FADE_PCT === MEASURED_PCT) throw new Error(`FADE_NOT_MEASURED: the emails' rule (${FADE_PCT}%) is the measured one; this sentence would be wrong`);
   return {
-    ja: `この決まり（${FADE_PCT}%）は、まだ測っていません（数字はありません）。アプリの設定の注にある数字は、前の${MEASURED_PCT}%の決まりを15分足と1時間足で測ったもので、この決まりの数字ではありません。`,
-    en: `This rule (${FADE_PCT}%) has not been measured (there are no numbers for it). The numbers in the app's settings notes were measured on the earlier ${MEASURED_PCT}% rule, on 15-minute and 1-hour bars; they are not this rule's numbers.`,
+    ja: `足の途中で青い線が端の${FADE_PCT}%に届いた時点で送るこの決まりは、まだ測っていません（数字はありません）。アプリの設定の注にある数字は、前の${MEASURED_PCT}%の決まり（足の確定で判定）を15分足と1時間足で測ったもので、この決まりの数字ではありません。`,
+    en: `This rule (the email sent the moment the MACD line reaches ${FADE_PCT}% of the pane's edge during the bar) has not been measured (there are no numbers for it). The numbers in the app's settings notes were measured on the earlier ${MEASURED_PCT}% rule, judged at the bar's close, on 15-minute and 1-hour bars; they are not this rule's numbers.`,
   };
 })();
 
@@ -389,6 +394,15 @@ const barWord = (tf: string, lang: FadeLang): string => {
 // 15-minute bars). A run pair with no email chart stops the build. v51: one group, the five on 1-hour bars (the
 // 1-hour run's paragraph: every number measured on 1-hour bars, at the earlier rule; the 15-minute run's: measured on
 // 15-minute bars, not on 1-hour bars).
+// v55 (the owner, 2026-12-17: 「メールの判断、足確定してからじゃなくて、足が 100% に届いた時点でメールちょうだい。…すべてそれに
+// 変えて。」, not measured first; _shared/macd-fade-touch.ts): the present-tense sentence says what the emails do now,
+// sent the moment the MACD line reaches FADE_PCT of the pane's edge during the bar, without waiting for its close (v49
+// to v54: judged at the close where it reaches FADE_PCT), and the last one that this rule has not been measured. The
+// sentences on how the MEASURED_PCT run was made (entered at the bar's close, and so on) describe that run and stay.
+// The paragraph's last sentence (paragraphOf), on the signals of bars that closed in the weekend pause, said that no
+// pair's email judges those bars: true of the close rule, not of the touch rule, which judges the Friday last bar while
+// it forms (index.ts fadeTouchRead; nothing is read in the pause itself). It now says the earlier rule, judged at the
+// close, judged them in no pair's email (when the run's rule is not the emails', `moved`; as before otherwise)
 const mailedOnOf = (m: FadeMeasured, tf: FadeTf, lang: FadeLang): string => {
   if (m.pairs.length !== 5) throw new Error(`the measured paragraph: 〔mailedOn〕 speaks of five pairs, the run holds ${m.pairs.length}`);
   const here = barWord(tf, lang);
@@ -411,13 +425,13 @@ const mailedOnOf = (m: FadeMeasured, tf: FadeTf, lang: FadeLang): string => {
     if (!moved) {
       return `この5ペアのメールは、今は${where}で判定しています。この段落の数字は、どのペアの分も、すべて${here}で測ったもの${not === "" ? "です。" : `で、${not}で測ったものではありません。`}`;
     }
-    return `この5ペアのメールは、今は${where}で、青い線が端の${FADE_PCT}%に届いた足で判定しています。この段落の数字は、どのペアの分も、すべて前の${pct}%の決まりを${here}で測ったもの${not === "" ? "です。" : `で、${not}で測ったものではありません。`}${FADE_PCT}%の決まりは、まだ測っていません。`;
+    return `この5ペアのメールは、今は${where}で、足の確定を待たずに、足の途中で青い線が端の${FADE_PCT}%に届いた時点で送っています。この段落の数字は、どのペアの分も、すべて前の${pct}%の決まりを${here}で測ったもの${not === "" ? "です。" : `で、${not}で測ったものではありません。`}足の途中で${FADE_PCT}%に届いた時点で送る決まりは、まだ測っていません。`;
   }
   const where = groups.map((g, i) => (i === 0 ? `The emails of ${andEn(g.pairs)} are now judged on ${barWord(g.tf, "en")} bars` : `those of ${andEn(g.pairs)} on ${barWord(g.tf, "en")} bars`)).join(", and ");
   const not = others.map((t) => barWord(t, "en"));
   const notOn = not.length === 0 ? "" : `, not on ${not.length === 1 ? not[0] : `${not.slice(0, -1).join(", ")} or ${not[not.length - 1]}`} bars`;
   if (!moved) return `${where}. Every number in this paragraph, for every pair, was measured on ${here} bars${notOn}.`;
-  return `${where}, each at the close where the MACD line reaches ${FADE_PCT}% of the pane's edge. Every number in this paragraph, for every pair, was measured on the earlier ${pct}% rule on ${here} bars${notOn}. The ${FADE_PCT}% rule has not been measured yet.`;
+  return `${where}, each sent the moment the MACD line reaches ${FADE_PCT}% of the pane's edge during the bar, without waiting for the bar's close. Every number in this paragraph, for every pair, was measured on the earlier ${pct}% rule on ${here} bars${notOn}. The ${FADE_PCT}% rule, sent during the bar, has not been measured yet.`;
 };
 
 // 〔baseWhat〕 (section 4.5), from the run's chart; the same in the mail and the notes (it holds no 「このメール」)
@@ -535,7 +549,11 @@ const paragraphOf = (lang: FadeLang, pair: string | null, tf: string, m: FadeMea
       pairSentence,
       PAIR_CHANCE.ja,
       `平均がマイナスだったペア: ${negPairs}。`,
-      `ほかに${count(m.notMailed)}回、週末の止まっている時間に確定した足に合図がありましたが、その足はどのペアのメールでも判定しないので、上の数字に入れていません。`,
+      // v55: the earlier rule judged a bar at its close, so a bar that closed in the weekend pause (the Friday last bar)
+      // was judged in no pair's email; the touch rule judges it while it forms, so the sentence speaks of the earlier rule
+      moved
+        ? `ほかに${count(m.notMailed)}回、週末の止まっている時間に確定した足に合図がありましたが、その足は、前の決まり（足の確定で判定）では、どのペアのメールでも判定しなかったので、上の数字に入れていません。`
+        : `ほかに${count(m.notMailed)}回、週末の止まっている時間に確定した足に合図がありましたが、その足はどのペアのメールでも判定しないので、上の数字に入れていません。`,
     ].join("");
   }
   const thisE = mail ? "this" : "the";
@@ -560,7 +578,9 @@ const paragraphOf = (lang: FadeLang, pair: string | null, tf: string, m: FadeMea
     pairSentence,
     PAIR_CHANCE.en,
     `Pairs whose mean was below zero: ${negPairs}.`,
-    `Besides these, ${count(m.notMailed)} signals fell on bars that closed in the weekend pause; no pair's email judges those bars, so they are not in the numbers above.`,
+    moved
+      ? `Besides these, ${count(m.notMailed)} signals fell on bars that closed in the weekend pause; the earlier rule, judged at the bar's close, judged those bars in no pair's email, so they are not in the numbers above.`
+      : `Besides these, ${count(m.notMailed)} signals fell on bars that closed in the weekend pause; no pair's email judges those bars, so they are not in the numbers above.`,
   ].join(" ");
 };
 

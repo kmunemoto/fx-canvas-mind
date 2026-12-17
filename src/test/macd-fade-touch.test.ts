@@ -1,0 +1,404 @@
+// v55 (the owner, 2026-12-17: 「メールの判断、足確定してからじゃなくて、足が 100% に届いた時点でメールちょうだい。」, not
+// measured first): the MACD fade judged while the bar forms — the touch rule (supabase/functions/_shared/macd-fade-touch.ts).
+//
+//   1. touchEntryFromState(fadeStateOf(C), H, L) is touchEntryAt(C, H, L) bit for bit, on seeded walks of JPY pairs
+//      (3 decimals), the others (5), gold (2) and a share (1), with the bars' own highs and lows and prices near and far
+//   2. with H = L = the bar's close the touch rule is the close rule (closeEntryAt / fadeCloseEntryAt) bit for bit
+//   3. both sides at once (a very wide bar): no entry, both = true, never thrown
+//   4. fewer than 599 closes, a close, a high or a low that is no number: no entry
+//   5. the decision is monotone in the price: once the line is at the top with some x, it is with any higher x (the
+//      bottom with any lower x); a touch by the high so far stays a touch as the high rises
+//   6. the state's row (public.macd_fade_state's columns) read back
+// Nothing here measures whether the rule wins: it is not measured (CLAUDE.md).
+import { describe, expect, it } from "vitest";
+import { macd } from "../../supabase/functions/_shared/macd";
+import { LEVEL_WINDOW, zoneAt } from "../../supabase/functions/_shared/macd-level";
+import { closeEntryAt, closeZonesAt, FADE_SHARE, fadeCloseEntryAt, type FadeEntry } from "../../supabase/functions/_shared/macd-fade";
+import { atShare, rideLineAt, rideStateOf } from "../../supabase/functions/_shared/macd-ride";
+import {
+  FADE_TOUCH_FROM_MS,
+  type FadeState,
+  fadeStateFrom,
+  fadeStateOf,
+  fadeStateRow,
+  TOUCH_CLOSES,
+  type TouchResult,
+  touchEntryAt,
+  touchEntryFromState,
+} from "../../supabase/functions/_shared/macd-fade-touch";
+
+const W = LEVEL_WINDOW;
+const C = TOUCH_CLOSES;
+// the loops over the walks take a few seconds each: room for a slower machine
+const SLOW = 120_000;
+
+// ---- seeded walks (as src/test/macd-ride.test.ts makes them) ---------------------------------
+
+const rndOf = (seed: number) => {
+  let s = seed >>> 0;
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+};
+
+interface Bar {
+  high: number;
+  low: number;
+  close: number;
+}
+
+// bars of a seeded walk, rounded to `d` decimals as a chart draws them (the high at or above the open and the close,
+// the low at or below them; `wick` how far past them they can go, as a share of the price; `drift` a trend per bar,
+// so the line rides the pane's edge for a while)
+const walk = (n: number, seed: number, start: number, d: number, wick = 0.0015, drift = 0): Bar[] => {
+  const rnd = rndOf(seed);
+  const out: Bar[] = [];
+  let v = start;
+  for (let i = 0; i < n; i++) {
+    const open = v;
+    const trend = drift * Math.sin(i / 90);
+    v *= 1 + (rnd() - 0.5) * 0.004 + trend;
+    const high = Math.max(open, v) * (1 + rnd() * wick);
+    const low = Math.min(open, v) * (1 - rnd() * wick);
+    out.push({ high: Number(high.toFixed(d)), low: Number(low.toFixed(d)), close: Number(v.toFixed(d)) });
+  }
+  return out;
+};
+
+interface Walk {
+  name: string;
+  bars: Bar[];
+  closes: number[];
+}
+const walkOf = (name: string, n: number, seed: number, start: number, d: number, wick?: number, drift?: number): Walk => {
+  const bars = walk(n, seed, start, d, wick, drift);
+  return { name, bars, closes: bars.map((b) => b.close) };
+};
+
+// JPY pairs (3 decimals), the others (5), gold (2), a Tokyo share (1); some with a slow trend
+const WALKS: Walk[] = [
+  walkOf("150.123 seed 11", 1400, 11, 150.123, 3),
+  walkOf("150.123 seed 12 trend", 1400, 12, 150.123, 3, 0.002, 0.0006),
+  walkOf("97.531 seed 13", 1400, 13, 97.531, 3),
+  walkOf("1.08765 seed 14", 1400, 14, 1.08765, 5),
+  walkOf("1.08765 seed 15 trend", 1400, 15, 1.08765, 5, 0.002, 0.0006),
+  walkOf("0.65432 seed 16", 1400, 16, 0.65432, 5),
+  walkOf("3600.12 seed 17", 1400, 17, 3600.12, 2),
+  walkOf("3600.12 seed 18 trend", 1400, 18, 3600.12, 2, 0.003, 0.0008),
+  walkOf("1234.5 seed 19", 1400, 19, 1234.5, 1),
+  walkOf("1234.5 seed 20 trend", 1400, 20, 1234.5, 1, 0.003, 0.0008),
+];
+
+// the touch rule written again straight from the design's sentences (zoneAt at 599 of [...C, H] and [...C, L], Zp
+// at 598 of either), for the walks below
+const byTheSentences = (c599: number[], h: number, l: number, s: number): TouchResult => {
+  const rh = macd([...c599, h]);
+  const rl = macd([...c599, l]);
+  const zh = zoneAt(rh, W - 1);
+  const zl = zoneAt(rl, W - 1);
+  const zp = zoneAt(rh, W - 2);
+  if (zh === null || zl === null || zp === null) return { entry: null, both: false };
+  const top = zh.top > 0 && zh.m >= s * zh.top && !(zp.top > 0 && zp.m >= s * zp.top);
+  const bottom = zl.bottom < 0 && zl.m <= s * zl.bottom && !(zp.bottom < 0 && zp.m <= s * zp.bottom);
+  if (top && bottom) return { entry: null, both: true };
+  if (top) return { entry: { zside: "top", side: "SELL", z: { m: zh.m, top: zh.top, bottom: zh.bottom }, share0: zh.m / zh.top }, both: false };
+  if (bottom) return { entry: { zside: "bottom", side: "BUY", z: { m: zl.m, top: zl.top, bottom: zl.bottom }, share0: zl.m / zl.bottom }, both: false };
+  return { entry: null, both: false };
+};
+
+const withoutZp = (e: FadeEntry | null) => (e === null ? null : { zside: e.zside, side: e.side, z: e.z, share0: e.share0 });
+
+// ---- 0. the numbers ---------------------------------------------------------------------------
+
+describe("v55 the touch rule's numbers", () => {
+  it("599 closes before the bar, the share the emails' (100%), and the switch at 2026-12-17 21:00 UTC", () => {
+    expect(C).toBe(599);
+    expect(FADE_SHARE).toBe(1);
+    expect(FADE_TOUCH_FROM_MS).toBe(Date.UTC(2026, 11, 17, 21, 0, 0));
+    expect(new Date(FADE_TOUCH_FROM_MS).toISOString()).toBe("2026-12-17T21:00:00.000Z");
+  });
+});
+
+// ---- 1. the state against the closes, bit for bit ----------------------------------------------
+
+describe("v55 touchEntryFromState(fadeStateOf(C), H, L) is touchEntryAt(C, H, L) bit for bit", () => {
+  it("on every walk, the bars' own highs and lows, and prices near and far", () => {
+    let compared = 0;
+    let entries = 0;
+    let tops = 0;
+    let bottoms = 0;
+    for (const [wi, w] of WALKS.entries()) {
+      const rnd = rndOf(500 + wi);
+      for (let j = C; j < w.bars.length; j += 2) {
+        const c599 = w.closes.slice(j - C, j);
+        const st = fadeStateOf(c599);
+        expect(st, `${w.name} bar ${j}`).not.toBeNull();
+        const b = w.bars[j];
+        const last = c599[C - 1];
+        const pairs: Array<[number, number]> = [
+          [b.high, b.low],
+          [b.close, b.close],
+          [b.high, b.close],
+          [b.close, b.low],
+          [last, last],
+          [last * (1 + rnd() * 0.004), last * (1 - rnd() * 0.004)],
+          [last * (1 + rnd() * 0.02), last * (1 - rnd() * 0.02)],
+        ];
+        for (const [h, l] of pairs) {
+          const direct = touchEntryAt(c599, h, l);
+          const fromState = touchEntryFromState(st as FadeState, h, l);
+          expect(fromState, `${w.name} bar ${j} H ${h} L ${l}`).toEqual(direct);
+          // and both as the design's sentences say it
+          expect(direct).toEqual(byTheSentences(c599, h, l, FADE_SHARE));
+          // toEqual holds numbers with Object.is: the same doubles, bit for bit; said once more for the line
+          if (direct.entry !== null) {
+            expect(Object.is(fromState.entry?.z.m, direct.entry.z.m)).toBe(true);
+            expect(Object.is(fromState.entry?.share0, direct.entry.share0)).toBe(true);
+            entries++;
+            if (direct.entry.zside === "top") tops++;
+            else bottoms++;
+          }
+          compared++;
+        }
+      }
+    }
+    expect(compared).toBeGreaterThan(20000);
+    // the walks do reach the pane's edges, on both sides
+    expect(entries).toBeGreaterThan(200);
+    expect(tops).toBeGreaterThan(50);
+    expect(bottoms).toBeGreaterThan(50);
+  }, SLOW);
+
+  it("the state is the ride's state of the same 599 closes and Zp's flags at 100% (zoneAt at 598)", () => {
+    for (const w of WALKS) {
+      for (let j = C; j < w.bars.length; j += 37) {
+        const c599 = w.closes.slice(j - C, j);
+        const st = fadeStateOf(c599) as FadeState;
+        const ride = rideStateOf(c599);
+        expect({ e12: st.e12, e26: st.e26, sig: st.sig, top119: st.top119, bottom119: st.bottom119 }).toEqual(ride);
+        // Zp does not depend on the newest close: any x in the forming slot gives the same
+        for (const x of [c599[C - 1], 0, 1e6]) {
+          const zp = closeZonesAt([...c599, x])?.zp;
+          expect(zp).toBeDefined();
+          expect(st.zpTop).toBe(atShare(zp!, "top", FADE_SHARE));
+          expect(st.zpBottom).toBe(atShare(zp!, "bottom", FADE_SHARE));
+        }
+      }
+    }
+  });
+
+  it("of more closes the newest 599 are taken (both ways)", () => {
+    const w = WALKS[1];
+    for (const j of [700, 900, 1200]) {
+      const b = w.bars[j];
+      const all = w.closes.slice(0, j);
+      const c599 = w.closes.slice(j - C, j);
+      expect(touchEntryAt(all, b.high, b.low)).toEqual(touchEntryAt(c599, b.high, b.low));
+      expect(fadeStateOf(all)).toEqual(fadeStateOf(c599));
+      // a close older than the newest 599 is not read at all
+      expect(touchEntryAt([NaN, ...all.slice(1)], b.high, b.low)).toEqual(touchEntryAt(c599, b.high, b.low));
+      expect(fadeStateOf([NaN, ...all.slice(1)])).toEqual(fadeStateOf(c599));
+    }
+  });
+});
+
+// ---- 2. H = L = the close is the close rule ---------------------------------------------------
+
+describe("v55 with H = L = the bar's close the touch rule is the close rule (closeEntryAt) bit for bit", () => {
+  it("on every bar of every walk, at 100% and at other shares", () => {
+    let entries = 0;
+    for (const w of WALKS) {
+      for (let j = C; j < w.bars.length; j++) {
+        const c599 = w.closes.slice(j - C, j);
+        const close = w.closes[j];
+        const c600 = [...c599, close];
+        const t = touchEntryAt(c599, close, close);
+        expect(t.both).toBe(false);
+        expect(t.entry, `${w.name} bar ${j}`).toEqual(withoutZp(fadeCloseEntryAt(c600)));
+        if (t.entry !== null) entries++;
+        if (j % 7 === 0) {
+          for (const s of [0.9, 0.95, 0.96]) expect(touchEntryAt(c599, close, close, s)).toEqual({ entry: withoutZp(closeEntryAt(c600, s)), both: false });
+        }
+        if (j % 3 === 0) {
+          const st = fadeStateOf(c599) as FadeState;
+          expect(touchEntryFromState(st, close, close).entry).toEqual(withoutZp(fadeCloseEntryAt(c600)));
+        }
+      }
+    }
+    expect(entries).toBeGreaterThan(50);
+  }, SLOW);
+
+  it("every close-rule entry is a touch entry with the bar's high and low (the close lies between them)", () => {
+    let seen = 0;
+    for (const w of WALKS) {
+      for (let j = C; j < w.bars.length; j++) {
+        const c600 = w.closes.slice(j - C, j + 1);
+        const e = fadeCloseEntryAt(c600);
+        if (e === null) continue;
+        const b = w.bars[j];
+        const t = touchEntryAt(c600.slice(0, C), b.high, b.low);
+        // the touch by the high (low) reaches at least as far as the close's
+        expect(t.both || t.entry?.side === e.side, `${w.name} bar ${j}`).toBe(true);
+        seen++;
+      }
+    }
+    expect(seen).toBeGreaterThan(50);
+  }, SLOW);
+});
+
+// ---- 3. both sides ----------------------------------------------------------------------------
+
+describe("v55 both sides at once: no entry, both = true, never thrown", () => {
+  it("a very wide bar (the high far above, the low far below) after a close at neither edge", () => {
+    let both = 0;
+    for (const w of WALKS) {
+      for (let j = C; j < w.bars.length; j += 11) {
+        const c599 = w.closes.slice(j - C, j);
+        const st = fadeStateOf(c599) as FadeState;
+        if (st.zpTop || st.zpBottom) continue;
+        const last = c599[C - 1];
+        const h = last * 1.5;
+        const l = last * 0.5;
+        const t = touchEntryAt(c599, h, l);
+        expect(t).toEqual({ entry: null, both: true });
+        expect(touchEntryFromState(st, h, l)).toEqual({ entry: null, both: true });
+        // each side alone is an entry (a bar that went only up, or only down, as far)
+        expect(touchEntryAt(c599, h, h).entry?.side).toBe("SELL");
+        expect(touchEntryAt(c599, l, l).entry?.side).toBe("BUY");
+        both++;
+      }
+    }
+    expect(both).toBeGreaterThan(100);
+  });
+
+  it("the bar before at the top edge: a wide bar is a BUY only (the top is not re-armed)", () => {
+    let seen = 0;
+    for (const w of WALKS) {
+      for (let j = C; j < w.bars.length; j++) {
+        const c599 = w.closes.slice(j - C, j);
+        const st = fadeStateOf(c599) as FadeState;
+        if (!st.zpTop) continue;
+        const last = c599[C - 1];
+        expect(touchEntryAt(c599, last * 1.5, last * 0.5)).toMatchObject({ both: false, entry: { side: "BUY", zside: "bottom" } });
+        expect(touchEntryAt(c599, last * 1.5, last).entry).toBeNull();
+        seen++;
+      }
+    }
+    expect(seen).toBeGreaterThan(5);
+  });
+});
+
+// ---- 4. nothing to judge -----------------------------------------------------------------------
+
+describe("v55 fewer than 599 closes, or a value that is no number: no entry", () => {
+  it("598 closes, none, or a gap", () => {
+    const w = WALKS[0];
+    const c599 = w.closes.slice(300, 300 + C);
+    const last = c599[C - 1];
+    const none = { entry: null, both: false };
+    expect(touchEntryAt(c599.slice(1), last * 1.5, last * 0.5)).toEqual(none);
+    expect(touchEntryAt([], 1, 1)).toEqual(none);
+    expect(fadeStateOf(c599.slice(1))).toBeNull();
+    expect(fadeStateOf([])).toBeNull();
+    for (const bad of [NaN, Infinity, -Infinity, null as unknown as number, undefined as unknown as number]) {
+      for (const at of [0, 300, C - 1]) {
+        const c = [...c599];
+        c[at] = bad;
+        expect(touchEntryAt(c, last * 1.5, last * 0.5)).toEqual(none);
+        expect(fadeStateOf(c)).toBeNull();
+      }
+      expect(touchEntryAt(c599, bad, last)).toEqual(none);
+      expect(touchEntryAt(c599, last, bad)).toEqual(none);
+      const st = fadeStateOf(c599) as FadeState;
+      expect(touchEntryFromState(st, bad, last)).toEqual(none);
+      expect(touchEntryFromState(st, last, bad)).toEqual(none);
+    }
+  });
+
+  it("a share outside (0, 1] throws, as closeEntryAt does", () => {
+    const c599 = WALKS[0].closes.slice(0, C);
+    expect(() => touchEntryAt(c599, 1, 1, 0)).toThrow(RangeError);
+    expect(() => touchEntryAt(c599, 1, 1, 1.01)).toThrow(RangeError);
+  });
+});
+
+// ---- 5. monotone in the price -------------------------------------------------------------------
+
+describe("v55 the decision is monotone in the price", () => {
+  it("the line at the top for x stays at it for any higher x; at the bottom for x, for any lower x", () => {
+    let flips = 0;
+    for (const w of WALKS) {
+      for (let j = C; j < w.bars.length; j += 23) {
+        const c599 = w.closes.slice(j - C, j);
+        const st = fadeStateOf(c599) as FadeState;
+        const last = c599[C - 1];
+        const xs: number[] = [];
+        for (let k = -60; k <= 60; k++) xs.push(last * (1 + k * 0.0005));
+        let wasTop = false;
+        let wasBottom = true;
+        for (const x of xs) {
+          const z = rideLineAt(st, x);
+          const top = atShare(z, "top", FADE_SHARE);
+          const bottom = atShare(z, "bottom", FADE_SHARE);
+          // once at the top, at the top from there up; once off the bottom, off it from there up
+          if (wasTop) expect(top, `${w.name} bar ${j} x ${x}`).toBe(true);
+          if (!wasBottom) expect(bottom, `${w.name} bar ${j} x ${x}`).toBe(false);
+          if (top && !wasTop) flips++;
+          wasTop = top;
+          wasBottom = bottom;
+        }
+      }
+    }
+    expect(flips).toBeGreaterThan(50);
+  }, SLOW);
+
+  it("a touch by the high so far stays a touch as the high rises (the low alike as it falls)", () => {
+    let seen = 0;
+    for (const w of WALKS) {
+      for (let j = C; j < w.bars.length; j++) {
+        const c599 = w.closes.slice(j - C, j);
+        const b = w.bars[j];
+        const t = touchEntryAt(c599, b.high, b.low);
+        if (t.entry === null) continue;
+        const st = fadeStateOf(c599) as FadeState;
+        for (const k of [1.0001, 1.001, 1.01]) {
+          const h = t.entry.zside === "top" ? b.high * k : b.high;
+          const l = t.entry.zside === "bottom" ? b.low / k : b.low;
+          const later = touchEntryFromState(st, h, l);
+          expect(later.both || later.entry?.side === t.entry.side, `${w.name} bar ${j}`).toBe(true);
+        }
+        seen++;
+      }
+    }
+    expect(seen).toBeGreaterThan(100);
+  }, SLOW);
+});
+
+// ---- 6. the state's row -------------------------------------------------------------------------
+
+describe("v55 the state's row (public.macd_fade_state) read back", () => {
+  it("fadeStateRow then fadeStateFrom gives the state back; a JSON round trip too (the doubles as text)", () => {
+    for (const w of WALKS) {
+      const st = fadeStateOf(w.closes.slice(100, 100 + C)) as FadeState;
+      const row = fadeStateRow(st);
+      expect(Object.keys(row).sort()).toEqual(["bottom119", "e12", "e26", "sig", "top119", "zp_bottom", "zp_top"]);
+      expect(fadeStateFrom(row)).toEqual(st);
+      expect(fadeStateFrom(JSON.parse(JSON.stringify({ pair: "USD/JPY", interval: "1h", bar_time: "2026-12-18T00:00:00+00:00", ...row })))).toEqual(st);
+    }
+  });
+
+  it("a row that is not one gives null", () => {
+    const st = fadeStateOf(WALKS[0].closes.slice(0, C)) as FadeState;
+    const row = fadeStateRow(st);
+    expect(fadeStateFrom(null)).toBeNull();
+    expect(fadeStateFrom("x")).toBeNull();
+    expect(fadeStateFrom({ ...row, e12: "1.5" })).toBeNull();
+    expect(fadeStateFrom({ ...row, sig: NaN })).toBeNull();
+    expect(fadeStateFrom({ ...row, top119: -0.1 })).toBeNull();
+    expect(fadeStateFrom({ ...row, bottom119: 0.1 })).toBeNull();
+    expect(fadeStateFrom({ ...row, zp_top: "false" })).toBeNull();
+    const { zp_bottom: _gone, ...noFlag } = row;
+    expect(fadeStateFrom(noFlag)).toBeNull();
+  });
+});

@@ -138,7 +138,18 @@ import { KLINE_DIRECT_BUDGET_MS, KLINE_DIRECT_TRIES, isKlineDirectChart, keptInd
 // code research/macdfade-prod-check.ts holds to the study's entries (v41: at
 // a closed bar of each pair's own chart, 15-minute or 1-hour). (#397: v39's
 // ride, _shared/macd-ride.ts, is no longer imported here)
-import { fadeCloseEntryAt } from "../_shared/macd-fade.ts";
+// v55 (the owner, 2026-12-17): the fade judged while the bar forms, the touch rule (_shared/macd-fade-touch.ts): the
+// close rule (fadeCloseEntryAt) is no longer what the run mails, and the forming bar's state is kept a bar at a time
+// in public.macd_fade_state
+import {
+  FADE_TOUCH_FROM_MS,
+  type FadeState,
+  fadeStateFrom,
+  fadeStateOf,
+  fadeStateRow,
+  touchEntryAt,
+  touchEntryFromState,
+} from "../_shared/macd-fade-touch.ts";
 import {
   GOLD,
   GOLD_BARS,
@@ -168,11 +179,11 @@ import {
   isListedStock,
   isStockmacdChart,
   stockBarsOf,
-  stockCloseDue,
-  stockFadeClose,
   stockNameClean,
   stockNoteDue,
-  stockSweepOf,
+  stockTouchAt,
+  stockTouchDue,
+  stockTouchOf,
   stockmacdChartOf,
   type StockBar,
 } from "./stocks.ts";
@@ -634,7 +645,67 @@ import type { Candle } from "../analyze/indicators.ts";
 // not there yet), and gold's 1-hour chart read only while another rule follows it (counted from the code, not
 // measured). The five pairs (every '1h' mail byte for byte as in v51 to v53) and the shares as in v53. Nothing is
 // measured on gold's 30-minute chart. The other rules are as they were.
-const FUNCTION_VERSION = "signal-alerts-v54-2026-12-11";
+// v55 (the owner, 2026-12-17: 「メールの判断、足確定してからじゃなくて、足が 100% に届いた時点でメールちょうだい。足確定して
+// からじゃなくて、すべてそれに変えて。」, not measured first, as CLAUDE.md says): every MACD fade email in force (the five
+// pairs on GMO's 1-hour bars, gold on Twelve Data's 1-hour bars, every share on Yahoo's 1-hour bars) is sent the
+// moment the MACD line is seen at the pane's edge (100%) DURING the bar, without waiting for the bar to close: the
+// touch rule (_shared/macd-fade-touch.ts). For bar n: the line with the bar's high so far as its close at the pane's
+// top (a SELL), or with its low so far at the bottom (a BUY), the bar before having CLOSED not at that edge (Zp, as the
+// close rule had it); with the high and the low equal to the close it is v49 to v54's close rule bit for bit. Both
+// sides at once (a very wide bar): no mail. The mail goes once a bar a side a follower (the claim's key) and one side
+// a bar (mailRide); a bar that touched the edge and closed off it lets the next bar mail again. Only bars that opened
+// at or after FADE_TOUCH_FROM_MS are judged (2026-12-17 21:00 UTC; v54 judged the earlier ones at their close). The
+// ids are new so a touch row is never a close row: macdx_12_26_9_w600_1h_fade100of120_in_v16 (the five pairs and
+// gold, a row's pair telling them apart), stockmacd_12_26_9_w600_1h_fade100of120_in_v10 (the shares).
+// A row's bar_time is the bar's open and its closed_at the moment the touch was seen (the run's clock, as the sharp
+// rise's), its entry the price then; no stop, no target.
+//   The five pairs: at the reads right after a close (minutes 0, 3 and 5, as before) the closed bars are read whole;
+// the STATE of the bar now forming (_shared/macd-fade-touch.ts fadeStateOf: the EMAs and the signal line at the bar
+// before, the pane's edges over the 119 bars before, and whether the bar before closed at either edge) is written to
+// public.macd_fade_state (migrations/20261217120000_macd_fade_state.sql) and kept by the instance, and the bar that
+// closed is judged once more by the touch rule with its final high and low (the CATCH-UP: a touch in its last minute
+// is seen after its close; priced at its bid close for a SELL and ask close for a BUY, as v54's). EVERY minute
+// (fadeTouchRead) each followed pair's forming 1-hour bar is read from GMO's newest file, BID and ASK (the read the
+// sharp rise makes, shared: formingQuotes), its mid high and low so far rounded as the chart draws them, judged
+// against the state (one row of some 200 bytes, or the instance's copy) and priced at the bar's latest bid (SELL) or
+// ask (BUY) in that file (a few seconds old at most, through GMO's CDN; not measured).
+//   Gold, on its 1-hour bars (the owner, 2026-12-17: 「金は1時間足で判断して」, not measured first, as CLAUDE.md says;
+// v55 was first built with gold on its 30-minute bars, as v54 had it, and moved before the release; indicators.ts
+// MACDH_INTERVAL_OF "1h", v48's and v54's GOLD_MACDH_CHART gone again as in v50): at the Twelve Data reads after each
+// hourly close (1 to 30 minutes after it, freshFor("1h"), the stored row live_chart_fallback XAU/USD '1h' first, as v50
+// to v53 read it) the state of the bar now forming is written and the closed bar caught up with Twelve Data's high and
+// low (priced at its close); EVERY minute its forming 1-hour bar is made of the minutes recorded from Swissquote's
+// prices since the hour opened (public.gold_tick_bars, the mids, as the sharp rise's goldHourBar; on the grid of the
+// phase Twelve Data's 1-hour bars were seen on, twelvePhaseOf, 0 until seen; no Twelve Data credit is added), judged
+// against the state and priced at the newest minute's close (one price, no separate bid and ask). The two feeds differ
+// (Twelve Data's closes, Swissquote's mids): how far has not been checked. Gold's 30-minute emails stop (a move, not a
+// second stream). Its follows are its '1h' 'macdx' rows (a twin of its '30min' row is added by hand before the
+// release; the '30min' row stays, unread for the fade). Twelve Data: about one read an hourly close while gold's
+// 1-hour chart is followed, fewer than v54's one a half-hour close (counted from the code, not measured).
+//   No state for the forming bar (neither the instance's copy nor the table's row): the minute check makes it itself
+// (fadeStateMade, design section 11), at most once a bar an instance by a read of its own: a pair's chart read whole
+// (this run's read after the close when there is one, else, once the reads after the close are over for the bar
+// (minute 6 on), preload and fetchLiveQuotes with the hole guard), gold's stored Twelve Data row (fetched at or after
+// the bar's open; read past the Twelve Data loop's window only). The bars are taken only when the newest closed bar is
+// the one right before the forming bar, or, for a pair, only the market's closed time lies between them (the weekend;
+// gold's must be the bar right before, Twelve Data returning a bar for every hour of its week, its daily break
+// included), so no state is made a bar short. So the week's first bar of a pair (opened Sunday 22:00 UTC, with no bar closed at 21:00 for the
+// reads at minutes 0, 3 and 5 to judge) is judged while it forms once its state is made (from this run's read at
+// minute 0, the Friday 20:00 bar the newest closed one), and an hour whose reads after the close all failed is judged
+// from the first minute after them whose own read works.
+//   The shares: read every minute of the session (stocks.ts stockTouchDue: Tokyo 9:00-11:30 and 12:30-15:30, New York
+// 9:30-16:00, 13:00 on the US early closes) and 30 minutes after each segment (STOCK_TOUCH_TAIL_MS; Yahoo's Tokyo
+// prices come some 15 minutes late; the catch-up of the segment's last bar: 20 minutes as first built left Tokyo's
+// 11:00 and 15:00 bars, which reach Yahoo some 15.5 minutes after their end, 4 to 5 minutes of reads; 30 leave about
+// 15), at most once in 50 seconds a share, oldest read first, within the run's 29 seconds as before. Each read judges
+// the bar forming (its high and low so far; priced at Yahoo's latest price, its close so far) and catches up the
+// newest closed bar while it is fresh (its final high and low, priced at its close), each against the closed bars
+// before it (stocks.ts stockTouchOf, stockTouchAt: no state, each read brings the bars). So Yahoo is read about once
+// a minute a share through the session (at most some 390 reads a Tokyo share a weekday, some 420 a New York share),
+// not only after each close as in v54 (counted from the code, not measured).
+//   Each new path is in its own try / catch: nothing of it can cost another rule, chart or share its mail. Nothing of
+// the touch rule has been measured. The other rules are as they were.
+const FUNCTION_VERSION = "signal-alerts-v55-2026-12-17";
 
 const MIN = 60_000;
 // What one sweep may spend on the feed before it stops starting new charts
@@ -723,6 +794,22 @@ const spikeRangeMemo = new Map<string, JsonRecord>();
 const SPIKE_RANGE_MEMO_MAX = 500;
 // (#397: v39 kept each forming 1-hour bar's MACD ride state here, a copy of
 // its row in public.macd_ride_state; v40's fade keeps nothing between runs)
+// v55: each forming bar's fade state this instance made or read
+// (`${pair}|${interval}|${open}`), a copy of its row in public.macd_fade_state,
+// so that the minute's touch check reads the table once a bar an instance at
+// most; and the touches whose mail is done (`${pair}|${interval}|${open}|${side}`:
+// a row made or there for it and no follower left by a failed lookup), so that
+// later minutes of the bar do not read signal_alerts for it again
+const fadeStateMemo = new Map<string, FadeState>();
+const FADE_STATE_MEMO_MAX = 200;
+const fadeTouchDone = new Set<string>();
+const FADE_TOUCH_DONE_MAX = 2000;
+// v55 (design section 11): the forming bars (`${pair}|${interval}|${open}`) whose
+// state the minute check tried to make by a read of its own (fadeStateMade: a
+// pair's chart read whole from GMO, gold's stored Twelve Data row), so that it
+// is tried at most once a bar an instance, whatever came of it
+const fadeStateTried = new Set<string>();
+const FADE_STATE_TRIED_MAX = 500;
 // when each Twelve Data chart was last read here (besides the stored row's
 // time, which twelveReadDue goes by: this holds when storing it failed)
 const twelveReadAt = new Map<string, number>();
@@ -744,8 +831,10 @@ let goldTicksMinute: number | null = null;
 // instance; and a "stocks" run not joined by the next one (#397: a bar is
 // held judged, and its close done, only once the MACD email's work on it
 // left nothing to try again; v40: the fade's, which keeps nothing in a table)
+// v55: stockDone (the close done, the gate of v40 to v54's reads) is gone: a
+// share is read every minute of its session (stocks.ts stockTouchDue), and
+// stockJudged is the newest closed bar the touch rule's catch-up judged
 const stockJudged = new Map<string, number>();
-const stockDone = new Map<string, number>();
 const stockReadAt = new Map<string, number>();
 let stockSweepRunning = false;
 // Resend allows two requests a second
@@ -1300,6 +1389,69 @@ Deno.serve(async (req: Request) => {
       // end as no_price)
       const fadeQuotes = new Map<string, QuoteCandle[]>();
 
+      // v55 (_shared/macd-fade-touch.ts): the fade state of a forming bar (its open `openMs`), kept by this instance
+      // (fadeStateMemo, at most FADE_STATE_MEMO_MAX bars, cleared when full)
+      const rememberFadeState = (pair: string, interval: string, openMs: number, state: FadeState) => {
+        if (fadeStateMemo.size >= FADE_STATE_MEMO_MAX) fadeStateMemo.clear();
+        fadeStateMemo.set(`${pair}|${interval}|${openMs}`, state);
+      };
+      // v55: the state written to public.macd_fade_state (upserted on pair, interval, bar_time; `closesTo` the open of
+      // the newest closed bar it was made from), and the pair's rows of the chart over three days old dropped, as the
+      // sharp rise's ranges are. Never throws: "stored", or "store_failed" (logged without its URL; the instance's
+      // copy stands, and a later close's read writes the row again)
+      const keepFadeState = async (pair: string, interval: string, openMs: number, closesTo: number, state: FadeState): Promise<string> => {
+        try {
+          const res = await rest("macd_fade_state?on_conflict=pair,interval,bar_time", {
+            method: "POST",
+            headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+            body: JSON.stringify({
+              pair,
+              interval,
+              bar_time: isoOf(openMs),
+              closes_to: isoOf(closesTo),
+              ...fadeStateRow(state),
+              computed_at: new Date().toISOString(),
+            }),
+          });
+          if (!res.ok) {
+            console.error("fade state store failed:", pair, interval, res.status, await res.text().catch(() => ""));
+            return "store_failed";
+          }
+          await res.body?.cancel();
+          const old = await rest(`macd_fade_state?pair=eq.${enc(pair)}&interval=eq.${enc(interval)}&bar_time=lt.${enc(isoOf(openMs - 72 * HOUR))}`, {
+            method: "DELETE",
+            headers: { Prefer: "return=minimal" },
+          });
+          if (!old.ok) console.error("fade state clean failed:", pair, interval, old.status, await old.text().catch(() => ""));
+          else await old.body?.cancel();
+          return "stored";
+        } catch (err) {
+          console.error("fade state store failed:", pair, interval, errText(err));
+          return "store_failed";
+        }
+      };
+      // v55: the state of the bar opened at `openMs`: this instance's copy, else its row of public.macd_fade_state (one
+      // small row; kept by the instance once read). `error` when the table could not be read; state null with no row
+      // ("no_state": no close's read wrote it) or a row that is not one ("bad_state")
+      const readFadeState = async (pair: string, interval: string, openMs: number): Promise<{ state: FadeState | null; why: string | null; error?: string }> => {
+        const memo = fadeStateMemo.get(`${pair}|${interval}|${openMs}`);
+        if (memo) return { state: memo, why: null };
+        const res = await rest(
+          `macd_fade_state?pair=eq.${enc(pair)}&interval=eq.${enc(interval)}&bar_time=eq.${enc(isoOf(openMs))}&select=e12,e26,sig,top119,bottom119,zp_top,zp_bottom`,
+        );
+        const rows: unknown = res.ok ? await res.json().catch(() => null) : null;
+        if (!res.ok) await res.body?.cancel();
+        if (!Array.isArray(rows)) {
+          console.error("fade state read failed:", pair, interval, res.status);
+          return { state: null, why: null, error: `state_unread_${res.status}` };
+        }
+        if (rows.length === 0) return { state: null, why: "no_state" };
+        const state = fadeStateFrom(rows[0]);
+        if (state === null) return { state: null, why: "bad_state" };
+        rememberFadeState(pair, interval, openMs, state);
+        return { state, why: null };
+      };
+
       // v40 (docs §8.155; research/macdfade1h-prod-spec.md 3.2): the MACD fade
       // on the chart of the five pairs and gold the rule is offered on (v40:
       // the 1-hour chart; v41: each pair's own chart, isMacdhChart through
@@ -1321,13 +1473,15 @@ Deno.serve(async (req: Request) => {
       // pair on one chart again, so this is v51's set of pairs. v54: gold on
       // '30min' only, the five pairs on '1h' (each pair on one chart): gold's
       // followers are its '30min' 'macdx' rows (its '1h' and '15min' rows are
-      // no 'macdx' charts, and the run's subscriptions leave them out)
+      // no 'macdx' charts, and the run's subscriptions leave them out). v55:
+      // gold on '1h' only again, as each of the five pairs: gold's followers
+      // are its '1h' 'macdx' rows (its '30min' row is no 'macdx' chart again)
       const fadeSubs = subs.filter((x) => x.rule === "macdx" && isMacdhChart(x.pair, x.interval));
       const fadeCharts = new Set(fadeSubs.map((x) => `${x.pair}|${x.interval}`));
       // At a close of the chart `interval` (v41: the pair's own, "15min" or
       // "1h"; v43: "5min" for the five pairs, "1h" for gold; v51: "1h" for
       // all six; v52: and "15min" for gold; v53: "1h" for all six again; v54:
-      // "1h" for the five pairs, "30min" for gold), with the chart's
+      // "1h" for the five pairs, "30min" for gold; v55: "1h" for all six again), with the chart's
       // closed bars in hand (`closed`, oldest first; `newest` the newest one's
       // open): (1) not fresh (it closed more than freshFor(interval) ago, or
       // not yet; a bar ends LIVE_STEP_MS[interval] after its open): nothing;
@@ -1350,35 +1504,64 @@ Deno.serve(async (req: Request) => {
       // already, and, when a follower left got none, why (a plan with no
       // alerts or a lookup that failed: tried again when the bar is judged
       // again)
+      // v55 (the owner, 2026-12-17: 「メールの判断、足確定してからじゃなくて、足が 100% に届いた時点でメールちょうだい。」,
+      // not measured first; _shared/macd-fade-touch.ts, the touch rule): at the close the bar is no longer judged by
+      // its close. Two things are done instead: (a) the STATE of the bar now forming (its open newest + step), made
+      // from the closed closes through `newest` (fadeStateOf), is kept by the instance at once (fadeStateMemo, for
+      // this run's minute check) and written to public.macd_fade_state after the catch-up (keepFadeState: a failure
+      // is logged and in the record, never thrown); (b) the CATCH-UP: the bar that closed, when fresh as before and
+      // opened at or after FADE_TOUCH_FROM_MS, judged by the touch rule with its final high and low (as the chart
+      // draws them) against the closed closes before it (touchEntryAt), so a touch in its last minute, which no
+      // minute's read saw while it formed, is mailed after its close; both sides at once: no mail (`both` in the
+      // record). Priced as before (a pair's bid close for a SELL and ask close for a BUY of this run's read; gold's
+      // close), the signal's closedAt the moment it was seen (this run's clock) and its barEnd the bar's end; mailed
+      // under the chart's v16 id to the followers who have no row for the bar yet (a touch the minute check mailed
+      // while the bar formed is that same row: nothing twice)
       const fadeAtClose = async (pair: string, interval: string, closed: Candle[], newest: number, out: { fade: JsonRecord; tags: string[]; unsent: string[] }) => {
         const gold = pair === GOLD;
         out.fade.fresh = false;
         out.fade.entry = null;
         out.fade.price = null;
         const step = LIVE_STEP_MS[interval];
-        const age = nowMs - (newest + step);
-        if (age < 0 || age > freshFor(interval)) {
-          // not fresh: nothing (spec 3.2 step 1)
-          return;
+        const closes = closed.map((c) => c.close);
+        // (a) the forming bar's state, kept by the instance now and written below whatever the catch-up does
+        const state = fadeStateOf(closes);
+        if (state !== null) rememberFadeState(pair, interval, newest + step, state);
+        try {
+          const age = nowMs - (newest + step);
+          if (age < 0 || age > freshFor(interval)) {
+            // not fresh: nothing (spec 3.2 step 1)
+            return;
+          }
+          out.fade.fresh = true;
+          // a bar opened before the switch: v54 judged it at its close, v55 never
+          if (newest < FADE_TOUCH_FROM_MS) {
+            out.fade.skipped = "before_touch_rule";
+            return;
+          }
+          const last = closed[closed.length - 1];
+          const touch = touchEntryAt(closes.slice(0, -1), last.high, last.low);
+          out.fade.touch = { high: last.high, low: last.low };
+          if (touch.both) out.fade.both = true;
+          const entry = touch.entry;
+          if (entry === null) return;
+          out.fade.entry = entry.side;
+          const quote = gold ? null : (fadeQuotes.get(`${pair}|${interval}`) ?? []).find((x) => Date.parse(x.datetime) === newest) ?? null;
+          const price = gold ? last.close : quote ? ridePaidAt(entry.side, quote) : Number.NaN;
+          if (!Number.isFinite(price)) {
+            out.fade.error = "no_price";
+            return;
+          }
+          out.fade.price = price;
+          const sig = fadeSignal("macdx", pair, interval, entry, { openMs: newest, closeMs: nowMs, barEndMs: newest + step, close: last.close, price });
+          const got = await mailRide(sig, fadeSubs, counts);
+          if (got.otherSide) out.fade.other_side = true;
+          if (got.made > 0) fired.push(sig);
+          if (got.made + got.had > 0) out.tags.push(rideSignalTag(sig));
+          if (got.why) out.unsent.push(got.why);
+        } finally {
+          out.fade.state = state === null ? "none" : await keepFadeState(pair, interval, newest + step, newest, state);
         }
-        out.fade.fresh = true;
-        const entry = fadeCloseEntryAt(closed.map((c) => c.close));
-        if (entry === null) return;
-        out.fade.entry = entry.side;
-        const last = closed[closed.length - 1];
-        const quote = gold ? null : (fadeQuotes.get(`${pair}|${interval}`) ?? []).find((x) => Date.parse(x.datetime) === newest) ?? null;
-        const price = gold ? last.close : quote ? ridePaidAt(entry.side, quote) : Number.NaN;
-        if (!Number.isFinite(price)) {
-          out.fade.error = "no_price";
-          return;
-        }
-        out.fade.price = price;
-        const sig = fadeSignal("macdx", pair, interval, entry, { openMs: newest, closeMs: newest + step, close: last.close, price });
-        const got = await mailRide(sig, fadeSubs, counts);
-        if (got.otherSide) out.fade.other_side = true;
-        if (got.made > 0) fired.push(sig);
-        if (got.made + got.had > 0) out.tags.push(rideSignalTag(sig));
-        if (got.why) out.unsent.push(got.why);
       };
 
       // #171: a chart's signals are mailed as soon as it is judged, before
@@ -1417,7 +1600,8 @@ Deno.serve(async (req: Request) => {
         // for another rule, is not fade-judged for a follower of gold's 1-hour
         // chart (nor the other way round). v53: gold's 15-minute chart is no
         // fade chart (isMacdhChart), whoever follows it. v54: nor is gold's
-        // 1-hour chart; gold's 30-minute chart is (read for its MACD only)
+        // 1-hour chart; gold's 30-minute chart is (read for its MACD only).
+        // v55: gold's 1-hour chart is again, its 30-minute chart no longer
         const said: { fade: JsonRecord; tags: string[]; unsent: string[] } = { fade: {}, tags: [], unsent: [] };
         const faded = isMacdhChart(pair, interval) && fadeCharts.has(`${pair}|${interval}`);
         if (faded) {
@@ -1437,7 +1621,8 @@ Deno.serve(async (req: Request) => {
           // close, gold as before; v52: gold's 15-minute chart each minute
           // until the next quarter-hour close, twelveCloseDue; v53: gold's
           // 1-hour chart only again; v54: gold's 30-minute chart each minute
-          // to 20 minutes after the close, twelveCloseDue). Judging again
+          // to 20 minutes after the close, twelveCloseDue; v55: gold's 1-hour
+          // chart again, each minute to 30 minutes after the close). Judging again
           // sends nothing twice: the
           // other rules' mails and the fade's are claimed by their rows. A
           // follower left without a mail (a lookup that failed) does not make
@@ -1640,6 +1825,254 @@ Deno.serve(async (req: Request) => {
         reads.push(await judge(c.pair, c.interval, closed, newest));
       }
 
+      // #397: what the sharp rise read of the hour now (v39's MACD ride read
+      // it too; v40's fade does not), each read once a run. A pair's: GMO's
+      // 1-hour read that holds its
+      // forming bar — the chart's own read when it was made above (hourQuotes),
+      // else the newest file alone (and the one before, while the bar that
+      // closed at its start is looked at), or the read the sharp rise's range
+      // was made from in this run; null when it could not be read. Gold's:
+      // its recorded minutes (public.gold_tick_bars, Swissquote's prices)
+      // from the first bar looked at on
+      // v55: moved up here from the sharp rise's part, unchanged but for gold's
+      // `from`: the MACD fade's minute check (fadeTouchRead, below) reads the
+      // forming 1-hour bar of a pair through formingQuotes too, so a pair
+      // followed under both is read from GMO once a run; gold's minutes are read
+      // once a run from the earlier of the two rules' first minutes (`from`: the
+      // sharp rise's first bar looked at, or the fade's forming bar's open: gold's
+      // 1-hour bar's, the sharp rise's hour when Twelve Data's phase is 0), a
+      // later call for a later `from` taking them from the same read
+      const formingReads = new Map<string, QuoteCandle[] | null>();
+      const formingQuotes = async (pair: string): Promise<QuoteCandle[] | null> => {
+        const own = hourQuotes.get(pair);
+        if (own) return own;
+        if (!formingReads.has(pair)) {
+          const got = await fetchLiveQuotes(pair, "1h", nowMs, deadline, chartFetcher(latestCloseMs("1h", nowMs), HOUR), spikeOpens.length);
+          formingReads.set(pair, got && got.length > 0 ? got : null);
+        }
+        return formingReads.get(pair) ?? null;
+      };
+      type GoldMinute = { minute: string; open: number; high: number; low: number; close: number };
+      let goldMinutesRead: { from: number; rows: GoldMinute[] } | null = null;
+      const goldMinutes = async (from: number = spikeOpens[0]): Promise<GoldMinute[]> => {
+        if (goldMinutesRead === null || goldMinutesRead.from > from) {
+          const rows = (await readRows(
+            `gold_tick_bars?minute=gte.${enc(isoOf(from))}&select=minute,open,high,low,close&order=minute.asc`,
+          ))
+            .filter((m) => typeof m.minute === "string")
+            .map((m) => ({ minute: m.minute as string, open: Number(m.open), high: Number(m.high), low: Number(m.low), close: Number(m.close) }));
+          goldMinutesRead = { from, rows };
+        }
+        return goldMinutesRead.rows.filter((m) => Date.parse(m.minute) >= from);
+      };
+
+      // v55 (the owner, 2026-12-17: 「メールの判断、足確定してからじゃなくて、足が 100% に届いた時点でメールちょうだい。…すべて
+      // それに変えて。」, not measured first, as CLAUDE.md says; _shared/macd-fade-touch.ts, the touch rule): the MACD fade
+      // judged every minute on the bar now forming, for each fade chart somebody follows (fadeCharts: the five pairs'
+      // 1-hour chart and gold's, gold's on its 30-minute chart as first built). The bar: a pair's opened at the hour (its
+      // open on the UTC grid), gold's on the 1-hour grid by the phase its Twelve Data bars were seen on (twelvePhaseOf, 0
+      // until seen; the minutes recorded since the hour opened when it is 0). Nothing before
+      // FADE_TOUCH_FROM_MS. Its state (the 599 closed closes before it, as one row: readFadeState) is this instance's
+      // copy or the row the close's reads wrote, else the one fadeStateMade makes (design section 11: the week's first
+      // bar, an hour whose reads after the close all failed, gold's bar while Twelve Data's closed bar is not in);
+      // without any nothing is judged this minute ("no_state", and `fallback` says why none was made: for gold the
+      // minute or so after a close before Twelve Data's bar is read, a touch then being seen at a later minute by the
+      // bar's high and low so far). The record says where the state came from (state_from: memo, read, computed or
+      // none; state_store the write of one computed here). The bar
+      // so far: a pair's from GMO's newest 1-hour file, BID and ASK (formingQuotes: this run's whole read of the chart
+      // when it was made, else the newest file, shared with the sharp rise), its mid high and low rounded as the chart
+      // draws them (3 decimals on a yen pair, 5 on the others), priced at the bar's latest bid (SELL) or ask (BUY) there;
+      // gold's from the minutes recorded from Swissquote's prices in the bar (public.gold_tick_bars, mids; no Twelve
+      // Data credit), its high and low the minutes' extremes and its price the newest minute's close, rounded to 2
+      // decimals ("no_ticks" without a minute). touchEntryFromState judges it (bit for bit touchEntryAt on the closes).
+      // An entry is mailed (mailRide) as a signal of the bar's open, its closedAt this run's clock, its barEnd the
+      // bar's end, to the chart's followers who have no row for the bar yet; once the mail is done (a row made or
+      // there, no follower left by a failed lookup; or the other side's row there) later minutes of the bar skip the
+      // signal_alerts read for it (fadeTouchDone). The record: { pair, interval, touch: true, open, state: hit or miss,
+      // high, low, entry, price, signals, state_from } (skipped or error when nothing was judged). Each chart in its own try /
+      // catch, after every other chart's mails of this run's closes
+      // v55 (design section 11): the STATE FALLBACK. The state of the forming bar opened at `open` made in the minute
+      // check itself, when neither this instance nor public.macd_fade_state has it: the week's first bar of a pair
+      // (opened Sunday 22:00 UTC: no bar closed at 21:00, so the reads at minutes 0, 3 and 5 find none to judge and
+      // write no state), an hour whose reads after the close all failed, gold's bar before its closed bar was read from
+      // Twelve Data. The closed bars: a pair's 1-hour chart read whole as the reads after the close read it (this run's
+      // read when one was made, fadeQuotes; else, once the close's own reads of the bar are over (after minute 5 on
+      // the 1-hour chart), preload and fetchLiveQuotes with the hole guard, chartFetcher's `guard`: a read that lacks a
+      // kept day is not used); gold's stored Twelve Data row (this run's read of it, twelveStored, else the row read
+      // once the Twelve Data loop's window after the close is over), only when it was fetched at or after the bar's
+      // open. They are taken only when the newest closed bar is the one right before the forming bar, or, for a pair,
+      // every bar between them lies in the market's closed time (isPossiblyClosedFor: the weekend; gold's must be the
+      // bar right before, Twelve Data returning its daily break's bar too), so a state is never made a bar short (the
+      // close's bar not read yet). A read of its own is made at most once a bar an instance (fadeStateTried), within
+      // the run's deadline and GMO's pacing (paced). The state made is kept (rememberFadeState) and written
+      // (keepFadeState, never throws). Never throws: { state, why } with why the reason there is none
+      // ("close_due": the close's reads of the bar are due this minute and come first; "close_window": a pair's
+      // minute before the last of those reads; "tried"; "deadline";
+      // "maintenance"; "unavailable": no sound read; "stale_row": gold's row older than the bar; "bar_short": the
+      // bars end before the bar before; "short": fewer than 599 closes or a gap), and `stored` the write's outcome
+      const fadeStateMade = async (pair: string, interval: string, open: number): Promise<{ state: FadeState | null; why: string | null; stored?: string }> => {
+        const gold = pair === GOLD;
+        const step = LIVE_STEP_MS[interval];
+        const key = `${pair}|${interval}`;
+        const triedKey = `${key}|${open}`;
+        const ownRead = (): string | null => {
+          if (fadeStateTried.has(triedKey)) return "tried";
+          if (Date.now() > deadline) return "deadline";
+          if (fadeStateTried.size >= FADE_STATE_TRIED_MAX) fadeStateTried.clear();
+          fadeStateTried.add(triedKey);
+          return null;
+        };
+        let closed: Candle[];
+        if (gold) {
+          // this run's read of the stored row (or of Twelve Data); else, past the loop's window after the close (1 to
+          // freshFor(interval) minutes, minute 0 included: the Twelve Data loop reads the row then and writes the
+          // state), the row read once
+          let stored = twelveStored.get(key) ?? null;
+          if (stored === null) {
+            if (nowMs - open <= freshFor(interval)) return { state: null, why: "close_due" };
+            const no = ownRead();
+            if (no !== null) return { state: null, why: no };
+            const rows = await readRows(`live_chart_fallback?pair=eq.${enc(pair)}&interval=eq.${enc(interval)}&select=bars,fetched_at`);
+            stored = rows.length > 0 && Array.isArray(rows[0].bars) && typeof rows[0].fetched_at === "string"
+              ? { bars: rows[0].bars as Candle[], fetchedAt: rows[0].fetched_at as string }
+              : null;
+            if (stored === null) return { state: null, why: "unavailable" };
+          }
+          if (!(Date.parse(stored.fetchedAt) >= open)) return { state: null, why: "stale_row" };
+          closed = historyOfBars(pair, interval, stored.bars, nowMs, stored.fetchedAt).candles;
+        } else {
+          let quotes = fadeQuotes.get(key) ?? null;
+          if (quotes === null) {
+            // the reads after the close (gmoIntervalsDue: minutes 0, 3 and 5 on the 1-hour chart) read it whole
+            // and write the state; a read of its own only in the other minutes
+            if (gmoDue.includes(interval)) return { state: null, why: "close_due" };
+            // nor before the last of them (minute 5 on the 1-hour chart): GMO's newest file can be a few minutes
+            // behind just after the close, and the one try of a bar spent then would leave the bar unjudged by this
+            // instance once the reads at minutes 3 and 5 had failed too (the review of 2026-12-17; macdxNotes [12]: the
+            // one read again after those reads)
+            let lastDue = 0;
+            for (let m = 1; m < 10 && m * 60_000 < step; m++) if (gmoIntervalsDue(open + m * 60_000).includes(interval)) lastDue = m;
+            if (nowMs - open < (lastDue + 1) * 60_000) return { state: null, why: "close_window" };
+            if (maintenance) return { state: null, why: "maintenance" };
+            const no = ownRead();
+            if (no !== null) return { state: null, why: no };
+            await preload(pair, interval);
+            const holes = files.hole;
+            const got = await fetchLiveQuotes(pair, interval, nowMs, deadline, chartFetcher(latestCloseMs(interval, nowMs), step, true), HISTORY_BARS + 1);
+            if (!got || got.length === 0 || files.hole > holes) return { state: null, why: maintenance ? "maintenance" : "unavailable" };
+            quotes = got;
+            // this run's read of the chart, as the reads after the close keep it (the forming bar and the sharp rise
+            // take it from here: no second read of GMO's newest file)
+            fadeQuotes.set(key, quotes);
+            if (interval === "1h") hourQuotes.set(pair, quotes);
+          }
+          closed = historyRead(pair, interval, quotes, nowMs).candles;
+        }
+        const newest = closed.length > 0 ? barOpenMs(closed[closed.length - 1].datetime) : Number.NaN;
+        // the newest closed bar right before the forming one, or (a pair's) only closed time between them. Gold's must
+        // be the bar right before it: Twelve Data returns a bar for every hour from Sunday 17:00 UTC to Friday 21:00
+        // UTC, gold's daily break and the hours before Sunday's open included (docs/OPERATIONS.md, macdxNotes [13]), so
+        // a bar missing there is a read made before the bar was in, not closed time, and a state made across it would
+        // be a bar short of the chart's and the close's (the review of 2026-12-17)
+        let fits = Number.isFinite(newest) && newest < open;
+        if (gold) fits = fits && newest === open - step;
+        else for (let t = newest + step; fits && t < open; t += step) if (!isPossiblyClosedFor(pair, t)) fits = false;
+        if (!fits) return { state: null, why: "bar_short" };
+        const state = fadeStateOf(closed.map((c) => c.close));
+        if (state === null) return { state: null, why: "short" };
+        rememberFadeState(pair, interval, open, state);
+        return { state, why: null, stored: await keepFadeState(pair, interval, open, newest, state) };
+      };
+      const fadeTouchRead = async (pair: string, interval: string): Promise<JsonRecord> => {
+        const gold = pair === GOLD;
+        const step = LIVE_STEP_MS[interval];
+        const key = `${pair}|${interval}`;
+        const phase = gold ? (twelvePhaseOf.get(key) ?? 0) : 0;
+        const open = Math.floor((nowMs - phase) / step) * step + phase;
+        const rec: JsonRecord = { pair, interval, touch: true, open: isoOf(open) };
+        if (open < FADE_TOUCH_FROM_MS) return { ...rec, skipped: "before_touch_rule" };
+        // the state: this instance's copy ("memo"), the table's row ("read"), else made here ("computed", the
+        // fallback above); "none" when there is none (`fallback` says why none was made)
+        const fromMemo = fadeStateMemo.has(`${key}|${open}`);
+        const got = await readFadeState(pair, interval, open);
+        if (got.error !== undefined) return { ...rec, state_from: "none", error: got.error };
+        let state = got.state;
+        rec.state_from = state === null ? "none" : fromMemo ? "memo" : "read";
+        if (state === null) {
+          const made = await fadeStateMade(pair, interval, open);
+          if (made.state === null) return { ...rec, skipped: got.why ?? "no_state", fallback: made.why };
+          state = made.state;
+          rec.state_from = "computed";
+          if (made.stored !== undefined) rec.state_store = made.stored;
+        }
+        let high: number;
+        let low: number;
+        let close: number;
+        let quote: QuoteCandle | null = null;
+        if (gold) {
+          const minutes = (await goldMinutes(Math.min(spikeOpens[0], open))).filter((m) => {
+            const t = Date.parse(m.minute);
+            return t >= open && t < open + step && [m.high, m.low, m.close].every((v) => Number.isFinite(v));
+          });
+          if (minutes.length === 0) return { ...rec, skipped: "no_ticks" };
+          const r2 = (v: number) => Number(v.toFixed(2));
+          high = r2(Math.max(...minutes.map((m) => m.high)));
+          low = r2(Math.min(...minutes.map((m) => m.low)));
+          close = r2(minutes[minutes.length - 1].close);
+          rec.last_minute = minutes[minutes.length - 1].minute;
+        } else {
+          if (!hourQuotes.has(pair) && !formingReads.has(pair) && (Date.now() > deadline || maintenance)) {
+            return { ...rec, skipped: maintenance ? "maintenance" : "deadline" };
+          }
+          const quotes = await formingQuotes(pair);
+          if (!quotes || quotes.length === 0) return { ...rec, error: maintenance ? "maintenance" : "unavailable" };
+          const split = splitBars(quotes, interval, nowMs);
+          const f = split.forming;
+          if (!f || !split.formingQuote || barOpenMs(f.datetime) !== open) return { ...rec, skipped: "no_forming" };
+          quote = split.formingQuote;
+          const d = historyRead(pair, interval, quotes, nowMs).decimals;
+          const rd = (v: number) => Number(v.toFixed(d));
+          high = rd(f.high);
+          low = rd(f.low);
+          close = rd(f.close);
+        }
+        rec.high = high;
+        rec.low = low;
+        const touch = touchEntryFromState(state, high, low);
+        rec.state = touch.entry !== null ? "hit" : "miss";
+        if (touch.both) rec.both = true;
+        const entry = touch.entry;
+        if (entry === null) return rec;
+        rec.entry = entry.side;
+        // the price when seen: gold's newest minute's close; a pair's latest bid (SELL) or ask (BUY) of the bar
+        const price = gold ? close : ridePaidAt(entry.side, quote as QuoteCandle);
+        if (!Number.isFinite(price)) return { ...rec, error: "no_price" };
+        rec.price = price;
+        const sig = fadeSignal("macdx", pair, interval, entry, { openMs: open, closeMs: nowMs, barEndMs: open + step, close, price });
+        const doneKey = `${key}|${open}|${entry.side}`;
+        if (fadeTouchDone.has(doneKey)) return { ...rec, signals: [rideSignalTag(sig)], done: true };
+        const mailed = await mailRide(sig, fadeSubs, counts);
+        const signals: string[] = [];
+        if (mailed.otherSide) rec.other_side = true;
+        if (mailed.made > 0) fired.push(sig);
+        if (mailed.made + mailed.had > 0) signals.push(rideSignalTag(sig));
+        if (mailed.why) rec.unsent = mailed.why;
+        if (mailed.otherSide || (mailed.made + mailed.had > 0 && !mailed.why.includes("lookup_failed"))) {
+          if (fadeTouchDone.size >= FADE_TOUCH_DONE_MAX) fadeTouchDone.clear();
+          fadeTouchDone.add(doneKey);
+        }
+        return { ...rec, signals };
+      };
+      for (const c of [...fadeCharts]) {
+        const [pair, interval] = c.split("|");
+        try {
+          reads.push(await fadeTouchRead(pair, interval));
+        } catch (err) {
+          console.error("macdx touch failed:", pair, interval, errText(err));
+          reads.push({ pair, interval, touch: true, error: "failed" });
+        }
+      }
+
       // #395 (docs §8.138): a sharp rise or fall of the 1-hour bar, seen as it
       // forms. Every minute, each followed chart's forming bar and its newest
       // closed one (while it closed at most SPIKE_LATE_MS ago), each against
@@ -1658,34 +2091,6 @@ Deno.serve(async (req: Request) => {
       // so a follower a run failed on is mailed by a later run. Its failure
       // must never cost the others theirs
       const spikePairs = [...new Set(subs.filter((x) => x.rule === "spike").map((x) => x.pair))];
-      // #397: what the sharp rise read of the hour now (v39's MACD ride read
-      // it too; v40's fade does not), each read once a run. A pair's: GMO's
-      // 1-hour read that holds its
-      // forming bar — the chart's own read when it was made above (hourQuotes),
-      // else the newest file alone (and the one before, while the bar that
-      // closed at its start is looked at), or the read the sharp rise's range
-      // was made from in this run; null when it could not be read. Gold's:
-      // its recorded minutes (public.gold_tick_bars, Swissquote's prices)
-      // from the first bar looked at on
-      const formingReads = new Map<string, QuoteCandle[] | null>();
-      const formingQuotes = async (pair: string): Promise<QuoteCandle[] | null> => {
-        const own = hourQuotes.get(pair);
-        if (own) return own;
-        if (!formingReads.has(pair)) {
-          const got = await fetchLiveQuotes(pair, "1h", nowMs, deadline, chartFetcher(latestCloseMs("1h", nowMs), HOUR), spikeOpens.length);
-          formingReads.set(pair, got && got.length > 0 ? got : null);
-        }
-        return formingReads.get(pair) ?? null;
-      };
-      let goldMinutesRead: Array<{ minute: string; open: number; high: number; low: number; close: number }> | null = null;
-      const goldMinutes = async () => {
-        goldMinutesRead ??= (await readRows(
-          `gold_tick_bars?minute=gte.${enc(isoOf(spikeOpens[0]))}&select=minute,open,high,low,close&order=minute.asc`,
-        ))
-          .filter((m) => typeof m.minute === "string")
-          .map((m) => ({ minute: m.minute as string, open: Number(m.open), high: Number(m.high), low: Number(m.low), close: Number(m.close) }));
-        return goldMinutesRead;
-      };
       const spikeRead = async (pair: string): Promise<JsonRecord> => {
         const gold = pair === GOLD;
         if (!gold && !isGmoChartPair(pair)) return { pair, interval: "1h", spike: true, error: "not_offered" };
@@ -1889,7 +2294,8 @@ Deno.serve(async (req: Request) => {
 
       // (#397: v39's ride was looked at here each minute, its forming 1-hour
       // bar against 96%, and its email 2 sent; v40's fade reads and keeps
-      // nothing each minute)
+      // nothing each minute; v55's fade is looked at each minute above,
+      // fadeTouchRead, before the sharp rise)
 
       summary.reads = reads;
       summary.files = files;
@@ -2007,6 +2413,14 @@ Deno.serve(async (req: Request) => {
     // 4063.T's from v43 (Yahoo's `60m` over `1y`, in the half hour after each
     // of its 1-hour closes only); the budget, the order of the reads and the
     // '15min' follows are unchanged.
+    // v55 (the owner, 2026-12-17: 「メールの判断、足確定してからじゃなくて、足が 100% に届いた時点でメールちょうだい。」,
+    // not measured first; _shared/macd-fade-touch.ts, the touch rule): a share is read every minute of its session
+    // and 30 minutes after each segment (stocks.ts stockTouchDue, STOCK_TOUCH_TAIL_MS), at most once in 50 seconds in an instance, oldest
+    // read first, within the same budget; each read judges the bar forming (its high and low so far) and catches up
+    // the newest closed bar while it is fresh (its final high and low), each against the closed bars before it
+    // (stocks.ts stockTouchOf, stockTouchAt; stockTouch below), only bars opened at or after FADE_TOUCH_FROM_MS, and
+    // mails an entry under stockmacd_12_26_9_w600_1h_fade100of120_in_v10. stockDone is gone; stockJudged holds the
+    // newest closed bar caught up. The '15min' follows are unchanged. Nothing of it is measured.
     const stockSweep = async (): Promise<JsonRecord> => {
       const nowMs = Date.now();
       const summary: JsonRecord = { ok: true, mode: "stocks", version: FUNCTION_VERSION, email_configured: emailConfigured };
@@ -2090,28 +2504,49 @@ Deno.serve(async (req: Request) => {
       // none, why (a plan with no alerts or a lookup that failed: tried again
       // by the next run). Whether nothing is left to try again: no follower
       // was left without a mail.
-      const stockFade = async (sym: string, closed: StockBar[], newest: StockBar, out: { fade: JsonRecord; tags: string[]; unsent: string[] }): Promise<boolean> => {
-        out.fade.fresh = false;
+      // v55 (the owner, 2026-12-17: 「メールの判断、足確定してからじゃなくて、足が 100% に届いた時点でメールちょうだい。」, not
+      // measured first; _shared/macd-fade-touch.ts, the touch rule): one bar of a share judged by the touch rule — the
+      // bar forming (`bar` its high and low so far, `before` every closed bar) or the catch-up of the newest closed bar
+      // (its final high and low, `before` the closed bars before it): (1) the touch rule (stocks.ts stockTouchAt): no
+      // entry, nothing (both sides at once: `both` in the record, no mail); (2) the price, the bar's close as read (the
+      // latest Yahoo price while it forms, Tokyo's some 15 minutes late; its close once closed); (3) the signal of the
+      // bar's open on the share's chart and id (v10), its closedAt this run's clock (the moment seen) and its barEnd
+      // the bar's end, mailed to the share's followers who have no row for the bar yet (mailRide: once by the claim's
+      // key, one side a bar). A forming bar's touch, once its mail is done, is not looked up again by this instance
+      // (fadeTouchDone). Its record goes into `out` as it is made ({ entry, price, both?, other_side? }). Whether
+      // nothing is left to try again: no follower was left without a mail
+      const stockTouch = async (sym: string, before: StockBar[], bar: StockBar, out: { fade: JsonRecord; tags: string[]; unsent: string[] }): Promise<boolean> => {
         out.fade.entry = null;
         out.fade.price = null;
-        const close = stockFadeClose(sym, closed, nowMs);
-        // not fresh: nothing (spec 3.3)
-        if (!close.fresh) return true;
-        out.fade.fresh = true;
-        const entry = close.entry;
+        out.fade.high = bar.high;
+        out.fade.low = bar.low;
+        const touch = stockTouchAt(before, bar);
+        if (touch.both) out.fade.both = true;
+        const entry = touch.entry;
         if (entry === null) return true;
         out.fade.entry = entry.side;
-        // a share has one price: the price in is the bar's close (spec 2.3)
-        const price = newest.close;
+        // a share has one price: the bar's close as read (spec 2.3)
+        const price = bar.close;
         out.fade.price = price;
+        const chart = stockmacdChartOf(sym);
         // v43: on the share's own chart (its interval and its id, signalRuleId)
-        const sig = fadeSignal("stockmacd", sym, stockmacdChartOf(sym), entry, { openMs: newest.open_ms, closeMs: newest.end, close: newest.close, price });
+        const sig = fadeSignal("stockmacd", sym, chart, entry, { openMs: bar.open_ms, closeMs: nowMs, barEndMs: bar.end, close: bar.close, price });
         // v42 (spec 4.2, 7): a share outside the 22 is mailed with its stored name (the code alone without one)
         sig.stockName = isListedStock(sym) ? null : (stored?.get(sym)?.name ?? null);
+        const doneKey = `${sym}|${chart}|${bar.open_ms}|${entry.side}`;
+        if (fadeTouchDone.has(doneKey)) {
+          out.tags.push(rideSignalTag(sig));
+          out.fade.done = true;
+          return true;
+        }
         const got = await mailRide(sig, subs, counts);
         if (got.otherSide) out.fade.other_side = true;
         if (got.made + got.had > 0) out.tags.push(rideSignalTag(sig));
         if (got.why) out.unsent.push(got.why);
+        if (got.otherSide || (got.made + got.had > 0 && out.unsent.length === 0)) {
+          if (fadeTouchDone.size >= FADE_TOUCH_DONE_MAX) fadeTouchDone.clear();
+          fadeTouchDone.add(doneKey);
+        }
         return out.unsent.length === 0;
       };
       // v41 (spec 3.3 item 10): the followed shares, oldest read first (a
@@ -2132,8 +2567,11 @@ Deno.serve(async (req: Request) => {
       // v42: the distinct shares followed (a count; no user id)
       summary.shares = followed.length;
       for (const sym of followed) {
-        const due = stockCloseDue(sym, nowMs);
-        if (due === null || stockDone.get(sym) === due) continue;
+        // v55: every minute of the share's session and 30 minutes after each segment (stocks.ts stockTouchDue), not only
+        // in the half hour after each close until its bar was in (v40 to v54's stockCloseDue and stockDone); still at
+        // most once in 50 seconds a share in this instance
+        const due = stockTouchDue(sym, nowMs);
+        if (due === null) continue;
         if (nowMs - (stockReadAt.get(sym) ?? 0) < 50_000) continue;
         // v42 (spec 4.2): the stored rows, once a run, before its first Yahoo read
         if (stored === undefined) stored = await readStored(followed);
@@ -2184,7 +2622,7 @@ Deno.serve(async (req: Request) => {
         // v42 (spec 2.3, 4.2): the share's daily note (noSession included),
         // when the stored one is not of today's UTC date or there is none: the
         // open of the newest bar Yahoo gave and the count of its closed bars
-        // (stockSweepOf gives no closed bars for noSession, so the count is
+        // (stockTouchOf gives no closed bars for noSession, so the count is
         // taken from got.bars); none when the stored rows were not read
         // (v53: and at every read on the day v53 starts, stocks.ts
         // STOCKMACD_NOTES_REDONE_ON, so a note v52 wrote that day on a share's
@@ -2200,48 +2638,62 @@ Deno.serve(async (req: Request) => {
             });
           }
         }
-        const step = stockSweepOf(sym, got.bars, due, stockJudged.get(sym), nowMs);
+        // v55 (stocks.ts stockTouchOf): the bar forming (Yahoo's last price inside it) and the newest closed bar to
+        // catch up (fresh, not judged yet by this instance), each opened at or after FADE_TOUCH_FROM_MS
+        const step = stockTouchOf(sym, got.bars, got.marketMs, due, stockJudged.get(sym), nowMs);
         if (step.noSession) {
-          stockDone.set(sym, due);
           reads.push({ pair: sym, due: new Date(due).toISOString(), skipped: "no_session", ms });
           continue;
         }
-        // v40: the fade at this read, in its own try / catch
-        const said: { fade: JsonRecord; tags: string[]; unsent: string[] } = { fade: {}, tags: [], unsent: [] };
-        let settled = true;
-        if (step.judge && step.newest) {
+        // v55: (i) the bar forming, its high and low so far against every closed bar, in its own try / catch
+        const formingSaid: { fade: JsonRecord; tags: string[]; unsent: string[] } = { fade: {}, tags: [], unsent: [] };
+        if (step.forming) {
           try {
-            settled = await stockFade(sym, step.closed, step.newest, said);
+            await stockTouch(sym, step.closed, step.forming, formingSaid);
+          } catch (err) {
+            console.error("stockmacd touch failed:", sym, errText(err));
+            formingSaid.fade.error = "failed";
+          }
+          if (formingSaid.unsent.length > 0) formingSaid.fade.unsent = formingSaid.unsent;
+        }
+        // (ii) the catch-up of the newest closed bar, its final high and low against the closed bars before it, in its
+        // own try / catch; held judged by this instance only once nothing of it is left to try again (no error, no
+        // follower left without a mail: until then the next read judges it again while it is fresh, as a fresh
+        // instance does)
+        const said: { fade: JsonRecord; tags: string[]; unsent: string[] } = { fade: {}, tags: [], unsent: [] };
+        if (step.catchUp) {
+          let settled = true;
+          try {
+            settled = await stockTouch(sym, step.closed.slice(0, -1), step.catchUp, said);
           } catch (err) {
             console.error("stockmacd failed:", sym, errText(err));
             said.fade.error = "failed";
             settled = false;
           }
           if (said.unsent.length > 0) said.fade.unsent = said.unsent;
+          if (settled) stockJudged.set(sym, step.catchUp.open_ms);
         }
-        // (held judged, and the close done, only once nothing is left to try
-        // again: until then the next run reads the share and judges the bar
-        // again, as a fresh instance does)
-        if (settled) {
-          if (step.done) stockDone.set(sym, due);
-          if (step.judge && step.newest) stockJudged.set(sym, step.newest.open_ms);
-        }
+        const newest = step.closed.length > 0 ? step.closed[step.closed.length - 1] : null;
         reads.push({
           pair: sym,
           due: new Date(due).toISOString(),
           bars: step.closed.length,
-          newest: step.newest ? step.newest.datetime : null,
-          close: step.newest ? step.newest.close : null,
+          newest: newest ? newest.datetime : null,
+          close: newest ? newest.close : null,
           market_time: got.marketMs === null ? null : new Date(got.marketMs).toISOString(),
           ms,
-          judged: step.judge,
+          // v55: the bar judged while it formed (its open) and the closed bar caught up (its open), each with its
+          // record
+          forming: step.forming ? step.forming.datetime : null,
+          judged: step.catchUp !== null,
           // (v40: the fade's email as "stockmacd:SELL" or "stockmacd:BUY";
           // #397: v39's ride's three mails were "stockmacd:", "stockmacd-at:"
-          // and "stockmacd-out:")
-          signals: said.tags,
-          // how long after the bar closed it was judged, ms
-          judged_after_ms: step.judge && step.newest ? Date.now() - step.newest.end : null,
-          ...(step.judge ? { fade: said.fade } : {}),
+          // and "stockmacd-out:"; v55: the forming bar's and the catch-up's)
+          signals: [...formingSaid.tags, ...said.tags],
+          // how long after the bar closed it was caught up, ms
+          judged_after_ms: step.catchUp ? Date.now() - step.catchUp.end : null,
+          ...(step.forming ? { touch: formingSaid.fade } : {}),
+          ...(step.catchUp ? { fade: said.fade } : {}),
         });
       }
       // v42 (spec 2.3, 4.2): the daily notes in one upsert, a JSON array
@@ -2822,7 +3274,8 @@ Deno.serve(async (req: Request) => {
           // of the five pairs ["1h"]; `intervals` ["15min", "1h"] (the screen
           // offers a box only where both name the chart). v53: every pair and
           // gold ["1h"], `intervals` ["1h"], as in v51. v54: gold ["30min"],
-          // each of the five pairs ["1h"]; `intervals` ["30min", "1h"]
+          // each of the five pairs ["1h"]; `intervals` ["30min", "1h"]. v55:
+          // gold ["1h"] again, as each of the five pairs; `intervals` ["1h"]
           macdx: { pairs: MACDH_PAIRS, intervals: MACDH_INTERVALS, limited: Object.fromEntries(MACDH_PAIRS.map((p) => [p, [...macdhChartsOf(p)]])) },
           // #291: the video's way's: gold's 1-minute chart
           sweepx: { pairs: SWEEPX_PAIRS, intervals: SWEEPX_INTERVALS },
@@ -3006,7 +3459,8 @@ Deno.serve(async (req: Request) => {
       // '15min' row, 4063.T's on '1h': stockmacdChartOf). v53: every share's
       // on '1h'; gold's '15min' 'macdx' row (v52's) is left out
       // (isIndicatorChartFor), as the pairs' '5min' and '15min' rows are.
-      // v54: gold's '30min' 'macdx' row is listed; its '1h' and '15min' rows
+      // v55: gold's '1h' 'macdx' row is listed again; its '30min' row is left
+      // out (no 'macdx' chart). v54: gold's '30min' 'macdx' row is listed; its '1h' and '15min' rows
       // are left out
       const outcome = await deliver(
         id,
