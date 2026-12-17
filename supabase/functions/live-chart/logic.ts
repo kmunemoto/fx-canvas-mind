@@ -39,7 +39,7 @@ import {
   type QuoteCandle,
 } from "../track-outcomes/quotes.ts";
 import { dowTheory } from "../_shared/dow.ts";
-import { STOCK_INTERVALS, isStock, stockDecimals } from "./stocks.ts";
+import { STOCK_INTERVALS, isStock, stockDecimals, type StockCandle } from "./stocks.ts";
 
 // #127: and gold (XAU/USD), which GMO does not carry — see "gold" below.
 // #153: every pair GMO serves (all 21 are among the owner's broker's, 楽天FX),
@@ -718,7 +718,15 @@ export const readBars = (
   const ga = readGainz(closed);
   const drawn = chartRsiSar(rs, CHART_BARS, d);
   const shown = closed.slice(-CHART_BARS);
-  const candle = (c: Candle) => ({ datetime: c.datetime, open: round(c.open, d)!, high: round(c.high, d)!, low: round(c.low, d)!, close: round(c.close, d)! });
+  // the chart's volume pane: a share's bar carries Yahoo's volume where it
+  // has one (stocks.ts StockCandle); no other read's bars carry any, so the
+  // pairs' and gold's answers are as they were
+  const volumes = from.source === "yahoo";
+  const candle = (c: Candle): { datetime: string; open: number; high: number; low: number; close: number; volume?: number } => {
+    const out = { datetime: c.datetime, open: round(c.open, d)!, high: round(c.high, d)!, low: round(c.low, d)!, close: round(c.close, d)! };
+    const v = volumes ? (c as StockCandle).volume : undefined;
+    return typeof v === "number" && Number.isFinite(v) && v >= 0 ? { ...out, volume: v } : out;
+  };
   const candles = [...shown.map(candle), ...(forming ? [candle(forming)] : [])];
   // the forming bar has no RSI yet; its SAR is the one it is measured against
   const rsi = [...drawn.rsi, ...(forming ? [null] : [])];

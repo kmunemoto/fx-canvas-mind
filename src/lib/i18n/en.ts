@@ -525,6 +525,15 @@ export const en: Dict = {
       name: (di: number, adx: number) => `ADX ${di} ${adx}`,
       note: "ADX and DMI (as TradingView's built-in 'Directional Movement Index' computes it, its defaults 14, 14): the pink line is ADX (how strong the trend is, not its direction), blue +DI (the move up), orange −DI (the move down). ADX over 25 (dotted) is a trend being there: up while +DI is on top, down while −DI is. Under 25 is a sideways market. Shown only: no signal uses it.",
     },
+    // 2026-12-17: the bars under the price — a share's volume (Yahoo's), a
+    // pair's and gold's range (their feeds give no volume)
+    volume: {
+      name: (stock: boolean) => (stock ? "Volume" : "Range (high − low)"),
+      note: (stock: boolean) =>
+        stock
+          ? "Volume: the shares traded during each bar, read from Yahoo Finance's public data (the same as the stock chart's bars). Each bar's colour is set by its own open and close (green when the close is at or above the open, red when below). The bars' height is scaled to the largest volume among the bars on screen. A bar Yahoo gives no volume for has no volume bar drawn. No volume bar is drawn for the forming bar (nor for a bar the price started): its volume is only what it was when the bars were read and does not grow with the price. Japanese prices lag the market by about 15 minutes (measured on 2026-11-06). As the volume is read from the same Yahoo bars, a Japanese bar just closed lacks its last ~15 minutes of volume until the bars are read again (mostly at the next bar's close); on 15-minute bars the newest volume bar looks almost empty (seen from the code, not checked on screen). Shown only: no signal is judged on it."
+          : "Range (high − low): each bar's high minus its low. It is not volume. GMO Coin and Twelve Data, from which this app reads the currency pairs' and gold's bars, send no volume (gold's 1-minute bars are made from the Swissquote prices the server records, and have none either), so this range is drawn in its place, as bars of the same kind. Each bar's colour is set by its own open and close (green when the close is at or above the open, red when below). The bars' height is scaled to the largest range among the bars on screen. The number is in the price's own unit (yen for USD/JPY, dollars for gold). Shown only: no signal is judged on it.",
+    },
     // #143
     emaNote: (
       lines: ReadonlyArray<string>,

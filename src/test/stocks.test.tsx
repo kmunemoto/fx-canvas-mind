@@ -74,15 +74,16 @@ describe("#389 a share, named as Yahoo names it (live-chart/stocks.ts)", () => {
   it("reads the hourly bars, the closing auction's point joined to the last bar, not a bar of its own", () => {
     const intc = parseYahooChart("INTC", INTC, "1h", SAT)!;
     expect(intc.bars).toHaveLength(7);
-    expect(intc.bars[0]).toEqual({ datetime: "2026-10-30 13:30:00", open: 68.3499984741211, high: 68.76000213623047, low: 64.12000274658203, close: 65.94000244140625 });
-    // the 15:30 bar (19:30 UTC) closes at the auction's 65.76, its high and low kept
-    expect(intc.bars[6]).toEqual({ datetime: "2026-10-30 19:30:00", open: 63.875, high: 65.87999725341797, low: 63.58000183105469, close: 65.76000213623047 });
+    // (2026-12-17: each bar with its volume — the answers here give every point a volume of 1)
+    expect(intc.bars[0]).toEqual({ datetime: "2026-10-30 13:30:00", open: 68.3499984741211, high: 68.76000213623047, low: 64.12000274658203, close: 65.94000244140625, volume: 1 });
+    // the 15:30 bar (19:30 UTC) closes at the auction's 65.76, its high and low kept (and the auction's volume added)
+    expect(intc.bars[6]).toEqual({ datetime: "2026-10-30 19:30:00", open: 63.875, high: 65.87999725341797, low: 63.58000183105469, close: 65.76000213623047, volume: 2 });
     expect(intc.quote).toEqual({ price: 65.76, time: new Date(1793390401 * 1000).toISOString(), open: false });
     const toyota = parseYahooChart("7203.T", TOYOTA, "1h", SAT)!;
     expect(toyota.bars.map((b) => b.datetime)).toEqual(
       ["00:00", "01:00", "02:00", "03:00", "04:00", "05:00", "06:00"].map((h) => `2026-10-30 ${h}:00`),
     );
-    expect(toyota.bars[6]).toEqual({ datetime: "2026-10-30 06:00:00", open: 3067, high: 3079, low: 3065, close: 3070 });
+    expect(toyota.bars[6]).toEqual({ datetime: "2026-10-30 06:00:00", open: 3067, high: 3079, low: 3065, close: 3070, volume: 2 });
   });
 
   it("joins a last point of volume 0 inside the bar before it: the price now while a session trades, Tokyo's close at night (docs §8.140)", () => {
@@ -110,8 +111,10 @@ describe("#389 a share, named as Yahoo names it (live-chart/stocks.ts)", () => {
     const now = Date.parse("2026-11-05T16:20:41Z");
     const a = parseYahooChart("AAPL", live("2026-11-05T16:20:39Z", 0), "1h", now)!;
     expect(a.bars.map((b) => b.datetime)).toEqual(["2026-11-04 19:30:00", "2026-11-04 20:30:00", "2026-11-05 14:30:00", "2026-11-05 15:30:00"]);
-    // the forming bar takes the last price as its close; its open, high and low stay
-    expect(a.bars[3]).toEqual({ datetime: "2026-11-05 15:30:00", open: 349.82000732421875, high: 350.3299865722656, low: 345.5, close: 346.4800109863281 });
+    // the forming bar takes the last price as its close; its open, high and low stay (2026-12-17: and its volume,
+    // the last point's 0 added)
+    const liveVol = live("2026-11-05T16:20:39Z", 0).chart.result[0].indicators.quote[0].volume;
+    expect(a.bars[3]).toEqual({ datetime: "2026-11-05 15:30:00", open: 349.82000732421875, high: 350.3299865722656, low: 345.5, close: 346.4800109863281, volume: liveVol[3] + liveVol[4] });
     // a point on the next bar's start is that bar's first price, a bar of its own
     expect(parseYahooChart("AAPL", live("2026-11-05T16:30:00Z", 0), "1h", now)!.bars.map((b) => b.datetime).slice(-2)).toEqual(["2026-11-05 15:30:00", "2026-11-05 16:30:00"]);
     // a last point that traded is left as it is
@@ -129,7 +132,7 @@ describe("#389 a share, named as Yahoo names it (live-chart/stocks.ts)", () => {
         error: null,
       },
     };
-    expect(parseYahooChart("AAPL", five, "5min", now)!.bars.slice(-1)).toEqual([{ datetime: "2026-11-05 16:20:00", open: 346.2, high: 346.5, low: 346.1, close: 346.5 }]);
+    expect(parseYahooChart("AAPL", five, "5min", now)!.bars.slice(-1)).toEqual([{ datetime: "2026-11-05 16:20:00", open: 346.2, high: 346.5, low: 346.1, close: 346.5, volume: 12 }]);
     // only the last point is joined: one of volume 0 inside a bar earlier in the answer stays as it was
     const middle = { chart: { result: [{ ...five.chart.result[0], timestamp: [t("2026-11-05T16:15:00Z"), t("2026-11-05T16:17:30Z"), t("2026-11-05T16:20:00Z")], indicators: { quote: [{ open: [346, 346.2, 346.5], high: [346.3, 346.4, 346.5], low: [345.9, 346.1, 346.5], close: [346.2, 346.3, 346.5], volume: [10, 0, 12] }] } }], error: null } };
     expect(parseYahooChart("AAPL", middle, "5min", now)!.bars).toHaveLength(3);
@@ -154,7 +157,8 @@ describe("#389 a share, named as Yahoo names it (live-chart/stocks.ts)", () => {
     };
     const ty = parseYahooChart("7203.T", toyota, "1h", Date.parse("2026-11-05T16:20:42Z"))!;
     expect(ty.bars.map((b) => b.datetime)).toEqual(["03:00", "04:00", "05:00", "06:00"].map((h) => `2026-11-05 ${h}:00`));
-    expect(ty.bars[3]).toEqual({ datetime: "2026-11-05 06:00:00", open: 3500, high: 3533, low: 3490, close: 3533 });
+    const tyVol = toyota.chart.result[0].indicators.quote[0].volume;
+    expect(ty.bars[3]).toEqual({ datetime: "2026-11-05 06:00:00", open: 3500, high: 3533, low: 3490, close: 3533, volume: tyVol[3] + tyVol[4] });
   });
 
   it("leaves out a bar with a price missing, and stamps a day's bars with the exchange's own date", () => {

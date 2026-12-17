@@ -80,8 +80,16 @@ export interface StockQuote {
   // the regular session is on now (Tokyo's lunch break, 11:30-12:30, is not)
   open: boolean;
 }
+// The chart's volume pane (2026-12-17, the owner: 「出来高表示するやつ…チャー
+// トに」): a share's bar and, where Yahoo gave it, the shares traded in it
+// (indicators.quote[0].volume). Absent where Yahoo's is missing or null —
+// never 0 by guess. The pairs' and gold's bars have none (GMO's and Twelve
+// Data's carry none in this app); their pane shows each bar's range instead.
+export interface StockCandle extends Candle {
+  volume?: number;
+}
 export interface StockChart {
-  bars: Candle[];
+  bars: StockCandle[];
   quote: StockQuote | null;
 }
 
@@ -135,6 +143,10 @@ const INTRADAY_MS: Record<string, number> = {
 // Yahoo already names the next day's session. Neither is a bar of its own.
 // (On 30-minute and shorter bars a closing point exactly one bar after the
 // row before it is not inside that bar, and stays a bar of its own, as before.)
+// The volume pane (StockCandle): each bar keeps Yahoo's volume, a finite
+// number of 0 or more (else none); a point joined to the bar before it adds
+// its volume to that bar's, and when either of the two is missing the bar has
+// none (a sum with an unknown part is not known).
 export const parseYahooChart = (symbol: string, body: unknown, interval: string, nowMs: number): StockChart | null => {
   const result = rec(rec(body)?.chart)?.result;
   const r = Array.isArray(result) ? rec(result[0]) : null;
@@ -148,20 +160,26 @@ export const parseYahooChart = (symbol: string, body: unknown, interval: string,
   const barMs = INTRADAY_MS[interval] ?? null;
   const session = sessionOf(meta);
   const offsetMs = (num(meta?.gmtoffset) ?? 0) * 1000;
-  const bars: Candle[] = [];
+  const bars: StockCandle[] = [];
   let lastMs = Number.NaN;
   for (let i = 0; i < ts.length; i++) {
     const t = num(ts[i]);
     const [open, high, low, close] = [num(o[i]), num(h[i]), num(l[i]), num(c[i])];
     if (t === null || open === null || high === null || low === null || close === null || close <= 0 || low <= 0 || high < low) continue;
     const ms = t * 1000;
-    const lastPoint = i === ts.length - 1 && num(vol[i]) === 0 && barMs !== null && ms - lastMs < barMs;
+    const v = num(vol[i]);
+    const volume = v !== null && v >= 0 ? v : null;
+    const lastPoint = i === ts.length - 1 && v === 0 && barMs !== null && ms - lastMs < barMs;
     if (intraday && bars.length > 0 && (lastPoint || (session !== null && ms >= session[1] && ms - lastMs < 86_400_000))) {
-      const prev = bars[bars.length - 1];
-      bars[bars.length - 1] = { ...prev, high: Math.max(prev.high, high), low: Math.min(prev.low, low), close };
+      const { volume: before, ...prev } = bars[bars.length - 1];
+      const joined: StockCandle = { ...prev, high: Math.max(prev.high, high), low: Math.min(prev.low, low), close };
+      if (before !== undefined && volume !== null) joined.volume = before + volume;
+      bars[bars.length - 1] = joined;
       continue;
     }
-    bars.push({ datetime: intraday ? stamp(ms) : dated(ms, offsetMs), open, high, low, close });
+    const bar: StockCandle = { datetime: intraday ? stamp(ms) : dated(ms, offsetMs), open, high, low, close };
+    if (volume !== null) bar.volume = volume;
+    bars.push(bar);
     lastMs = ms;
   }
   return { bars, quote: parseYahooQuote(symbol, meta, nowMs) };

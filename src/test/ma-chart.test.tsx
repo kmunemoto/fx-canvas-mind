@@ -76,6 +76,8 @@ const ALL_ON = {
   blsh: true,
   macd: true,
   adx: true,
+  // 2026-12-17: the volume pane (on a pair, the range)
+  volume: true,
   overlays: Object.fromEntries(Object.keys(OVERLAY_DEFAULTS).map((k) => [k, true])),
 };
 // what is drawn for each of the others
@@ -101,6 +103,9 @@ const OTHERS = [
   "chart-cci-legend",
   "chart-willr-legend",
   "chart-madev-legend",
+  // 2026-12-17
+  "chart-volume",
+  "chart-volume-legend",
   "chart-blsh-legend",
   "chart-macd-legend",
   "chart-adx-legend",
@@ -139,6 +144,9 @@ describe("#201 the chart with the moving averages alone", () => {
     // #396: the three new strips were drawn on the full chart, and are kept on for it
     for (const id of ["chart-cci", "chart-willr", "chart-madev"]) expect(drawnOnFull).toContain(id);
     expect(kept.cci && kept.willR && kept.maDev).toBe(true);
+    // 2026-12-17: and the volume pane (the range, on this pair)
+    for (const id of ["chart-volume", "chart-volume-legend"]) expect(drawnOnFull).toContain(id);
+    expect(kept.volume).toBe(true);
   });
 
   it("a line switched off here is off on every chart; the others saved on stay on", () => {
