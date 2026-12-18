@@ -41,8 +41,24 @@ import { atShare, rideLineAt, rideStateFrom, rideStateOf, type RideState } from 
 
 // The switch: v55 judges (by the touch rule) only the bars whose OPEN is at or after this moment, on every fade chart
 // (the five pairs, gold, the shares). A bar that opened before it is never judged by v55 (v54 judged it at its close).
-// 2026-12-17 21:00 UTC (2026-12-18 6:00 JST), the start of GMO's day key 20261218 (a placeholder the release may move)
-export const FADE_TOUCH_FROM_MS = Date.UTC(2026, 11, 17, 21, 0, 0);
+// 2026-12-20 21:00 UTC (2026-12-21 6:00 JST), the start of GMO's day key 20261221: a Sunday, the start of the week.
+// v55 was to switch at 2026-12-17 21:00 UTC (the start of the day key 20261218), and its release missed that time; the
+// owner chose the week's start instead (2026-12-18), v55 released over the weekend while the markets are closed (the
+// pairs reopen on Sunday at 22:00 UTC, gold at 23:00, Tokyo on Monday at 00:00, New York at 14:30; US winter time),
+// so that no bar that would be judged opens between the release and the switch (no GMO bar of the pairs, no session's
+// bar of the shares; the sweep that judges gold reads nothing before Sunday 22:00 UTC, index.ts isPossiblyClosed).
+// Gold's Twelve Data series is not gold's trading hours: Twelve Data returns a 1-hour bar for every hour from Sunday
+// 17:00 UTC (live-chart logic.ts parseTwelveData keeps them, market-hours.ts SUNDAY_PREOPEN_UTC_HOUR), the hours
+// before gold's open and its daily break included (seen on the stored bars of US summer time, 2026-08-16 to 10-12;
+// winter's not looked at). Its bars of Sunday 17:00 to 20:00 UTC open before the switch and are never judged (they
+// close, and the 30 minutes after each close end, while the sweep is shut). Its bars of Sunday 21:00 and 22:00 UTC
+// open at and after the switch and are the first gold bars v55 judges, though gold is shut for both (it opens at
+// 23:00 UTC in winter): at their close only, by the close's catch-up on their final high and low (index.ts
+// fadeAtClose; 22:01 to 22:30 and 23:01 to 23:30 UTC), no minute's check seeing them while they form (the sweep is
+// shut before 22:00 and no gold minute is recorded while gold is shut). Before v55 the close rule judged gold's Sunday
+// bars that close from 22:00 UTC at their close too. Gold's first bar of trading, Sunday 23:00 UTC, is the first
+// judged while it forms
+export const FADE_TOUCH_FROM_MS = Date.UTC(2026, 11, 20, 21, 0, 0);
 
 // The closes before the bar: the newest LEVEL_WINDOW - 1 (599)
 export const TOUCH_CLOSES = LEVEL_WINDOW - 1;

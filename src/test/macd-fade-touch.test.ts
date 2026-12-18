@@ -15,6 +15,9 @@ import { macd } from "../../supabase/functions/_shared/macd";
 import { LEVEL_WINDOW, zoneAt } from "../../supabase/functions/_shared/macd-level";
 import { closeEntryAt, closeZonesAt, FADE_SHARE, fadeCloseEntryAt, type FadeEntry } from "../../supabase/functions/_shared/macd-fade";
 import { atShare, rideLineAt, rideStateOf } from "../../supabase/functions/_shared/macd-ride";
+import { isPossiblyClosed, isPossiblyClosedFor, lastCloseFor, nextOpenFor } from "../../supabase/functions/_shared/market-hours";
+import { parseTwelveData } from "../../supabase/functions/live-chart/logic";
+import { freshFor, twelveCloseDue } from "../../supabase/functions/signal-alerts/indicators";
 import {
   FADE_TOUCH_FROM_MS,
   type FadeState,
@@ -29,6 +32,8 @@ import {
 
 const W = LEVEL_WINDOW;
 const C = TOUCH_CLOSES;
+const MIN = 60_000;
+const H = 3_600_000;
 // the loops over the walks take a few seconds each: room for a slower machine
 const SLOW = 120_000;
 
@@ -112,11 +117,77 @@ const withoutZp = (e: FadeEntry | null) => (e === null ? null : { zside: e.zside
 // ---- 0. the numbers ---------------------------------------------------------------------------
 
 describe("v55 the touch rule's numbers", () => {
-  it("599 closes before the bar, the share the emails' (100%), and the switch at 2026-12-17 21:00 UTC", () => {
+  it("599 closes before the bar, the share the emails' (100%), and the switch at 2026-12-20 21:00 UTC (the start of the week; the release missed 2026-12-17 21:00 UTC)", () => {
     expect(C).toBe(599);
     expect(FADE_SHARE).toBe(1);
-    expect(FADE_TOUCH_FROM_MS).toBe(Date.UTC(2026, 11, 17, 21, 0, 0));
-    expect(new Date(FADE_TOUCH_FROM_MS).toISOString()).toBe("2026-12-17T21:00:00.000Z");
+    expect(FADE_TOUCH_FROM_MS).toBe(Date.UTC(2026, 11, 20, 21, 0, 0));
+    expect(FADE_TOUCH_FROM_MS).toBe(1797800400000);
+    expect(new Date(FADE_TOUCH_FROM_MS).toISOString()).toBe("2026-12-20T21:00:00.000Z");
+    // a Sunday in UTC, 6:00 on Monday 21 December in Japan
+    expect(new Date(FADE_TOUCH_FROM_MS).getUTCDay()).toBe(0);
+    expect(new Date(FADE_TOUCH_FROM_MS + 9 * 3_600_000).toISOString()).toBe("2026-12-21T06:00:00.000Z");
+  });
+
+  it("the switch is inside the weekend's closure (v55 released while the markets are shut, the owner's choice of 2026-12-18): the pairs and gold possibly shut at it, their last close Friday 18 December, their next open the pairs' Sunday 22:00 UTC and gold's Sunday 23:00 UTC (US winter time); the pairs' first bar judged is the week's first (Sunday 22:00 UTC). Gold's Twelve Data 1-hour bars are kept from Sunday 17:00 UTC: those of 17:00 to 20:00 open before the switch and are never judged (the sweep is shut at their close and the 30 minutes after it); those of 21:00 and 22:00 open at and after it and are the first gold bars v55 judges, at their close (22:01 to 22:30 and 23:01 to 23:30 UTC), though gold is shut for both", () => {
+    const fri = Date.UTC(2026, 11, 18, 21, 0, 0);
+    for (const pair of ["USD/JPY", "EUR/USD", "XAU/USD"]) {
+      expect(isPossiblyClosedFor(pair, FADE_TOUCH_FROM_MS), pair).toBe(true);
+      // (lastClose: the earliest possible Friday close; a bar of the week before opened before it)
+      expect(lastCloseFor(pair, FADE_TOUCH_FROM_MS), pair).toBe(fri);
+      expect(fri).toBeLessThan(FADE_TOUCH_FROM_MS);
+    }
+    const pairsOpen = nextOpenFor("USD/JPY", FADE_TOUCH_FROM_MS);
+    const goldOpen = nextOpenFor("XAU/USD", FADE_TOUCH_FROM_MS);
+    expect(pairsOpen).toBe(Date.UTC(2026, 11, 20, 22, 0, 0));
+    expect(goldOpen).toBe(Date.UTC(2026, 11, 20, 23, 0, 0));
+    // the pairs' week's first 1-hour bar (GMO's, from 22:00 UTC) opens after the switch, within the same Sunday
+    expect(pairsOpen).toBeGreaterThan(FADE_TOUCH_FROM_MS);
+    expect(pairsOpen - FADE_TOUCH_FROM_MS).toBe(H);
+
+    // Gold's Twelve Data 1-hour bars of the weekend (made-up prices; only the times matter), as parseTwelveData keeps
+    // them: none of Saturday or Sunday before 17:00 UTC, every hour from Sunday 17:00 UTC (SUNDAY_PREOPEN_UTC_HOUR),
+    // the hours before gold's open (23:00 UTC) included
+    const sun = (h: number) => Date.UTC(2026, 11, 20, h, 0, 0);
+    const stamp = (t: number) => new Date(t).toISOString().slice(0, 19).replace("T", " ");
+    const values: { datetime: string; open: string; high: string; low: string; close: string }[] = [];
+    for (let t = Date.UTC(2026, 11, 18, 20, 0, 0); t <= Date.UTC(2026, 11, 21, 0, 0, 0); t += H) {
+      values.unshift({ datetime: stamp(t), open: "2000.00", high: "2001.00", low: "1999.00", close: "2000.50" });
+    }
+    const kept = parseTwelveData({ status: "ok", values }, "1h")!.map((c) => Date.parse(`${c.datetime.replace(" ", "T")}Z`));
+    const sundayKept = kept.filter((t) => t >= Date.UTC(2026, 11, 19, 0, 0, 0) && t < Date.UTC(2026, 11, 21, 0, 0, 0));
+    expect(sundayKept.map((t) => new Date(t).toISOString().slice(11, 16))).toEqual(["17:00", "18:00", "19:00", "20:00", "21:00", "22:00", "23:00"]);
+
+    // the minutes the Twelve Data loop looks at a bar's close (twelveCloseDue: a minute to freshFor("1h") after it)
+    const dueMinutes = (open: number) => {
+      const out: number[] = [];
+      for (let t = open + H; t <= open + H + 40 * MIN; t += MIN) if (twelveCloseDue("1h", t) === open + H) out.push(t);
+      return out;
+    };
+    expect(freshFor("1h")).toBe(30 * MIN);
+    // 17:00 to 20:00: opened before the switch (v55 never judges them: before_touch_rule) and the sweep shut at every
+    // minute their close is due (isPossiblyClosed: until Sunday 22:00 UTC), so no version judges them
+    for (const h of [17, 18, 19, 20]) {
+      expect(sun(h), `${h}:00`).toBeLessThan(FADE_TOUCH_FROM_MS);
+      const due = dueMinutes(sun(h));
+      expect(due.length, `${h}:00`).toBe(30);
+      for (const t of due) expect(isPossiblyClosed(t), stamp(t)).toBe(true);
+    }
+    // 21:00 (opened at the switch: `newest < FADE_TOUCH_FROM_MS` does not hold) and 22:00 (gold's daily break): gold shut
+    // through both, the sweep open at every minute their close is due (22:01 to 22:30, 23:01 to 23:30 UTC), so the
+    // close's catch-up (index.ts fadeAtClose) judges each on its final high and low; no minute's check sees them while
+    // they form (the sweep shut before 22:00; no gold minute recorded while gold is shut, isPossiblyClosedFor)
+    for (const h of [21, 22]) {
+      expect(sun(h), `${h}:00`).toBeGreaterThanOrEqual(FADE_TOUCH_FROM_MS);
+      for (let t = sun(h); t < sun(h) + H; t += MIN) expect(isPossiblyClosedFor("XAU/USD", t), stamp(t)).toBe(true);
+      const due = dueMinutes(sun(h));
+      expect(stamp(due[0])).toBe(stamp(sun(h) + H + MIN));
+      expect(stamp(due[due.length - 1])).toBe(stamp(sun(h) + H + 30 * MIN));
+      for (const t of due) expect(isPossiblyClosed(t), stamp(t)).toBe(false);
+    }
+    expect(sun(21)).toBe(FADE_TOUCH_FROM_MS);
+    // gold's first bar of trading (Sunday 23:00 UTC), the first judged while it forms
+    expect(sun(23)).toBe(goldOpen);
+    expect(isPossiblyClosedFor("XAU/USD", goldOpen)).toBe(false);
   });
 });
 
@@ -384,7 +455,7 @@ describe("v55 the state's row (public.macd_fade_state) read back", () => {
       const row = fadeStateRow(st);
       expect(Object.keys(row).sort()).toEqual(["bottom119", "e12", "e26", "sig", "top119", "zp_bottom", "zp_top"]);
       expect(fadeStateFrom(row)).toEqual(st);
-      expect(fadeStateFrom(JSON.parse(JSON.stringify({ pair: "USD/JPY", interval: "1h", bar_time: "2026-12-18T00:00:00+00:00", ...row })))).toEqual(st);
+      expect(fadeStateFrom(JSON.parse(JSON.stringify({ pair: "USD/JPY", interval: "1h", bar_time: "2026-12-22T00:00:00+00:00", ...row })))).toEqual(st);
     }
   });
 

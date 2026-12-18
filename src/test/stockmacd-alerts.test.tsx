@@ -2367,10 +2367,10 @@ describe("#391 the MACD email on shares in the settings", () => {
     // v41: the tab describes the fade on 15-minute bars (the screen's text is src/lib/i18n's; spec section 5); v43 to
     // v52: with the shares on a chart of their own named. v53: every share on 1-hour bars, the owner's choice, not
     // measured; no other chart's word in it. v55 (the owner, 2026-12-17: 「…足が 100% に届いた時点でメールちょうだい。…」,
-    // not measured first): sent the moment the line reaches 100% during the bar, from the bars of 18 December 2026
+    // not measured first): sent the moment the line reaches 100% during the bar, from the bars of 21 December 2026
     const intro = screen.getByTestId("signal-alerts-indicator-intro").textContent!;
     expect(intro).toContain("米国株と日本株の1時間足で（どの銘柄も1時間足です。時間足は、オーナーが選びました）、FX と同じ「MACD の逆張り」のメールを送ります（1つの足で1通だけ）。1時間足の途中で、");
-    expect(intro).toContain("足の確定を待たず、届いたのを見た時点で送ります（日本株・米国株とも、2026年12月18日〈現地の日付〉の取引の足から。");
+    expect(intro).toContain("足の確定を待たず、届いたのを見た時点で送ります（日本株・米国株とも、2026年12月21日〈現地の日付〉の取引の足から。");
     expect(intro).toContain("株では測っていません（足の途中で届いた時点で送ることも、すべての株を1時間足で判定することも、測っていません）。");
     expect(intro).not.toContain("1時間足が確定した時に、");
     expect(intro).not.toMatch(/(?<!1)5分足|15分足|30分足/);
@@ -2407,9 +2407,9 @@ describe("#391 the MACD email on shares in the settings", () => {
     expect(notes).toContain("決まりは FX の「MACD の逆張り」と同じで、1時間足の途中で見ます（どの銘柄も同じです）。");
     expect(notes).not.toContain("見るのは1時間足の確定ごとです");
     expect(notes).toContain("株は、2026年12月11日〈UTC〉から、どの銘柄も1時間足で判定しています（それまでは銘柄ごとに5分足・15分足・30分足・1時間足でした。1時間足に変えた後の100%の決まりも測っていません）。");
-    // v55: from the bars of the sessions of 2026-12-18 (local date), sent the moment it is reached during the bar, not
+    // v55: from the bars of the sessions of 2026-12-21 (local date), sent the moment it is reached during the bar, not
     // measured; the reads every minute of the session and 30 minutes after; both sides at once not sent
-    expect(notes).toContain("日本株・米国株とも、2026年12月18日〈現地の日付〉の取引の足から、足の確定を待たず、足の途中で青い線が端の100%に届いた時点でメールを送ります（それより前の足は、足の確定で判定していました。この形は測っていません）。");
+    expect(notes).toContain("日本株・米国株とも、2026年12月21日〈現地の日付〉の取引の足から、足の確定を待たず、足の途中で青い線が端の100%に届いた時点でメールを送ります（それより前の足は、足の確定で判定していました。この形は測っていません）。");
     expect(notes).toContain("取引時間の間（日本株は東京の 9:00〜11:30 と 12:30〜15:30、米国株はニューヨークの 9:30〜16:00）と、それぞれが終わってから30分の間、毎分 Yahoo を読んで、作られている途中の足を見ます");
     expect(notes).toContain("その時までの高値と安値で、上と下の両方に同時に届いていた時は、送りません。");
     // v53: the 1-hour closes of both markets, and Yahoo's delay on the 1-hour reads with no "not measured yet" clause
@@ -2440,7 +2440,7 @@ describe("#391 the MACD email on shares in the settings", () => {
     const intro = screen.getByTestId("signal-alerts-indicator-intro").textContent!;
     // (v55: sent the moment the line reaches 100% during the bar; v53 and v54: "When a 1-hour bar closes with")
     expect(intro).toContain("on US and Japanese stocks' 1-hour charts (every stock on its 1-hour chart; the owner chose the timeframe). When, during a 1-hour bar, the MACD(12, 26, 9) blue line reaches 100% of the top");
-    expect(intro).toContain("It is sent the moment that is seen, without waiting for the bar to close (on Japanese and US stocks alike, from the bars of the sessions of 18 December 2026, local date;");
+    expect(intro).toContain("It is sent the moment that is seen, without waiting for the bar to close (on Japanese and US stocks alike, from the bars of the sessions of 21 December 2026, local date;");
     expect(intro).toContain("Not measured on stocks (sending the moment it is reached during the bar has not been measured, nor has judging every stock on 1-hour bars).");
     expect(intro).not.toContain("When a 1-hour bar closes with");
     expect(intro).not.toMatch(/\b(5|15|30)-minute/);
@@ -3010,7 +3010,7 @@ const world = {
   yahooBars: 0,
   // v55 (_shared/macd-fade-touch.ts, the touch rule): the switch time each instance is given (FADE_TOUCH_FROM_MS, the
   // module's constant set for the scenarios): TOUCH_FROM_ALL, before every bar of the scenarios' bars (2025 and 2026),
-  // so that they are judged by the touch rule; the real one, 2026-12-17 21:00 UTC, in the switch time's own scenario
+  // so that they are judged by the touch rule; the real one, 2026-12-20 21:00 UTC, in the switch time's own scenario
   touchFrom: 0,
   // v55: shares whose forming bar Yahoo gives three times its open as its high so far and a quarter of it as its low so far
   // (its close still 0.7 above the open), for a bar whose line reaches both edges of the pane at once
@@ -4259,6 +4259,33 @@ describe("v41 the shares' run: the real index.ts replayed over fake tables (spec
       expect(stockTouchDue("AAPL", Date.UTC(2026, 3, 18, 15, 0))).toBeNull();
     });
 
+    it("the real switch (FADE_TOUCH_FROM_MS, 2026-12-20 21:00 UTC, the owner's choice of 2026-12-18) is in the weekend for the shares: no share is read between the last read of Friday 18 December (Tokyo to 16:00 JST, New York to 16:30 EST) and Monday 21 December's open (Tokyo 9:00 JST, New York 9:30 EST), both after the switch, so the shares are judged from the bars of the 21 December sessions (local date)", () => {
+      const dues = (sym: string) => {
+        const out: number[] = [];
+        for (let t = Date.UTC(2026, 11, 18, 0, 0); t <= Date.UTC(2026, 11, 21, 15, 0); t += MIN) {
+          const d = stockTouchDue(sym, t);
+          if (d !== null) out.push(d);
+        }
+        return out;
+      };
+      for (const [sym, lastBefore, firstAfter] of [
+        // Tokyo: Friday 15:59 JST is the tail's last minute; Monday 9:00 JST is 00:00 UTC
+        ["9432.T", Date.UTC(2026, 11, 18, 6, 59), Date.UTC(2026, 11, 21, 0, 0)],
+        // New York (EST, UTC-5): Friday 16:29 is the tail's last minute; Monday 9:30 is 14:30 UTC
+        ["AAPL", Date.UTC(2026, 11, 18, 21, 29), Date.UTC(2026, 11, 21, 14, 30)],
+      ] as const) {
+        const d = dues(sym);
+        const before = d.filter((t) => t < FADE_TOUCH_FROM_MS);
+        const after = d.filter((t) => t >= FADE_TOUCH_FROM_MS);
+        expect(before[before.length - 1], sym).toBe(lastBefore);
+        expect(after[0], sym).toBe(firstAfter);
+        // nothing on the Saturday or the Sunday
+        for (const t of d) expect([0, 6], `${sym} ${iso(t)}`).not.toContain(new Date(t + (sym === "AAPL" ? -5 : 9) * H).getUTCDay());
+      }
+      // the shares' bars of Friday 18 December opened before the switch (v54 judged them at their close)
+      expect(Date.UTC(2026, 11, 18, 20, 30)).toBeLessThan(FADE_TOUCH_FROM_MS);
+    });
+
     it("stockTouchOf: the bar forming while Yahoo's last trade is inside it (the bar before closed); the newest closed bar caught up while fresh and not yet caught up by the instance; no bar of either kind opened before FADE_TOUCH_FROM_MS; no session when no bar is from the six hours before", () => {
       // the US bars to I_BUY closed and I_BUY + 1 forming, as Yahoo gives them a minute after I_BUY's close
       const bars = [...barsTo(US_BARS, I_BUY), barOf(US_BARS, I_BUY + 1, true)];
@@ -4266,7 +4293,7 @@ describe("v41 the shares' run: the real index.ts replayed over fake tables (spec
       const due = Math.floor(now / MIN) * MIN;
       // (FADE_TOUCH_FROM_MS is the real switch, after every scenario bar: through vi.doMock only the run's instances see
       // TOUCH_FROM_ALL; this module sees the real one, so the pure function is tried on bars made after it below)
-      expect(FADE_TOUCH_FROM_MS).toBe(Date.UTC(2026, 11, 17, 21, 0, 0));
+      expect(FADE_TOUCH_FROM_MS).toBe(Date.UTC(2026, 11, 20, 21, 0, 0));
       expect(times[I_BUY + 1]).toBeLessThan(FADE_TOUCH_FROM_MS);
       const before = stockTouchOf(SYM, bars, now, due, undefined, now);
       expect(before).toMatchObject({ forming: null, catchUp: null, noSession: false });
@@ -4292,7 +4319,7 @@ describe("v41 the shares' run: the real index.ts replayed over fake tables (spec
       expect(stockTouchOf(SYM, moved, n2, d2 + 7 * H, undefined, n2 + 7 * H)).toEqual({ closed: [], forming: null, catchUp: null, noSession: true });
     });
 
-    it("bars opened before the switch (FADE_TOUCH_FROM_MS, the real one: 2026-12-17 21:00 UTC) are judged by no read: Yahoo is read each minute, nothing forming judged, nothing caught up, nothing mailed (v54 judged them at their close)", async () => {
+    it("bars opened before the switch (FADE_TOUCH_FROM_MS, the real one: 2026-12-20 21:00 UTC) are judged by no read: Yahoo is read each minute, nothing forming judged, nothing caught up, nothing mailed (v54 judged them at their close)", async () => {
       world.touchFrom = FADE_TOUCH_FROM_MS;
       world.subs = [follow("userA")];
       for (const w of [times[I_SELL] + 10 * MIN + 1_000, after(I_SELL, 0), after(I_BUY, 0)]) {

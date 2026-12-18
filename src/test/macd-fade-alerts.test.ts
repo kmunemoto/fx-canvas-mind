@@ -72,7 +72,7 @@
 // close). A signal's closedAt (the row's closed_at) is the moment seen, fade.barEnd the bar's end. Every mail is
 // rewritten (its words held below, ja and en, seen after the close and while the bar formed; the v54 digests kept as
 // the record, the v55 ones pinned). The scenarios of part 2 stand on 2026's summer grid, before the real switch time
-// (FADE_TOUCH_FROM_MS, 2026-12-17 21:00 UTC): each instance is given the switch as world.touchFrom (vi.doMock of that
+// (FADE_TOUCH_FROM_MS, 2026-12-20 21:00 UTC): each instance is given the switch as world.touchFrom (vi.doMock of that
 // one constant; the grid's start unless a scenario sets it), and the switch time's own scenario runs with the real one
 // too. The v54 scenarios are kept, now the close path's catch-up (the fake's closed bars have no wick, so the catch-up
 // with the final high or low decides as the close rule did at those bars). With no state row for the forming bar the
@@ -1839,7 +1839,7 @@ const world = {
   // forming 1-hour bar of the pairs' GMO files ({ up, down } added to its high and taken from its low, the mid's), so
   // that the line reaches the pane's edge while the bar forms; and the switch time the run is given (FADE_TOUCH_FROM_MS,
   // the module's constant set for the scenarios: the grid's start unless a scenario sets it, so that the summer grid's
-  // bars are judged by the touch rule; the real one, 2026-12-17 21:00 UTC, in the switch time's own scenarios)
+  // bars are judged by the touch rule; the real one, 2026-12-20 21:00 UTC, in the switch time's own scenarios)
   fadeState: [] as Row[],
   failFadeStateRead: null as number | null,
   fadeStatePosts: [] as Row[],
@@ -3091,11 +3091,13 @@ describe("v43 the fade in the function, each pair on its own chart (the five pai
       clean();
     });
 
-    it("the switch time: a bar that opened before FADE_TOUCH_FROM_MS is judged by neither path (before_touch_rule), its state still written; the bar opened at it is; with the real switch (2026-12-17 21:00 UTC, the start of GMO's day key 20261218) every bar of the summer grid is judged by neither, I_SELL's close included", async () => {
-      expect(FADE_TOUCH_FROM_MS).toBe(Date.UTC(2026, 11, 17, 21, 0, 0));
-      // (06:00 on 18 December, Japan time: GMO's roll in winter's first bar of the day key 20261218)
-      expect(jst(FADE_TOUCH_FROM_MS)).toBe("2026-12-18 06:00");
-      expect(jstDayKey(FADE_TOUCH_FROM_MS)).toBe("20261218");
+    it("the switch time: a bar that opened before FADE_TOUCH_FROM_MS is judged by neither path (before_touch_rule), its state still written; the bar opened at it is; with the real switch (2026-12-20 21:00 UTC, the start of GMO's day key 20261221: a Sunday, the week's start, the release having missed 2026-12-17 21:00 UTC) every bar of the summer grid is judged by neither, I_SELL's close included", async () => {
+      expect(FADE_TOUCH_FROM_MS).toBe(Date.UTC(2026, 11, 20, 21, 0, 0));
+      // (06:00 on 21 December, Japan time: GMO's roll in winter's first bar of the day key 20261221; a Sunday in UTC,
+      // an hour before the pairs' week opens at 22:00)
+      expect(jst(FADE_TOUCH_FROM_MS)).toBe("2026-12-21 06:00");
+      expect(jstDayKey(FADE_TOUCH_FROM_MS)).toBe("20261221");
+      expect(new Date(FADE_TOUCH_FROM_MS).getUTCDay()).toBe(0);
       world.subs = [follow("userA")];
       // the switch at bar K's open: bar K - 1 (opened an hour before) is not judged, even with a wick, at its close or
       // during it

@@ -654,9 +654,10 @@ import type { Candle } from "../analyze/indicators.ts";
 // close rule had it); with the high and the low equal to the close it is v49 to v54's close rule bit for bit. Both
 // sides at once (a very wide bar): no mail. The mail goes once a bar a side a follower (the claim's key) and one side
 // a bar (mailRide); a bar that touched the edge and closed off it lets the next bar mail again. Only bars that opened
-// at or after FADE_TOUCH_FROM_MS are judged (2026-12-17 21:00 UTC; v54 judged the earlier ones at their close). The
-// ids are new so a touch row is never a close row: macdx_12_26_9_w600_1h_fade100of120_in_v16 (the five pairs and
-// gold, a row's pair telling them apart), stockmacd_12_26_9_w600_1h_fade100of120_in_v10 (the shares).
+// at or after FADE_TOUCH_FROM_MS are judged (2026-12-20 21:00 UTC, 2026-12-21 6:00 JST, the start of the week: the
+// owner's choice of 2026-12-18, the release having missed 2026-12-17 21:00 UTC; v54 judged the earlier ones at their
+// close). The ids are new so a touch row is never a close row: macdx_12_26_9_w600_1h_fade100of120_in_v16 (the five
+// pairs and gold, a row's pair telling them apart), stockmacd_12_26_9_w600_1h_fade100of120_in_v10 (the shares).
 // A row's bar_time is the bar's open and its closed_at the moment the touch was seen (the run's clock, as the sharp
 // rise's), its entry the price then; no stop, no target.
 //   The five pairs: at the reads right after a close (minutes 0, 3 and 5, as before) the closed bars are read whole;

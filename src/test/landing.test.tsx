@@ -184,19 +184,19 @@ describe("the sales page's texts on the MACD fade (research/macdfade15min-prod-s
   // v55 (signal-alerts v55; the owner, 2026-12-17: 「メールの判断、足確定してからじゃなくて、足が 100% に届いた時点でメール
   // ちょうだい。…すべてそれに変えて。」 and 「金は1時間足で判断して」, not measured first): the fade is emailed during the bar
   // (the touch rule), on the five pairs', gold's and the shares' 1-hour bars, so the sentence on closed bars names the
-  // other signals only and the fade has two sentences of its own (from the bars that open at 21:00 UTC on 17 December
-  // 2026; the blue line may be off the edge at the close, not measured). v54's OTHER with that change, found once
-  // (OTHER_54 kept as a record, no longer the page's)
+  // other signals only and the fade has two sentences of its own (from the bars that open at 21:00 UTC on 20 December
+  // 2026, the week's start, the release having missed 21:00 UTC on 17 December; the blue line may be off the edge at
+  // the close, not measured). v54's OTHER with that change, found once (OTHER_54 kept as a record, no longer the page's)
   const OTHER_55 = {
     ja: once(
       OTHER_54.ja,
       "売買のサインは確定した足で判定し（MACD の逆張りも、ドル/円・ユーロ/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルは1時間足、金は30分足の確定で判定します）、後から消えたり動いたりしません。",
-      "MACD の逆張りのほかの売買のサインは、確定した足で判定し、後から消えたり動いたりしません。MACD の逆張り（ドル/円・ユーロ/円・豪ドル/円・ユーロ/ドル・豪ドル/ドル・金の1時間足と、株の1時間足）は、2026年12月17日 21:00〈UTC〉（日本時間 12月18日 6:00）に始まる足から、足の確定を待たず、足の途中で青い線が枠の端に届いた時点でメールを送ります（この形は測っていません）。足が確定した時には、青い線がもう端にいないこともあります（どのくらいあるかは測っていません）。",
+      "MACD の逆張りのほかの売買のサインは、確定した足で判定し、後から消えたり動いたりしません。MACD の逆張り（ドル/円・ユーロ/円・豪ドル/円・ユーロ/ドル・豪ドル/ドル・金の1時間足と、株の1時間足）は、2026年12月20日 21:00〈UTC〉（日本時間 12月21日 6:00）に始まる足から、足の確定を待たず、足の途中で青い線が枠の端に届いた時点でメールを送ります（この形は測っていません）。足が確定した時には、青い線がもう端にいないこともあります（どのくらいあるかは測っていません）。",
     ),
     en: once(
       OTHER_54.en,
       "Trade signals are judged on closed bars (the MACD fade too, at 1-hour closes on USD/JPY, EUR/JPY, AUD/JPY, EUR/USD and AUD/USD and 30-minute closes on gold) and never vanish or move afterwards.",
-      "Trade signals other than the MACD fade are judged on closed bars and never vanish or move afterwards. The MACD fade (the 1-hour bars of USD/JPY, EUR/JPY, AUD/JPY, EUR/USD, AUD/USD and gold, and stocks' 1-hour bars) is emailed, from the bars that open at 21:00 UTC on 17 December 2026 (6:00 on 18 December, Japan time), the moment the blue line is seen at the pane's edge during the bar, without waiting for the bar to close (this has not been measured). When the bar closes, the blue line may no longer be at the edge (how often has not been measured).",
+      "Trade signals other than the MACD fade are judged on closed bars and never vanish or move afterwards. The MACD fade (the 1-hour bars of USD/JPY, EUR/JPY, AUD/JPY, EUR/USD, AUD/USD and gold, and stocks' 1-hour bars) is emailed, from the bars that open at 21:00 UTC on 20 December 2026 (6:00 on 21 December, Japan time), the moment the blue line is seen at the pane's edge during the bar, without waiting for the bar to close (this has not been measured). When the bar closes, the blue line may no longer be at the edge (how often has not been measured).",
     ),
   };
 
