@@ -64,3 +64,7 @@ verify_jwt = false
 # #113: the live chart. It checks the user's token itself, as signal-alerts does.
 [functions.live-chart]
 verify_jwt = false
+
+# 含み益の見張り（2026-12-19）。pg_cron の profit-watch ジョブが毎分 x-sweep-token 付きで呼ぶ（JWT なし）。
+[functions.profit-watch]
+verify_jwt = false
