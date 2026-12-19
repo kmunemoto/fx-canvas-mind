@@ -181,6 +181,24 @@ describe("the sales page's texts on the MACD fade (research/macdfade15min-prod-s
     ja: once(OTHER_51.ja, "ドル/円・ユーロ/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルと金は1時間足の確定で判定します）", "ドル/円・ユーロ/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルは1時間足、金は30分足の確定で判定します）"),
     en: once(OTHER_51.en, "at 1-hour closes on USD/JPY, EUR/JPY, AUD/JPY, EUR/USD, AUD/USD and gold)", "at 1-hour closes on USD/JPY, EUR/JPY, AUD/JPY, EUR/USD and AUD/USD and 30-minute closes on gold)"),
   };
+  // v55 (signal-alerts v55; the owner, 2026-12-17: 「メールの判断、足確定してからじゃなくて、足が 100% に届いた時点でメール
+  // ちょうだい。…すべてそれに変えて。」 and 「金は1時間足で判断して」, not measured first): the fade is emailed during the bar
+  // (the touch rule), on the five pairs', gold's and the shares' 1-hour bars, so the sentence on closed bars names the
+  // other signals only and the fade has two sentences of its own (from the bars that open at 21:00 UTC on 20 December
+  // 2026, the week's start, the release having missed 21:00 UTC on 17 December; the blue line may be off the edge at
+  // the close, not measured). v54's OTHER with that change, found once (OTHER_54 kept as a record, no longer the page's)
+  const OTHER_55 = {
+    ja: once(
+      OTHER_54.ja,
+      "売買のサインは確定した足で判定し（MACD の逆張りも、ドル/円・ユーロ/円・豪ドル/円・ユーロ/ドル・豪ドル/ドルは1時間足、金は30分足の確定で判定します）、後から消えたり動いたりしません。",
+      "MACD の逆張りのほかの売買のサインは、確定した足で判定し、後から消えたり動いたりしません。MACD の逆張り（ドル/円・ユーロ/円・豪ドル/円・ユーロ/ドル・豪ドル/ドル・金の1時間足と、株の1時間足）は、2026年12月20日 21:00〈UTC〉（日本時間 12月21日 6:00）に始まる足から、足の確定を待たず、足の途中で青い線が枠の端に届いた時点でメールを送ります（この形は測っていません）。足が確定した時には、青い線がもう端にいないこともあります（どのくらいあるかは測っていません）。",
+    ),
+    en: once(
+      OTHER_54.en,
+      "Trade signals are judged on closed bars (the MACD fade too, at 1-hour closes on USD/JPY, EUR/JPY, AUD/JPY, EUR/USD and AUD/USD and 30-minute closes on gold) and never vanish or move afterwards.",
+      "Trade signals other than the MACD fade are judged on closed bars and never vanish or move afterwards. The MACD fade (the 1-hour bars of USD/JPY, EUR/JPY, AUD/JPY, EUR/USD, AUD/USD and gold, and stocks' 1-hour bars) is emailed, from the bars that open at 21:00 UTC on 20 December 2026 (6:00 on 21 December, Japan time), the moment the blue line is seen at the pane's edge during the bar, without waiting for the bar to close (this has not been measured). When the bar closes, the blue line may no longer be at the edge (how often has not been measured).",
+    ),
+  };
 
   // v50 (signal-alerts v50; the owner, 2026-12-07: 「金の判断して1時間足にして」): gold's emails on 1-hour bars again, so
   // the text was v46's again (OTHER_46), and v48's (OTHER_48) gone. v51: the three texts are v51's (FAQ_WIN_51,
@@ -189,14 +207,23 @@ describe("the sales page's texts on the MACD fade (research/macdfade15min-prod-s
   // measured first): gold's 15-minute bars cancelled, so OTHER is v51's again (OTHER_51) and v52's (OTHER_52) gone;
   // FAQ_WIN and HONEST v51's, as in v52. v54 (signal-alerts v54; the owner, 2026-12-11: 「やっぱり金は30分足で判断して」,
   // not measured first): gold's emails on its 30-minute bars only, so OTHER is v54's (OTHER_54) and v51's (v53's) gone;
-  // FAQ_WIN and HONEST v51's, as in v52 and v53
-  it("are word for word section 5's with v43's changes (and v46's; v48's, then v50's back to v46's; v51's; v52's, then v53's back to v51's; v54's), with the 〔adverse〕 chosen", () => {
+  // FAQ_WIN and HONEST v51's, as in v52 and v53. v55 (signal-alerts v55; the owner, 2026-12-17: the fade emailed during
+  // the bar, gold on 1-hour bars again, not measured first): OTHER is v55's (OTHER_55) and v54's gone; FAQ_WIN and HONEST
+  // v51's, as in v52 to v54
+  it("are word for word section 5's with v43's changes (and v46's; v48's, then v50's back to v46's; v51's; v52's, then v53's back to v51's; v54's; v55's), with the 〔adverse〕 chosen", () => {
     expect(answer(ja, "勝率はどのくらいですか？")).toBe(FAQ_WIN_51.ja);
     expect(answer(en, "What is the win rate?")).toBe(FAQ_WIN_51.en);
     expect(ja.lp.honestBody).toBe(HONEST_51.ja);
     expect(en.lp.honestBody).toBe(HONEST_51.en);
-    expect(answer(ja, "他のツールと何が違いますか？")).toBe(OTHER_54.ja);
-    expect(answer(en, "How is it different from other tools?")).toBe(OTHER_54.en);
+    expect(answer(ja, "他のツールと何が違いますか？")).toBe(OTHER_55.ja);
+    expect(answer(en, "How is it different from other tools?")).toBe(OTHER_55.en);
+    // v55: v54's OTHER (the fade at closes, gold at 30-minute closes) is not the page's any more; no 30-minute bar named
+    expect(answer(ja, "他のツールと何が違いますか？")).not.toBe(OTHER_54.ja);
+    expect(answer(en, "How is it different from other tools?")).not.toBe(OTHER_54.en);
+    expect(answer(ja, "他のツールと何が違いますか？")).not.toContain("30分足");
+    expect(answer(en, "How is it different from other tools?")).not.toContain("30-minute");
+    expect(answer(ja, "他のツールと何が違いますか？")).toContain("（どのくらいあるかは測っていません）");
+    expect(answer(en, "How is it different from other tools?")).toContain("(how often has not been measured)");
     // v54: v51's and v53's OTHER (gold at 1-hour closes) is not the page's any more
     expect(answer(ja, "他のツールと何が違いますか？")).not.toBe(OTHER_51.ja);
     expect(answer(en, "How is it different from other tools?")).not.toBe(OTHER_51.en);
