@@ -1,0 +1,44 @@
+-- ===== EXPECTATION (the five pairs, v21) =====
+-- One source, GMO's mid high and low (src 'gmo', k 60), read by both production paths: the minute check (fadeTouchRead, every minute while the bar forms, from the
+-- minute the bar's state is there) and the catch-up (fadeAtClose, the reads at minutes 0, 3 and 5 after the close, on the final high and low). The touch is
+-- monotone in the price, so the final high (low) puts the line at the top (bottom) exactly when some moment of the bar did.
+-- lv = the line's values per bar with a window (every bar, for the LINE of a row the recount does not expect too): g_top / g_bot = the touch with Zp (an entry side;
+-- raw_top / raw_bot without it), the rounded high and low, the line and the edge on each side, near (two ticks either way change the touch), the sources.
+lv as (
+  select x.symbol, x.ot, coalesce(tt.raw, false) and not x.p_top as g_top, coalesce(tb.raw, false) and not x.p_bot as g_bot,
+         coalesce(tt.raw, false) as raw_top, coalesce(tb.raw, false) as raw_bot,
+         tt.x as hi, tb.x as lo, null::float8 as tw_hi, null::float8 as tw_lo, null::float8 as tk_hi, null::float8 as tk_lo,
+         tt.m as m_top, tt.edge as e_top, tb.m as m_bot, tb.edge as e_bot, coalesce(tt.near, false) as near_top, coalesce(tb.near, false) as near_bot,
+         case when coalesce(tt.raw, false) and not x.p_top then 'gmo' end as src_top, case when coalesce(tb.raw, false) and not x.p_bot then 'gmo' end as src_bot,
+         'gmo'::text as src_all, null::int as k_top, null::int as k_bot, true as has_min, false as tw_top, false as tw_bot
+  from fx2 x
+  left join ts tt on tt.symbol = x.symbol and tt.ot = x.ot and tt.src = 'gmo' and tt.k = 60 and tt.zside = 'top'
+  left join ts tb on tb.symbol = x.symbol and tb.ot = x.ot and tb.src = 'gmo' and tb.k = 60 and tb.zside = 'bottom'
+),
+-- ex = the bars with an expectation (a touch on either side), the contract BACK 2 reads (the same columns from gold's part):
+--   a_top / a_bot   the sides production could mail (A): the touch, counted when v55 could still see the bar: while it formed (ib, v55 live before its end) or at its
+--                   catch-up (cu, v55 live before the minute-5 read after its close: end + 6 min)
+--   all_top / all_bot  the sides any source reaches, counted or not (for the pairs the same sides as A)
+--   sd              SELL, BUY or BOTH (both sides: the top reached first is mailed, or the bottom, or neither when one read sees both; every one of the three is right)
+--   unmailed_as     the verdict when no row of a side in all_* exists: missing (a single side the catch-up reads: a row must be there), both, not_mailable (not
+--                   counted: weekend_window = a bar opened and closed in the weekend window; before_v55 = v55 first answered after the bar's last read), unchecked
+--                   (weekend_last_bar: the bar opened Friday 20:00 UTC, judged only while it formed, no catch-up after Friday 21:00 UTC; whether the high or low got
+--                   there before the bar's last read cannot be told from the 1-hour files)
+--   why0            the reasons of not_mailable / unchecked; why_top / why_bot: why a side is not counted (a row there reads "mailed although ...")
+--   v55b            the bar was running when v55 first answered (only on a release after the switch: judged in-bar from the state's first read on; information)
+ex as (
+  select l.*, x.pair, x.p_top, x.p_bot, x.v55b,
+         l.g_top and c.cnt as a_top, l.g_bot and c.cnt as a_bot, l.g_top as all_top, l.g_bot as all_bot,
+         case when l.g_top and l.g_bot then 'BOTH' when l.g_top then 'SELL' else 'BUY' end as sd,
+         case when not c.cnt then 'not_mailable' when l.g_top and l.g_bot then 'both' when c.c_cu then 'missing' else 'unchecked' end as unmailed_as,
+         case when not c.cnt then case when not x.ib and not x.cu then 'weekend_window' else 'before_v55' end
+              when not (l.g_top and l.g_bot) and not c.c_cu then 'weekend_last_bar' end as why0,
+         case when not c.cnt then case when not x.ib and not x.cu then 'weekend_window' else 'before_v55' end else '' end as why_top,
+         case when not c.cnt then case when not x.ib and not x.cu then 'weekend_window' else 'before_v55' end else '' end as why_bot
+  from lv l join fx2 x on x.symbol = l.symbol and x.ot = l.ot
+  cross join lateral (select (x.ib and x.v55_ms < x.ot + 3600000) as c_ib, (x.cu and x.v55_ms < x.ot + 3600000 + 360000) as c_cu) c0
+  cross join lateral (select c0.c_ib, c0.c_cu, (c0.c_ib or c0.c_cu) as cnt) c
+  where l.g_top or l.g_bot
+),
+-- band_bars: the bars where the line reached an edge during the bar (the high at the top or the low at the bottom, Zp left apart)
+bnd as (select symbol, ot from lv where raw_top or raw_bot),

@@ -1,0 +1,90 @@
+-- ===== EXPECTATION (gold, v21): two sources, as production reads them =====
+-- twelve: the stored Twelve Data bar (k 60), what the catch-up reads 1 to 30 minutes after the close (fadeAtClose on the Twelve Data loop). ticks: the recorded
+-- minutes (public.gold_tick_bars, Swissquote's mids), what the minute check reads while the bar forms (fadeTouchRead: H = r2(max(high)), L = r2(min(low)) of the
+-- bar's minutes so far). The two feeds differ (how far has not been measured), so a touch only one of them shows is counted only on the path that reads it.
+-- gk = per bar with a window: the stored bar's touch per side (raw, Zp left apart) and values, the first recorded minute whose running high (low) puts the line at
+-- the top (bottom) (kr_*), the bar's last recorded minute, and whether the bar before is a stored bar (pred: the bar's state is made at the close before from the
+-- stored row's newest closed bar, which must be the bar right before: fadeAtClose, fadeStateMade's fits)
+gk as (
+  select x.symbol, x.ot, (t1.ot is not null) as in_tw, coalesce(t1.raw, false) as tw_raw_top, coalesce(t2.raw, false) as tw_raw_bot,
+         t1.x as tw_hi, t2.x as tw_lo, t1.m as m_tw_t, t1.edge as e_tw_t, t2.m as m_tw_b, t2.edge as e_tw_b, coalesce(t1.near, false) as n_tw_t, coalesce(t2.near, false) as n_tw_b,
+         kq.kr_top, kq.kr_bot,
+         (select max(m.k) from gmin m where m.ot = x.ot) as k_last,
+         exists (select 1 from us0 u where u.ot = x.ot - 3600000) as pred
+  from fx2 x
+  left join ts t1 on t1.symbol = x.symbol and t1.ot = x.ot and t1.src = 'twelve' and t1.k = 60 and t1.zside = 'top'
+  left join ts t2 on t2.symbol = x.symbol and t2.ot = x.ot and t2.src = 'twelve' and t2.k = 60 and t2.zside = 'bottom'
+  left join (select symbol, ot, min(k) filter (where zside = 'top' and raw) as kr_top, min(k) filter (where zside = 'bottom' and raw) as kr_bot from ts where src = 'ticks' group by symbol, ot) kq
+    on kq.symbol = x.symbol and kq.ot = x.ot
+),
+-- lv = the line's values per bar (the same columns as the pairs' part): tw_* / k_* = the entry sides per source (Zp at that edge: none), g_* = either source's,
+-- raw_* without Zp; the values of the deciding source per side (the stored bar when it touches that side or the minutes do not, else the recorded minutes at the
+-- bar's last recorded minute, which touch there too once they touched: the running high and low only grow); near = either source's (the stored bar's, the
+-- minutes' at the last minute); src = which sources touch
+lv as (
+  select g.symbol, g.ot, (tw.t or kk.t is not null) as g_top, (tw.b or kk.b is not null) as g_bot, (g.tw_raw_top or g.kr_top is not null) as raw_top, (g.tw_raw_bot or g.kr_bot is not null) as raw_bot,
+         null::float8 as hi, null::float8 as lo, g.tw_hi, g.tw_lo, lt.x as tk_hi, lb.x as tk_lo,
+         case when tw.t or kk.t is null then coalesce(g.m_tw_t, lt.m) else lt.m end as m_top, case when tw.t or kk.t is null then coalesce(g.e_tw_t, lt.edge) else lt.edge end as e_top,
+         case when tw.b or kk.b is null then coalesce(g.m_tw_b, lb.m) else lb.m end as m_bot, case when tw.b or kk.b is null then coalesce(g.e_tw_b, lb.edge) else lb.edge end as e_bot,
+         g.n_tw_t or coalesce(lt.near, false) as near_top, g.n_tw_b or coalesce(lb.near, false) as near_bot,
+         nullif(concat_ws(',', case when tw.t then 'twelve' end, case when kk.t is not null then 'ticks' end), '') as src_top,
+         nullif(concat_ws(',', case when tw.b then 'twelve' end, case when kk.b is not null then 'ticks' end), '') as src_bot,
+         nullif(concat_ws(',', case when tw.t or tw.b then 'twelve' end, case when kk.t is not null or kk.b is not null then 'ticks' end), '') as src_all,
+         kk.t as k_top, kk.b as k_bot, (g.k_last is not null) as has_min, tw.t as tw_top, tw.b as tw_bot, g.in_tw, g.pred, g.k_last, g.kr_top, g.kr_bot, g.tw_raw_top, g.tw_raw_bot
+  from gk g join fx2 x on x.symbol = g.symbol and x.ot = g.ot
+  cross join lateral (select g.tw_raw_top and not x.p_top as t, g.tw_raw_bot and not x.p_bot as b) tw
+  cross join lateral (select case when not x.p_top then g.kr_top end as t, case when not x.p_bot then g.kr_bot end as b) kk
+  left join ts lt on lt.symbol = g.symbol and lt.ot = g.ot and lt.src = 'ticks' and lt.k = g.k_last and lt.zside = 'top'
+  left join ts lb on lb.symbol = g.symbol and lb.ot = g.ot and lb.src = 'ticks' and lb.k = g.k_last and lb.zside = 'bottom'
+),
+-- gc = could v55 have seen the bar, per source (README.md v21.2):
+--   tw_c  the catch-up: the bar's close outside the weekend window (cu), the bar in the stored row, v55 live before the end of the window (a run's clock is at
+--         least a second into its minute, so a first answer at the close + 30 minutes is already past freshFor)
+--   tk_c  in-bar: the bar's open outside the weekend window (ib), recorded minutes, the bar before in the stored row, and gold's minute check judging before the
+--         bar's end (gst_ms, the minute it first judged a bar, syms: the bars that ended before it were not judged in-bar; tk_why before_v55)
+--   s0    the first minute whose read had the state: 1 (the Twelve Data loop makes it at minute 1, then the minute check), or, in the bar gst_ms falls in, its
+--         minute (normally the bar opened 2026-12-20 23:00 UTC, gold's first bar of trading after the switch, from minute 1; on a release after the switch v55's
+--         first minute when the loop's read worked then; or a later one: a failed read, the fallback at minutes 31, 41, 51)
+gc as (
+  select l.symbol, l.ot, (x.cu and l.in_tw and x.v55_ms < x.ot + 3600000 + 1800000) as tw_c, (x.ib and l.has_min and l.pred and y.gst_ms < x.ot + 3600000) as tk_c,
+         case when x.ot <= y.gst_ms then ((y.gst_ms - x.ot) / 60000)::int else 1 end as s0,
+         case when not x.ib and not x.cu then 'weekend_window' when not x.cu then 'weekend_no_catch_up' else 'before_v55' end as tw_why,
+         case when not x.ib then 'weekend_window' when not l.pred then 'no_state' else 'before_v55' end as tk_why
+  from lv l join fx2 x on x.symbol = l.symbol and x.ot = l.ot join syms y on y.symbol = l.symbol
+),
+-- ex = the bars with an expectation, the contract BACK 2 reads (the same columns as the pairs' part):
+--   A (a_top / a_bot)  St (the stored bar's touch, when tw_c) and Sk (the minutes' touch, when tk_c); all_* = either source's, counted or not
+--   need               a row must be there: the stored bar reaches exactly one side (the catch-up mails it, unless a row of the other side was mailed while the bar
+--                      formed: that side is in A too), or the minutes reach side S at minute k_S early enough that no read could see the other side with it: the
+--                      read at minute vS = max(k_S + 1, s0) sees minutes 0..k_S whole (so S), and S' can be seen from the read at max(k_S', s0) at the earliest (its
+--                      own minute's first prices), so vS <= 59 and vS < max(k_S', s0) (k_S' null: S' never). Otherwise one read may have seen both (no mail) or S'
+--                      first: any outcome on the sides of A is right. Assumed, not measured: S' is seen no earlier than the read whose clock is in its minute (a
+--                      read whose clock is in minute k_S' - 1 but reads the minutes in minute k_S', which the row checks allow, can see both at a gap of 2), and
+--                      the state is there from s0 (a later state can see both too): such a line reads missing though production followed its rule (README v21.2)
+--   unmailed_as        missing (need), both (A holds both sides), not_mailable: last_minute (a side only the minutes reach, first in minute 59: the bar's last read
+--                      sees that minute's first seconds only), or, A empty, the reasons of the sources that touch but are not counted: twelve weekend_window /
+--                      weekend_no_catch_up (Friday 20:00 UTC: no catch-up) / before_v55; ticks weekend_window / no_state (the bar before not stored) / before_v55
+--   why_top / why_bot  the same reasons per side (a row on a side only an uncounted source reaches reads "mailed although ...")
+ex as (
+  select l.*, x.pair, x.p_top, x.p_bot, x.v55b, d.a_top, d.a_bot, l.g_top as all_top, l.g_bot as all_bot,
+         case when d.a_top and d.a_bot then 'BOTH' when d.a_top then 'SELL' when d.a_bot then 'BUY' when l.g_top and l.g_bot then 'BOTH' when l.g_top then 'SELL' else 'BUY' end as sd,
+         case when d.need then 'missing' when d.a_top and d.a_bot then 'both' else 'not_mailable' end as unmailed_as,
+         case when d.need or (d.a_top and d.a_bot) then null when d.a_top or d.a_bot then 'last_minute'
+              else case when r.tw_r = r.tk_r then r.tw_r else concat_ws(';', r.tw_r, r.tk_r) end end as why0,
+         coalesce(case when r.tw_t = r.tk_t then r.tw_t else concat_ws(';', r.tw_t, r.tk_t) end, '') as why_top,
+         coalesce(case when r.tw_b = r.tk_b then r.tw_b else concat_ws(';', r.tw_b, r.tk_b) end, '') as why_bot
+  from lv l join fx2 x on x.symbol = l.symbol and x.ot = l.ot join gc c on c.symbol = l.symbol and c.ot = l.ot
+  cross join lateral (select c.tw_c and l.tw_top as st_t, c.tw_c and l.tw_bot as st_b, c.tk_c and l.k_top is not null as sk_t, c.tk_c and l.k_bot is not null as sk_b,
+                             greatest(l.k_top + 1, c.s0) as v_t, greatest(l.k_bot + 1, c.s0) as v_b) e
+  cross join lateral (select (e.st_t or e.sk_t) as a_top, (e.st_b or e.sk_b) as a_bot,
+                             (e.st_t <> e.st_b)
+                             or (e.sk_t and e.v_t <= 59 and (l.k_bot is null or e.v_t < greatest(l.k_bot, c.s0)))
+                             or (e.sk_b and e.v_b <= 59 and (l.k_top is null or e.v_b < greatest(l.k_top, c.s0))) as need) d
+  cross join lateral (select case when (l.tw_top or l.tw_bot) and not c.tw_c then c.tw_why end as tw_r,
+                             case when (l.k_top is not null or l.k_bot is not null) and not c.tk_c then c.tk_why end as tk_r,
+                             case when l.tw_top and not c.tw_c then c.tw_why end as tw_t, case when l.k_top is not null and not c.tk_c then c.tk_why end as tk_t,
+                             case when l.tw_bot and not c.tw_c then c.tw_why end as tw_b, case when l.k_bot is not null and not c.tk_c then c.tk_why end as tk_b) r
+  where l.g_top or l.g_bot
+),
+-- band_bars: the bars where a counted source reached an edge during the bar (Zp left apart)
+bnd as (select l.symbol, l.ot from lv l join gc c on c.symbol = l.symbol and c.ot = l.ot where (c.tw_c and (l.tw_raw_top or l.tw_raw_bot)) or (c.tk_c and (l.kr_top is not null or l.kr_bot is not null))),

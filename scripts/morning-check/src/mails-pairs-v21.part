@@ -1,0 +1,33 @@
+-- ===== MAILS (the five pairs, v21): every row of the rule, checked one by one =====
+-- mr = public.signal_alerts rows of THIS rule on the 1-hour chart (kind 'signal', interval '1h', macdx_12_26_9_w600_1h_fade100of120_in_v16; gold's rows hold the same
+-- id and are told by their pair), bar in the range; no user_id / event_id is read. seen_s = closed_at - bar_time: v55 writes closed_at = the run's clock when the touch
+-- was seen (fadeSignal closeMs: nowMs), no longer the bar's end, so one bar's rows may carry different moments and prices (a follower left by a failed lookup is
+-- mailed by a later read): each row is checked on its own. lag_s = sent_at - closed_at (seen to sent). wk = closed_at in the weekend window (no sweep runs then).
+mr as (
+  select a.pair, a.side, (extract(epoch from a.bar_time) * 1000)::bigint as ot, a.status, a.entry, a.stop, a.target,
+         extract(epoch from (a.closed_at - a.bar_time)) as seen_s, extract(epoch from (a.sent_at - a.closed_at)) as lag_s,
+         coalesce((c.dw = 5 and c.hr >= 21) or c.dw = 6 or (c.dw = 0 and c.hr < 22), true) as wk
+  from public.signal_alerts a
+  cross join pp
+  cross join lateral (select extract(dow from a.closed_at at time zone 'UTC') as dw, extract(hour from a.closed_at at time zone 'UTC') as hr) c
+  where a.kind = 'signal' and a.interval = '1h' and a.rule = 'macdx_12_26_9_w600_1h_fade100of120_in_v16'
+    and a.pair in (select pair from syms)
+    and a.bar_time >= to_timestamp(pp.start_ms / 1000.0) and a.bar_time < to_timestamp(pp.end_ms / 1000.0)
+),
+-- per row: in_bar = seen while the bar formed (seen_s < 3600: the minute check, open <= closed_at < end), else after its close (the catch-up);
+-- cl_odd = closed_at outside the window production writes in: before the bar's open, after the catch-up's last read (the close + catch_s), or in the weekend window;
+-- the price: an in-bar row's entry is the bar's BID close (SELL) or ASK close (BUY) when the touch was seen (ridePaidAt on GMO's newest 1-hour file), so it lies in
+-- the stored bar's BID (SELL) or ASK (BUY) low..high (entry_out otherwise; the values as given, the doubles JS parses); an after-close row's is that close of the
+-- read after the close: diff = (entry - the stored file's BID / ASK close) in ticks, 0 (v18's check); entry_unk = the bar is not in the files (no range to check)
+mx as (
+  select r.*, y.symbol, coalesce(r.seen_s < 3600, false) as in_bar,
+         (r.seen_s is null or r.seen_s < 0 or r.seen_s > 3600 + y.catch_s or r.wk) as cl_odd,
+         case when coalesce(r.seen_s < 3600, false) and pd.ot is not null and r.entry is not null
+              then not (case r.side when 'SELL' then r.entry between pd.bl and pd.bh else r.entry between pd.al and pd.ah end) else false end as entry_out,
+         (pd.ot is null or r.entry is null) as entry_unk,
+         case when not coalesce(r.seen_s < 3600, false) and pd.ot is not null and r.entry is not null
+              then round(((r.entry - case r.side when 'SELL' then pd.paid_sell else pd.paid_buy end) * power(10::float8, y.d))::numeric)::int end as diff,
+         false as src_odd
+  from mr r join syms y on y.pair = r.pair
+  left join paid pd on pd.symbol = y.symbol and pd.ot = r.ot
+),

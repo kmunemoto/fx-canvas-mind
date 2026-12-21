@@ -1,0 +1,35 @@
+-- ===== BACK 1b (v21; the same text in pairs1h-v21.sql and gold1h-v21.sql): the rows per signal, the sides per bar, subscriptions, other rows, per instrument =====
+-- mails = the rows of mx per signal (pair, side, bar): rows, sent, statuses, seen to sent (lag), the entries (min, max), stop / target rows, rows seen in-bar and
+-- after the close, the first and last seen_s, and the rows' checks (closed_at outside the window, entry outside the bar, entry unchecked, the after-close row
+-- farthest from the price in ticks and how many are off it, rows not by their source)
+mails as (
+  select pair, side, ot, count(*) as n_rows, count(*) filter (where status = 'sent') as n_sent, string_agg(distinct status, ',') as statuses,
+         min(lag_s) as lag_min, max(lag_s) as lag_max, min(entry) as entry, max(entry) as entry_max,
+         count(*) filter (where stop is not null or target is not null) as n_st,
+         count(*) filter (where in_bar) as n_in, count(*) filter (where not in_bar) as n_after, min(seen_s) as seen_min, max(seen_s) as seen_max,
+         count(*) filter (where cl_odd) as n_cl_odd, count(*) filter (where entry_out) as n_entry_out, count(*) filter (where entry_unk) as n_entry_unk,
+         (array_agg(diff order by abs(diff) desc nulls last))[1] as diff_ticks, count(*) filter (where diff <> 0) as n_diff,
+         count(*) filter (where src_odd) as n_src_odd
+  from mx group by pair, side, ot
+),
+-- one side a bar (index.ts mailRide reads the bar's rows under the id whatever their side, and a row of the other side holds a later touch back): msides = the bars
+-- with rows of both sides; every line of such a bar is told, other_side
+msides as (select pair, ot, count(*) as n_sides from mails group by pair, ot having count(*) > 1),
+-- subscriptions now (count only; the '1h' macdx rows v55 reads) and rows of ANOTHER macdx id or interval in the range (any interval: a v15 row of v54's close rule,
+-- gold's '30min' or '15min' rows, a 96% id's): every one is a finding from key 20261221 (the name other_macdx_1h_rule_rows is kept for the Routine)
+subs as (select pair, count(*) as n from public.signal_alert_subscriptions where interval = '1h' and rule = 'macdx' group by pair),
+othr as (
+  select a.pair, count(*) as n
+  from public.signal_alerts a, pp
+  where a.kind = 'signal' and a.rule like 'macdx%' and not (a.interval = '1h' and a.rule = 'macdx_12_26_9_w600_1h_fade100of120_in_v16')
+    and a.pair in (select pair from syms)
+    and a.bar_time >= to_timestamp(pp.start_ms / 1000.0) and a.bar_time < to_timestamp(pp.end_ms / 1000.0)
+  group by a.pair
+),
+-- per instrument: windows (gold's phantom bar left out), band_bars (the line reached an edge during the bar), expected_fires (the bars with an expectation, counted
+-- or not), both_bars (an expectation on both sides)
+wstat as (
+  select y.symbol, (select count(*) from fx2 f where f.symbol = y.symbol and not f.phantom) as windows, (select count(*) from bnd b where b.symbol = y.symbol) as band_bars,
+         (select count(*) from ex e where e.symbol = y.symbol) as exp_fires, (select count(*) from ex e where e.symbol = y.symbol and e.sd = 'BOTH') as both_bars
+  from syms y
+),
