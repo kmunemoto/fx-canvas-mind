@@ -1,0 +1,14 @@
+-- stocks-v21 (scripts/morning-check/README.md v21): the rows of the shares' MACD fade under signal-alerts v55's TOUCH rule (the owner, 2026-12-17:
+-- 「メールの判断、足確定してからじゃなくて、足が 100% に届いた時点でメールちょうだい。…すべてそれに変えて。」, implemented without measuring first), for the GMO days
+-- from key 20261221 (bars that OPEN at or after TOUCH_FROM_MS = {{TOUCH_FROM_MS}}, 2026-12-20 21:00 UTC: the bars of the 2026-12-21 sessions, Tokyo's from 00:00 UTC
+-- and New York's from 14:30 UTC on Monday, are the first; the code's rule, stockTouchOf, is the bar's open). Every share is read every session minute and 30 minutes
+-- after each segment (stocks.ts stockTouchDue) and judged on its 1-hour chart while the bar forms and once more after its close (the catch-up, while the bar ended at
+-- most 45 minutes ago, STOCK_FRESH_MS), under stockmacd_12_26_9_w600_1h_fade100of120_in_v10 (interval '1h'; the follows stay the '15min' stockmacd rows).
+-- Nothing is recounted (no share's bars are stored): the rows are checked against each other and their window only (seen from the bar's open to its end + 45
+-- minutes, stockBarEnd's lengths; the same price at one moment; one side a bar; no stop or target; sent; not more than the follows). The 45 minutes bound the
+-- catch-up only: a bar stays forming while Yahoo's last price stays inside it (no trade since), so an in-bar row can be later (read market_time and forming in
+-- the run records before calling it production's fault). Whether a share's touch happened, whether it was seen at the first read after it, and whether a share
+-- that touched got no mail are not checkable here.
+-- Built by src/build21.sh (src/assemble.py, then src/mk21.py's checks: no edit). Written from stocks-v20's text: no chart map, no switch, no created_at (every row of a
+-- v21 key is v55's).
+-- Read-only: reads no user_id, event_id or e-mail address, never touches cron.job or the vault, makes no network call. Nothing of the touch rule has been measured.

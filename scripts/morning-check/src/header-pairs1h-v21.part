@@ -1,0 +1,17 @@
+-- pairs1h-v21 (scripts/morning-check/README.md v21): the morning check of the five pairs' MACD fade under signal-alerts v55's TOUCH rule (the owner, 2026-12-17:
+-- 「メールの判断、足確定してからじゃなくて、足が 100% に届いた時点でメールちょうだい。…すべてそれに変えて。」, implemented without measuring first), for the GMO days
+-- from key 20261221 (bars that OPEN at or after TOUCH_FROM_MS = {{TOUCH_FROM_MS}}, 2026-12-20 21:00 UTC, Sunday, the start of the week: FADE_TOUCH_FROM_MS in
+-- _shared/macd-fade-touch.ts; the pairs' first such bar is the week's first, opened Sunday 22:00 UTC, its 599 closes before it ending with Friday's bars).
+-- Rule id macdx_12_26_9_w600_1h_fade100of120_in_v16 (interval '1h'; gold's rows hold the same id and are told by their pair). The recount: for each bar of the day, the
+-- touch with the bar's final high and low (GMO's mid, rounded as the chart rounds) against the state of the 599 closes before it (the engine's row at t = 598) and the
+-- bar before at its own close (Zp): a SELL when the high puts the line at the pane's top, a BUY when the low puts it at the bottom, both = no entry. A single-side touch
+-- must have a row (the catch-up 0, 3 and 5 minutes after the close sees the final high and low); both sides: either side or no row is right (verdict both when none);
+-- the bar opened Friday 20:00 UTC has no catch-up (unchecked weekend_last_bar when unmailed). Every row is checked on its own: seen in the bar or after the close
+-- (closed_at - bar_time), its window, its price (in-bar: inside the bar's BID / ASK range; after the close: the BID / ASK close).
+-- V55_FIRST_MS = {{V55_FIRST_MS}} (v55's first answer; README.md v21.1 says whether it was read from production or is the planned 2026-12-19 01:30 UTC, a release
+-- over the weekend before the switch). For the pairs every value up to 2026-12-20 23:05 UTC gives the same verdicts (the catch-up of the week's first bar reads its
+-- final high and low up to its close + 5 minutes); only a release that slipped later makes a bar before_v55 (README.md v21.1).
+-- Built by src/build21.sh (src/assemble.py and src/mk21.py, which counts its edits of front-pairs-v9.part on the code lines). Made of: head, syms-pairs1h-v21,
+-- front-pairs-v9 (with mk21.py's edits), the engine (engine-head-v4, engine-closes, engine-rec-v4), touch-v21, ex-pairs-v21, mails-pairs-v21, back1b-v21,
+-- guard-pairs, dayend-pairs-v4, back2-v21. The comments of the reused parts are theirs (where they say "v9" / "v11" or a ride, read this statement's touch rule).
+-- Read-only: reads no user_id, event_id or e-mail address, never touches cron.job or the vault, makes no network call. Nothing of the touch rule has been measured.

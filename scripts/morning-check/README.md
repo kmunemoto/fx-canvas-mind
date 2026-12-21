@@ -8,6 +8,855 @@ Everything here is **read-only**. Each statement is ONE `WITH ... SELECT` for `m
 
 **What it checks:** that the e-mails of the rule went out exactly where the rule says they must: v3 = rule `macdx_12_26_9_w600_1h_k0.8mv_v3` (signal-alerts v26 for the five pairs, v27 for gold); v4 = rule `macdx_12_26_9_w600_1h_z90of120_v4` (signal-alerts v28, all six); v6 = rule `macdx_12_26_9_w600_1h_z95of120_v6` (signal-alerts v30, all six). **What it does NOT measure:** win rate, profit or loss per trade, or whether anybody read a mail. `sent_at` is the moment the mail service accepted the message, not the arrival in an inbox.
 
+## v21. The MACD fade judged while the bar forms: the touch rule (written 2026-12-17, with signal-alerts v55; the switch moved to 2026-12-20 21:00 UTC on 2026-12-18)
+
+One release (PR #326), implemented without measuring first, as CLAUDE.md says for a change of the timeframe of the mails (its record is to be docs §8.167, which
+was not on main when this was written). It was to switch at 2026-12-17 21:00 UTC; the release missed that time, and the owner chose the start of the week instead
+(2026-12-18: 「いいですよ、月曜からで進めて」): the switch is **2026-12-20 21:00 UTC** (Sunday; 2026-12-21 6:00 JST), the start of GMO day key **20261221**, and v55
+is to be released over the weekend while the markets are shut (Saturday 2026-12-19 from 01:30 UTC, or Sunday before 21:00 UTC), so that it is already running
+before the switch and judges nothing that opened before it (commit 871feb7; v21.9 says what the move changed here). **It was released late, after the switch:
+v54 last answered 2026-12-21 12:08 UTC and v55 first answered 12:09 UTC (read from production by the main session), so key 20261221 is a SWITCH DAY read by
+prompt-v20's set and v21's, six statements (v21.11; its reading corrected in v21.12).**
+- **signal-alerts v55** (the owner: 「メールの判断、足確定してからじゃなくて、足が 100% に届いた時点でメールちょうだい。…すべてそれに変えて。」 and
+  「金は1時間足で判断して」, 2026-12-17; `FUNCTION_VERSION` "signal-alerts-v55-2026-12-17", unchanged by the move): from the bars that OPEN at or after
+  `FADE_TOUCH_FROM_MS` = 1797800400000 (2026-12-20 21:00 UTC; `_shared/macd-fade-touch.ts`) the MACD fade of the five pairs, gold and every share
+  is judged WHILE the bar forms. With C = the 599 closed closes before bar n and H (L) = bar n's high (low) so far, rounded as the chart rounds them: a SELL when the
+  line computed on [...C, H] is at the pane's top (100%) and the bar before, at its own close (Zp), was not; a BUY the same with L at the bottom; both sides at once:
+  no entry (`both`). With H = L = the close it is the close rule bit for bit (`touchEntryAt`, `touchEntryFromState` = `rideLineAt` on the state of the 599 closes).
+  The rows: kind `'signal'`; the pairs and gold interval `'1h'` under `macdx_12_26_9_w600_1h_fade100of120_in_v16` (told by their pair), the shares `'1h'` under
+  `stockmacd_12_26_9_w600_1h_fade100of120_in_v10` (the follows stay the `'15min'` stockmacd rows); `bar_time` = the bar's open, `closed_at` = the moment the
+  touch was SEEN (the run's clock; `fadeSignal` `closeMs: nowMs`), no longer the bar's end, `entry` = the price then. The paths (index.ts `fadeTouchRead`,
+  `fadeAtClose`, `fadeStateMade`; stocks.ts `stockTouchOf`): the pairs every minute on GMO's newest 1-hour file (mid high / low, priced at the BID close for a SELL
+  and the ASK close for a BUY) and the catch-up 0, 3 and 5 minutes after the close (the final high / low, the closed bar's BID / ASK close); gold every minute on the
+  recorded minutes of `public.gold_tick_bars` (Swissquote's mids, priced at r2 of the newest minute's close) from the minute its state is made by the Twelve Data
+  loop (minute 1 of the bar), and the catch-up 1 to 30 minutes after the close on Twelve Data's stored bar (`live_chart_fallback` (XAU/USD, `'1h'`), its close);
+  the shares every session minute and 30 minutes after each segment, the catch-up while the bar ended at most 45 minutes ago. One side a bar (`mailRide`). Gold's
+  `'30min'` fade stopped (v54 judges gold's 30-minute bars to Friday 2026-12-18, key 20261218; the sweep stops at Friday 21:00 UTC); gold's `'1h'` follow row
+  was added (the twin of the `'30min'` row, which stays). Nothing of the touch rule has been measured.
+- **The week's first bars** (read from the code, index.ts and market-hours.ts; not seen on production): the indicators sweep does nothing while
+  `isPossiblyClosed` (Friday from 21:00 UTC, Saturday, Sunday before 22:00 UTC). The pairs' first bar after the switch is the week's first, opened Sunday 22:00
+  UTC, its bar before on Friday (its state made at minute 0 from that run's read, `fadeStateMade`; else at the retry minutes 6, 16, ..., 56), caught up at 23:00
+  to 23:05. Gold's Twelve Data series has a bar for every hour from Sunday 17:00 UTC (market-hours.ts `SUNDAY_PREOPEN_UTC_HOUR`; the hours before gold's open and
+  its daily hour off included); gold trades from Sunday 23:00 UTC (US winter time) and no gold minute is recorded while it is shut (`isPossiblyClosedFor`: the
+  weekend window and gold's daily hour off, 17:00 to 18:00 New York, 22:00 UTC in winter). So gold's Sunday 17:00 to 20:00 UTC bars open before the switch and are
+  never judged (their catch-up falls in the weekend window); its Sunday 21:00 and 22:00 UTC bars open at and after the switch while gold is shut and are judged only
+  by the catch-up after their close (22:01 to 22:30, 23:01 to 23:30), no minute check seeing them; every weekday's 22:00 UTC bar (gold's daily hour off) likewise;
+  its first bar of trading, Sunday 23:00 UTC, is the first judged while it forms (its state at 23:01). Tokyo's shares open Monday 00:00 UTC (9:00 JST), New York's
+  Monday 14:30 UTC (9:30 ET): the bars of the 2026-12-21 sessions are the shares' first (the code's rule is the bar's open, `stockTouchOf`).
+
+Three statements, used from key 20261221 on (keys up to 20261220 keep prompt-v20's sets byte for byte):
+- **`pairs1h-v21.min.sql`** (RUN `sql` `pairs1h.sql v21`): the five pairs recounted by the touch rule on GMO's 1-hour files, every row checked on its own.
+- **`gold1h-v21.min.sql`** (RUN `gold1h.sql v21`): gold recounted from the two sources production reads, Twelve Data's stored bar (the catch-up) and the recorded
+  minutes (in-bar), every row checked on its own; a phantom bar when the stored row lacks the bar after its newest (every Saturday: the Friday 20:00 bar).
+- **`stocks-v21.min.sql`** (RUN `stocks.sql v21`): the shares' rows checked against each other and their window (no recount: no share's bars are stored).
+pairs1h-v21 and gold1h-v21 are assembled from parts (`src/assemble.py`): the FRONT, ENGINE and GUARD parts reused (front-pairs-v9, engine-*, guard-pairs,
+guard-gold, dayend-*), with counted line edits by `src/mk21.py` (P1-P5 on front-pairs-v9: the merged bar's BID and ASK highs and lows carried to `us` and `paid`,
+`hsrc`'s minute `k`; G1-G5 on guard-gold: the stored closed bars are `us0`, `us` holds the phantom too, the minutes in the guard, its note), and new parts:
+`syms-pairs1h-v21`, `syms-gold1h-v21`, `front-gold-v21`, `touch-v21` (shared), `ex-pairs-v21`, `ex-gold-v21`, `mails-pairs-v21`, `mails-gold1h-v21`, `back1b-v21`
+(shared), `back2-v21` (shared), the headers, `stocks-v21`. The engine needs nothing new: the touch is the recursion's last step evaluated again from the row at
+t = 598 (the state e12_p, e26_p, sg_p, ta_p, tb_p; Zp = tp, bp, mp), the arithmetic back1-v9's `tq` and back1-v11's `near_edge` already do, in the same double
+operations as `rideLineAt`. `src/build21.sh` builds all six files (it reads parts only, not build.sh's outputs). Every other file of this folder stays byte for
+byte but this README (v21.4).
+
+### v21.1 Which statements for which GMO day, the constants, how key 20261221 reads
+
+| GMO day key | pairs | gold | shares |
+|---|---|---|---|
+| up to 20261220 | as prompt-v20 (20261212 to 20261220: `pairs1h-v18`) | as prompt-v20 (20261212 to 20261220: `gold30-v20`) | as prompt-v20 (`stocks-v20`) |
+| **20261221** (the switch day, v21.11: v54 to 12:08 UTC, v55 from 12:09) | `pairs1h-v18` and **`pairs1h-v21`** | `gold30-v20` and **`gold1h-v21`** | `stocks-v20` and **`stocks-v21`** |
+| **20261222 and later** (v55) | **`pairs1h-v21`** | **`gold1h-v21`** | **`stocks-v21`** |
+
+Keys 20261218 (Friday, v54's last trading day), 20261219 and 20261220 (the weekend: nothing is judged, the Routine never reads them) keep prompt-v20's sets: the
+Routine reads key 20261218 on Saturday 2026-12-19 with prompt-v20 (v21 is installed after the release, before Tuesday 2026-12-22 00:16 UTC) and again on Tuesday
+2026-12-22 as 先週金曜 with prompt-v21, whose step 2 sends prompt-v20's set for it (`pairs1h-v18`, `gold30-v20`, `stocks-v20`) beside the v21 set for 前日, key
+20261221. v55 never writes a v16 / v10 row for a bar opened before the switch (`fadeAtClose` and `fadeTouchRead` skip such a bar, `before_touch_rule`;
+`stockTouchOf` does not judge it, no tag). v54 judges Friday 2026-12-18's bars until the sweep stops at Friday 21:00 UTC (all of key 20261218). A v15 row in key
+20261221 can only come from v54 still running after the switch (a release that slipped past it): v21's other rows tell it. No v20 statement is sent from key
+20261221.
+
+**The constants** (each written in ONE place, `src/build21.sh`, and in the full `.sql`'s header). **v21.11: V55_FIRST and GOLD_STATE_FIRST are READ now, both
+1797854940000 (2026-12-21 12:09 UTC), GOLD_STATE_READ=1; mkprompt21.py's V54_LAST_UTC 2026-12-21 12:08:00, V55_FIRST_UTC 12:09:00, V55_READ True and the
+pairs' PAIRS_STATE_FIRST 12-21 12:16 each. The bullets below are as written before the release (the planned values).**
+- TOUCH_FROM_MS = `live_ms` of pairs1h-v21 and gold1h-v21 (RUN `go_live_utc`) = `from_ms` of stocks-v21 (RUN `touch_from_utc`) = **1797800400000 (2026-12-20 21:00
+  UTC)**, `FADE_TOUCH_FROM_MS` in `_shared/macd-fade-touch.ts`. `src/mk21.py` refuses any other value. stocks-v21 reads the shares' rows by the code's rule: a row
+  of a bar opened before it is `before_touch_rule` (scen21stocks t09: Friday's New York 20:30 UTC bar and a bar opened Sunday 20:00 UTC are, a bar opened at 21:00
+  is not).
+- V55_FIRST_MS = `v55_ms` of pairs1h-v21 and gold1h-v21 (RUN `v55_first_utc`) = **1797643800000 (2026-12-19 01:30 UTC, Saturday): PLANNED, NOT READ from
+  production.** It is v55's first answer, a whole minute (the run's clock of v55's first mode "indicators" record in `net._http_response`, version
+  `signal-alerts-v55-2026-12-17`; on a weekend that record says `skipped: market_closed`). The main session reads it after the deploy and sets it in
+  `src/build21.sh` (`V55_FIRST`) and in `src/mkprompt21.py` (`V55_FIRST_UTC`, with `V54_LAST_UTC` and `V55_READ = True`), then rebuilds (v21.5, install).
+  `mk21.py` refuses a value that is not a whole minute from 2026-12-18 21:00 UTC (1797627600000: the markets shut after v54's last trading day; a release before
+  it would leave Friday's last bars of key 20261218 judged by neither version) to the end of key 20261221 (1797886799999: a release that slipped past the first v21
+  day is not to be installed as it is); `mkprompt21.py` refuses a `V55_FIRST_UTC` that is not build21.sh's `V55_FIRST`. **What it changes:** nothing for a release
+  before the switch, as planned: every value up to 2026-12-20 22:00 UTC gives the same lines (bench E1: 12/18 21:00, 12/19 01:30, 12/20 21:00 and 22:00), since no
+  bar v55 judges opens or is caught up before 22:00 (the pairs reopen then; gold's first catch-up is at 22:01). The statements' rules are relative to each bar, so
+  a release that slipped past the switch is read as it happened (bench E2): a pair's bar is counted when v55 was live before its end (in-bar) or before its
+  minute-5 read after the close (the catch-up), else `not_mailable` `before_v55` (the week's first bar, opened 22:00: counted with v55 from 23:05, not from 23:06;
+  every value up to 23:05 gives the pairs the same verdicts); gold's Twelve Data bar is caught up when v55 was live before its close + 30 minutes (the Sunday 21:00
+  bar: 22:29 counted, 22:30 not); the bar running at v55's first answer is marked `v55_began_in_bar`.
+- GOLD_STATE_FIRST_MS = `gst_ms` of gold1h-v21 (RUN `gold_state_first_utc`) = **1797807660000 (2026-12-20 23:01 UTC): PLANNED, NOT READ from production**
+  (`GOLD_STATE_READ=0` in `src/build21.sh`). It is the minute gold's minute check first judged a bar (state hit or miss): the run's clock of the first mode
+  "indicators" record whose `reads` hold `{ pair XAU/USD, interval 1h, touch true, state hit or miss }`, normally of the bar opened 2026-12-20 23:00 UTC (gold's
+  first bar of trading after the switch). gold1h-v21 counts that bar's minutes from it (`s0` of the need rule, v21.2) and every later bar's from minute 1; a bar
+  that ended before it is not counted in-bar (`before_v55`). Until it is read it is the plan's minute worked out from V55_FIRST (`gold_state_planned` in `mk21.py`:
+  from t = the later of v55's first minute and 2026-12-20 23:00 UTC (`GOLD_OPEN_MS`; no gold minute is recorded while gold is shut), the Twelve Data loop makes the
+  state at t when that is minute 1 to 29 of the hour, at minute 1 when it is minute 0, at minute 1 of the next hour when it is minute 52 to 59: 23:01 for a
+  release before the switch; mk21.py refuses any other value while `GOLD_STATE_READ` is 0, and the same rule is in `mkprompt21.py`). **For t at minute 30 to 51
+  there is no plan** (v21.10): `fadeStateMade` (index.ts), past the Twelve Data loop's window, reads the stored `live_chart_fallback` XAU/USD `'1h'` row at minutes
+  31, 41 and 51 and makes the state from it whenever the row was fetched at or after the bar's open (its newest closed bar the one right before). Two other readers
+  keep that row fresh: the app's live chart (at most every 30 minutes, `FALLBACK_TTL_MS`, while someone views gold's 1-hour chart) and v54 at minutes 1 to 29 when
+  another rule follows that chart. So the state can come EARLIER than minute 1 of the next hour, at the next of minutes 31, 41, 51, or at minute 1 of the next
+  hour, and nothing in the code tells which: `gold_state_planned` gives none, and mk21.py and mkprompt21.py refuse `GOLD_STATE_READ` 0 there (it must be read).
+  `sim21.ts` and `check21.py` take the plan's minute by default and, where mk21.py has none, minute 1 of the next hour, standing for a read value (the row not
+  refreshed after the hour opened). The real minute can be later than the plan's: a failed Twelve Data read (the next instance tries a minute later, a warm one
+  waits `TWELVE_RETRY_MS`, 3 minutes), or the state made by the fallback at minutes 31, 41, 51. Once read, any whole minute from the later of V55_FIRST and
+  2026-12-20 23:00 UTC to the end of key 20261222 is taken. Bench E5: the planted bar opened 23:00, its minutes at the top in minute 3 and at the bottom in minute
+  10, is a SELL `ok` with a state from 23:01, `both` with a state from 23:11 or 23:41, `not_mailable` `before_v55` with one from 12/21 00:00, and reads `missing`
+  when the statement takes 23:01 for a state that came at 23:11.
+
+**How key 20261221 reads (the first v21 day).** For a release before the switch nothing of it depends on the release's minute: the pairs' first bars are the
+week's first (Sunday 22:00 UTC, the bar before on Friday: the recount's 599 closes run across the weekend, as the chart's do), judged in-bar from their state's
+first read and caught up at 23:00 to 23:05; gold's Sunday 21:00 and 22:00 UTC bars are caught up only (LINE `src` `twelve`, `seen` `after_close`; no minute is asked
+for them: `hj2` and `inbar_hours_without_minutes` leave gold's shut hours out, and they are never `weekend_window`), its 23:00 bar is the first judged in-bar (from
+GOLD_STATE_FIRST); the shares' first bars are Tokyo's 00:00 UTC and New York's 14:30 UTC bars of Monday 2026-12-21. These minutes are worked out from the code;
+none was read from production (the prompt says so, v21.5). On a release that slipped past the switch the prompt's first-day sentences say, per instrument, which
+bars v55 did not judge (`before_v55`) and from when it judged (`mkprompt21.py`, made from V55_FIRST and GOLD_STATE_FIRST).
+
+### v21.2 The answer
+
+**RUN** (pairs1h-v21, gold1h-v21): `sql`, `rule` (the v16 id), `rule_kind` `touch`, `keys`, `range_utc`, `range_is_one_gmo_day`, `db_now_utc`, `go_live_utc`
+(2026-12-20 21:00), `v55_first_utc`, `catch_up_window_s` (pairs 359.999: `closed_at - end` of a catch-up row; gold 1800), `inbar_source` and `catch_up_source`,
+`gold_state_first_utc` (gold1h-v21 only: GOLD_STATE_FIRST, v21.1), `lines`, `elapsed_s`, `sql_md5`, `sql_chars`.
+
+**SUMMARY** (pairs1h-v21: five rows; gold1h-v21: one): v18's / v17's fields with these changed or added: `band_bars` = the bars whose line reached an edge
+during the bar (the high at the top or the low at the bottom, Zp left apart; gold: by a counted source); `expected_fires` = the bars with an expectation, counted
+or not (a bar reaching both sides counts once); **`both_bars`**; `not_mailable_why` (`before_go_live`, `before_v55`, `last_minute`, `no_state`, `no_subscription`,
+`twelve_daily_cap`, `weekend_no_catch_up`, `weekend_window`, with their counts, the non-zero ones in alphabetical order); **`both_unmailed`**; `unchecked_why`
+(`weekend_last_bar`, `no_window`, `no_minutes`); `entry_differs` = after-close ROWS whose entry is not the close's price; **`entry_outside_bar`** (in-bar rows
+priced outside the bar's range); **`entry_unchecked`** (rows with no range to check); **`closed_at_outside_window`**; **`rows_in_bar`**, **`rows_after_close`**;
+**`seen_min_s`**, **`seen_max_s`** (`closed_at - bar_time`); `lag_min_s`, `lag_max_s` = `sent_at - closed_at`, now "seen to sent"; gold's
+**`rows_not_by_their_source`**. `attention` (-> CHECK): missing, extra, unchecked, not_sent_rows, dup, entry_differs, entry_outside_bar, closed_at_outside_window,
+other_side, stop_or_target, rows_not_by_their_source, bad_mantissas (closes, and highs / lows), bars_without_600_window, last_day_bar_not_at_day_end,
+day_hours_missing, bars_off_the_hour (a stored bar not on the UTC hour, which the minutes' grid assumes) and the guard's warnings (other_macdx_1h_rule_rows,
+no_subscription_row, history_files_missing, judgeable_hours_without_a_bar, ...). Not attention: both_bars, both_unmailed, rows_after_close, entry_unchecked.
+Gold's `guard` adds `minutes_in_day`, `hours_with_minutes`, `inbar_hours_without_minutes` (judgeable in-bar hours with no recorded minute: `hj2`, the hours whose open is outside the weekend window and outside gold's daily hour off, 17:00 New York, Sunday's 22:00 UTC bar included: no minute is recorded while gold is shut) and `phantom_bar_utc`;
+its note says how v55 read the bars. `other_macdx_1h_rule_rows` (name kept): the instrument's macdx rows of any interval but `'1h'` under the v16 id (a v15
+row of v54's close rule, gold's `'30min'` or `'15min'` rows, a 96% id's): a finding on every key from 20261221.
+
+**LINE** (one per expectation and per side mailed; `json_strip_nulls`): mail_rows, mail_status, lag_min_s, lag_max_s, entry, entry_max, `paid` (the price an
+after-close row must carry: a pair's BID close for a SELL, ASK close for a BUY; gold's stored close; none on a BOTH line), close, entry_diff_ticks (the after-close
+row farthest from paid), **seen** (`in_bar`, `after_close`, `in_bar,after_close`), **seen_min_s**, **seen_max_s**, **high** / **low** (pairs: the rounded mid
+high / low), **high_twelve** / **low_twelve** / **high_ticks** / **low_ticks** (gold: the stored bar's and the minutes' at the bar's last recorded minute),
+macd, top (SELL), bottom (BUY; both on a BOTH line), mark (= the edge, 100%), mark_dist_ticks, band_before (Zp at that edge), near_edge (two ticks either way of
+the high / low change the touch; gold: either source's), **both**, **src** (`gmo`; gold `twelve`, `ticks` or `twelve,ticks`: which sources reach that side),
+**k_first** / **k_other** (gold: the first recorded minute whose running high / low reaches that side / the other side), **phantom**, **v55_began_in_bar**,
+other_side, stop_or_target_rows, entry_outside_bar_rows, closed_at_outside_window_rows, entry_unchecked_rows, rows_not_by_their_source, why.
+
+**The verdicts.** The lines are of three kinds (a FULL JOIN cannot take "the side or BOTH"): (1) the rows of a side the recount accepts, one line a side
+mailed; (2) a bar with an expectation and no row of a side it accepts, one line with the expectation's side (SELL, BUY or BOTH); (3) the rows of a side it does
+not accept. Per bar the recount works out A = the sides production could mail (the touch, with Zp; counted when v55 could still see the bar) and A_all = the sides
+any source reaches, counted or not:
+- **the pairs** (one source, GMO's mid high and low, read by both paths): counted when the bar opens outside the weekend window and v55 was live before its end
+  (in-bar), or closes outside it and v55 was live before the minute-5 read after the close (the catch-up). A single-side touch the catch-up reads must have a row
+  (`missing` otherwise); both sides: `both` when no row (either side or no row is right); the bar opened Friday 20:00 UTC (in-bar only, no catch-up after 21:00):
+  a single-side touch without a row is `unchecked` `weekend_last_bar` (whether the high / low got there before the bar's last read cannot be told from 1-hour
+  files); not counted: `not_mailable` `weekend_window` / `before_v55`.
+- **gold** (two sources): St = the stored bar's sides when its catch-up ran (the close outside the weekend window, the bar in the stored row, v55 live before
+  the end + 30 minutes); Sk = the minutes' sides when the in-bar path ran (the open outside the weekend window, recorded minutes, the bar before in the stored row,
+  gold's minute check judging before the bar's end: GOLD_STATE_FIRST before it); A = St ∪ Sk (a bar with no recorded minute, gold's Sunday 21:00 and 22:00 UTC
+  bars and every weekday's 22:00 UTC bar, gold's daily hour off, has no Sk: its catch-up alone counts, and it is never `weekend_window`). A row must be there
+  when St holds exactly one side, or when the
+  minutes reach side S at minute k_S early enough that no read could see the other side with it: vS = max(k_S + 1, s) <= 59 and (k_S' none or vS < max(k_S',
+  s)), s = the first minute with the state (1, or GOLD_STATE_FIRST's minute in the bar it falls in, v21.1): the read at minute vS sees minutes 0..k_S whole, and
+  S' can be seen from the read at its own minute at the earliest. Otherwise one read may have seen both (no mail)
+  or S' first. `both` when A holds both sides and no row; `not_mailable` `last_minute` for a side only the minutes reach, first in
+  minute 59; A empty: `not_mailable` with the uncounted sources' reasons (twelve: `weekend_window`, `weekend_no_catch_up`, `before_v55`; ticks: `weekend_window`,
+  `no_state`, `before_v55` = the bar ended before GOLD_STATE_FIRST). A row on a side of A_all but not of A is `ok` with "mailed although <reasons>". Two
+  assumptions, neither measured: (1) the state from minute 1 (from GOLD_STATE_FIRST in its bar): a state made later within an hour (a failed Twelve Data read,
+  the fallback at minutes 31, 41, 51) can turn "S, then S' some minutes later" into "both at once"; (2) S' is seen no earlier than the read whose clock is in
+  its minute, while the row checks below allow a read of the minutes in the minute after the clock's (index.ts reads the minutes after the Twelve Data and GMO
+  loops, within the run's budget): such a late read can see both at a gap of 2 (k_S' = k_S + 2). In both cases the line reads `missing` though production
+  followed its rule. The LINE gives k_first and k_other; the prompt adds to every gold `missing` line with k_other that possibility, worded as not checked, and
+  its step 5 reads it as 「決まりどおりの可能性」 when the bar's minute records show both seen at once or no state. `need` itself is kept (moving S' to the minute
+  before would turn real misses at a gap of 2 into `both`). Not measured how often.
+- `extra`: rows of a side outside A_all, the why from the numbers (the OPPOSITE entry; the bar before closed at that edge; no top / bottom band; the high / low
+  does not put the line at the edge); `unchecked` `no_window` (no window: not in the data or fewer than 600 bars before it) and, gold, `no_minutes` (in-bar rows on
+  a bar with no recorded minute, on a side the stored bar does not reach); `not_sent`, `dup` as before.
+
+**Every row checked on its own** (one bar's rows may be written at different moments: a follower left by a failed lookup is mailed by a later read):
+`in_bar` = seen_s < 3600; closed_at outside the window = before the bar's open, after the catch-up's window (pairs: the close + 359.999 s, the minute-5 run's clock
+being before minute 6; gold: the close + 1800 s, freshFor inclusive), gold's within the first minute after the close (the loop judges from 60 s after it,
+`twelveCloseDue`), or in the weekend window (no sweep runs then). The price: a pair's in-bar row inside the stored bar's BID (SELL) or ASK (BUY) low..high as
+given; a pair's after-close row the BID / ASK close in ticks (0); gold's in-bar row inside the minutes' rounded running low..high at the newest recorded minute
+at or before the row's minute + 1 (the run reads the minutes after its clock, within its 90-second budget; a read in the minute after the clock's is allowed,
+a later one is not covered); gold's after-close row the stored close in cents (0). Gold's source: an in-bar row whose side the minutes had not reached by the row's
+minute + 1, or an after-close row whose side the stored bar does not reach, is `rows_not_by_their_source` (not told where it cannot be: no window, no recorded
+minute, the phantom). An in-bar gold entry is not held against Twelve Data's bar (another feed whose difference from Swissquote's has not been measured). Each of
+these is a finding to be read as "原因不明（保存された値と、本番が読んだ時の値の違いの可能性）", never guessed further.
+
+**stocks-v21**: written from stocks-v20's text without the chart map, the switch and `created_at` (every row of a v21 key is v55's). Rows of the v10 id (any
+interval: a row not on `'1h'` is `interval_not_its_chart`), bar in the range; per row `seen_s` and the bar's end on '1h' (`stockBarEnd`: Tokyo's 11:00 and
+15:00 bars 30 minutes, New York's 15:30 bar 30 minutes, every other 60; and the 12:30 bar on the four `US_EARLY_CLOSES` dates 30 minutes: production takes
+Yahoo's session end in `stockBarEnd`, the list is `stockTouchDue`'s, used here as its stand-in); `closed_at_outside_window` = not 0 <= seen_s <= end + 2700
+(`STOCK_FRESH_MS`). The 45 minutes bound the catch-up only (`stockBarFresh`): `stockTouchOf` keeps a bar forming while Yahoo's last price stays inside it, so a
+share with no trade since before the bar's end (a halt; a limit lock into Tokyo's lunch break) can be judged in-bar, or a follower left by a failed lookup be
+mailed, later than the end + 45 minutes (up to 6 hours, `noSession`); such a row is told as `closed_at_outside_window` all the same, and the prompt says to read
+that share's `market_time` and `forming` in the run records (mode "stocks", a step 5 query) before calling it production's fault; `entries_differ` = rows of one bar at the SAME moment with different prices, or a null entry (a follower mailed at a
+later read has another price: right); `before_touch_rule` = a row of a bar opened before the switch, 2026-12-20 21:00 UTC (impossible in a v21 key); other stockmacd ids = other rows.
+SUMMARY: chart `1h`, bars, buy_bars, sell_bars, mail_rows, not_sent_rows, duplicates, other_side, entries_differ, stop_or_target, interval_not_its_chart,
+closed_at_outside_window, before_touch_rule, rows_in_bar, rows_after_end (Tokyo's in-bar touches can be seen after the bar's end, Yahoo being about 15 minutes
+late: not a finding), seen_min_s, seen_max_s, lag_min_s, lag_max_s, subscriptions, other_stockmacd_rows, attention. LINE per bar ok / check with seen and
+moments. RUN: `sql` `stocks.sql v21`, `rule` (v10), `rule_kind` touch, `touch_from_utc` 2026-12-20 21:00, `window_after_end_s` 2700, `us_early_closes`, keys,
+range, `recounted` false, the follows' counts, lines, elapsed_s, sql_md5, sql_chars. Not checkable here: whether a share's touch happened, whether it was seen
+at the first read after it, whether a share that touched got no mail.
+
+### v21.3 How v21 was tested (2026-12-18, the local bench: PostgreSQL 16.15, Deno 2.9.6; production's own code as it is on the branch, signal-alerts v55 with the moved switch, 871feb7)
+
+(**v21.11: run again on 2026-12-21 with the values read from production, 12:09 UTC, and the switch day: its numbers, in v21.11, replace the ones below where they differ.**) `bench/run21.sh` (`MC_PSQL` as the other benches; it drops and creates the databases mc21p, mc21g, mc21s and mc21v, and since v21.11 mc21x), run with seeds 7, 5, 3 and 1 on a scratch
+cluster: exit 0, "all passed" (2026-12-18 15:04:26 to 15:24:43 UTC, after v21.10's fixes, on the files as they are now; every number below is that run's. The
+run before v21.10, 13:31:01 to 13:49:13 UTC, gave the same numbers for everything both runs had; the run before that, 13:04 to 13:29 UTC, failed only s16, whose
+expected count did not include a second bar of the capped day, and the Tuesday check covered key 20261218 alone; both were corrected and the whole bench run
+again). The bench files (v21.9 says what the move changed in them): `gen21.py` (the five pairs' GMO 1-hour files made of
+minutes: each hour 60 minutes of BID prices, ASK = BID + 2 to 5 ticks field by field; the data run to Friday 2027-02-26), `gen_gold21.py` (gen_gold.py's walk
+unchanged: the same random numbers, so the same Twelve Data bars up to its end, continued to 2027-02-26; plus Twelve Data's flat Sunday 17:00 to 21:00 UTC bars;
+no minute recorded in gold's daily hour off, Sunday's 22:00 UTC bar included), both with `--plant` (made-up planted bars, applied after the walk: a minute's high
+pushed up or its low down, or Twelve Data's bar's, 8% or 25%, so that the line reaches an edge at a known minute or in one feed only: the pairs' week-open bar,
+gold's Sunday bars of the switch, both sides in one bar or a minute apart, the last minute, minute 58, Friday's last bar, a Twelve-Data-only touch); `sim21.ts`
+(production's own `touchEntryAt`, `touchEntryFromState`, `fadeStateOf`, `FADE_TOUCH_FROM_MS`, `rideLineAt`, `atShare`, `FADE_SHARE`, `ridePaidAt`,
+`isPossiblyClosed`, played minute by minute: the pairs' state from minute 0 (now and then 3, 5, 6 or never, a failed hour), on a release after the switch from
+the reads at 0, 3, 5 or the retry minutes 6, 16, ... 56; each read sees minutes 0..k-1 whole and minute k's first price, or one read in five all of minute k (a run
+late in its minute); the catch-up at minute 0, 3 or 5 after the close; gold's state at minute 1 (from GOLD_STATE_FIRST, its third argument, by default the plan's
+minute from V55_FIRST), its catch-up at minute 1 on Twelve Data's bar; one side a bar; it works out the LINEs README v21.2's rules give, on its own, and stops with
+MODEL VIOLATION if a row production wrote is on a side the rules do not accept or a touch the rules say must be mailed has no row: none on any seed or V55_FIRST),
+`check21.py`, `scen21.py`, `teeth21.py`, `scen21stocks.py`, `structure21.py`, `prompt21.py`; and, for the Tuesday 先週金曜, v20's bench files `sim11.ts` and
+`check11.py`, unchanged. The timing of the simulation (reads at second 1.5 or 50, a minute's first price as its open) is a model, not measured on production.
+- `structure21.py`: problems 0 (ASCII, the .min.sql = the .sql stripped, the markers, no `;`, the Routine's own check of step 2 (1) with the regular expression
+  taken from prompt-v21 itself, the ids and the constants counted, fx2's weekend window and hj2's hour off counted, each mk21 edit present, nothing of v54 or older
+  and not the first switch's constant on a code line); mk21.py's refusals of GOLD_STATE_FIRST 13 of 13 as expected (v21.10). Characters (.min.sql / .sql):
+  pairs1h-v21 36,810 / 62,091; gold1h-v21 39,864 / 70,761; stocks-v21 9,223 / 14,313.
+- **The prompt** (`prompt21.py`): `src/mkprompt21.py routine/prompt-v20.txt` makes `routine/prompt-v21.txt` byte for byte; mkprompt21.py on copies with other
+  values: 8 of 8 as expected (v21.5); then v21.5 (600 of 600 outcomes as prompt-v20 up to key 20261220, the new names refused 90 times there and sent 33 times
+  from key 20261221; Tuesday 2026-12-22: key 20261221 the v21 set, key 20261218 the v20 set; DIFFS 0).
+- **Every key, DIFFS 0 on each seed** (seeds 7 / 5 / 3 / 1), 59 keys each (20261221 to 20270226, the Saturday keys too; the Sunday keys are not run, the Routine
+  never reads them):
+  pairs1h-v21 204 / 195 / 188 / 190 lines (ok 202 / 188 / 185 / 187, both 1 / 1 / 1 / 1, not_mailable 0 / 5 / 1 / 1 (weekend_window: Friday 21:00 bars),
+  unchecked 1 / 1 / 1 / 1 (weekend_last_bar: the planted Friday 2026-12-25 20:00 touch in its last minute, EUR/JPY); ok lines seen in-bar 180 / 171 / 180 / 174 and
+  after the close 22 / 17 / 5 / 13; near_edge true 9 / 2 / 1 / 6); SUMMARY 249 OK, 1 CHECK `unchecked=1` and 45 CHECK `last_day_bar_not_at_day_end` (the Saturday
+  keys: the bench's files hold the Friday 21:00 bar; the Routine reads no Saturday key) on each seed.
+  gold1h-v21 58 / 36 / 35 / 50 lines (ok 55 / 33 / 33 / 48, both 2 / 1 / 1 / 1, not_mailable 1 / 2 / 1 / 1 (last_minute, weekend_no_catch_up); ok lines seen
+  in-bar 45 / 30 / 28 / 41 and after the close 10 / 3 / 5 / 7); SUMMARY 50 OK and 9 NO_DATA (the Saturday keys: no bar) on each seed.
+- **Key 20261221** (the first v21 day; V55_FIRST the planned 12/19 01:30, GOLD_STATE_FIRST 12/20 23:01): the pairs 7 / 5 / 7 / 8 lines, all ok, SUMMARY 5 OK (the
+  week-open bar opened Sunday 22:00 UTC after Friday's bars among them: seed 7 USD/JPY SELL and EUR/JPY SELL after the close, AUD/USD BUY in-bar); gold 3 lines on
+  each seed: the Sunday 21:00 bar SELL ok after the close on Twelve Data's bar (`src` twelve), the Sunday 22:00 bar `both` (Twelve Data's bar on both sides, no
+  mail), the 23:00 bar SELL ok in-bar on the minutes (k_first 3, k_other 10); SUMMARY OK.
+- **E1, E2: the release's first minute** (seeds 7 and 5; the simulation and the statement both with V55_FIRST at 12/18 21:00, 12/19 01:30, 12/20 21:00, 22:00,
+  22:24, 22:29, 22:30, 23:05, 23:06, 23:24, 23:30 and 12/21 01:24 UTC, and gold with 23:35 and a read GOLD_STATE_FIRST 23:41; key 20261221; 56 runs with E5,
+  DIFFS 0 each; RUN's v55_first_utc and gold_state_first_utc checked as run): the pairs' lines the same for every value up
+  to 23:05 (7 and 5 lines); with 23:06 and later the week-open bar's lines are `not_mailable` `before_v55` (seed 7: three, seed 5: two). Gold's lines the same for
+  every value up to 22:00; its Sunday 21:00 bar SELL ok with 22:29, `not_mailable` with 22:30; its Sunday 22:00 bar `both` up to 23:24, `not_mailable` with 23:30;
+  its 23:00 bar SELL ok up to 23:05 (the plan's GOLD_STATE_FIRST the same minute: s = 5, the top in minute 3 seen alone at minute 5), `both` with 23:24 (s = 24: one
+  read sees both), `not_mailable` with 23:30 and 12/21 01:24 (GOLD_STATE_FIRST 00:01 and 01:24: the bar ended before it; for 23:30 mk21.py has no plan, v21.1,
+  and 00:01 stands for a read value, the stored row not refreshed after 23:00). V55_FIRST 23:35 with a read GOLD_STATE_FIRST 23:41 (the fallback at minute 41 from
+  a row refreshed after 23:00, earlier than the next hour): the 23:00 bar `both` (the first read sees both sides), the Sunday 21:00 and 22:00 bars `not_mailable`
+  (their catch-up over before 23:35).
+- **E5: gold's first in-bar minute apart from V55_FIRST** (seeds 7 and 5, V55_FIRST the planned 12/19 01:30): GOLD_STATE_FIRST 23:11 (a state made 10 minutes
+  late) and 23:41 (the fallback at minute 41): the 23:00 bar `both`; 12/21 00:00: `not_mailable` `before_v55`; DIFFS 0 each.
+- **The bounds' teeth** (each must give a difference; seeds 7 / 5): each '<' made '<=': the pairs' catch-up at 23:06 DIFFS 6 / 4; gold's in-bar bound
+  (`y.gst_ms < x.ot + 3600000`) with GOLD_STATE_FIRST 12/21 00:00 DIFFS 2 / 2; gold's catch-up at 22:30 DIFFS 2 / 2; the first build's 30-minute bound on the
+  state minute (`y.gst_ms < x.ot + 1800000`) with 23:41 DIFFS 2 / 2; the statement run with the plan's 23:01 on the rows of a state from 23:11 (`missing` where the
+  right answer is `both`) DIFFS 2 / 2.
+- **Rows changed on purpose** (`scen21.py`, seed 7, keys 20261221 to 20270103; each in a transaction rolled back): **47 of 47 passed**: s1 a row deleted ->
+  missing (EUR/JPY's week-open bar); s2 a pair's catch-up row at the close + 330 s and + 359.999 s ok, + 360 s closed_at_outside_window (teeth: catch_s 300 tells
+  the 330 s row); s4 a Friday 20:00 row moved to Friday 21:00:30 -> closed_at_outside_window; s5 an in-bar SELL entry a tick above the BID high -> entry_outside_bar,
+  at the BID high -> none; s6 a catch-up entry a tick off the close -> entry_diff_ticks 1, entry_differs 1; s7 a row of the other side on a mailed bar -> the mailed
+  side ok, the other side extra ("recount has the OPPOSITE entry"), other_side on both; s8 a row on a bar with no touch -> extra (why from the numbers); s9 a v15
+  '1h' row (USD/JPY) and a gold '30min' v15 row on key 20261221 -> other_macdx_1h_rows 1 each; s11 a both bar mailed on both sides -> two ok lines, both,
+  other_side; s13 a stop -> stop_or_target_rows; s14 status failed -> not_sent; s15 a third follower's row two minutes later (and its follow) -> ok, seen in_bar,
+  seen_min_s and seen_max_s 120 s apart, no why; s3 gold's catch-up row (the Sunday 21:00 bar) at the close + 1800 s ok, + 1801 s and + 59 s
+  closed_at_outside_window, + 60 s ok (teeth: '>=' tells the + 1800 s row); s10 a gold in-bar row two minutes before the minutes reach the edge ->
+  rows_not_by_their_source; s12 an hour's minutes deleted -> unchecked no_minutes, inbar_hours_without_minutes 1; s16 a day at Twelve Data's cap: the mail ok
+  "mailed although twelve_daily_cap", with its rows deleted not_mailable twelve_daily_cap (2: the day's Sunday 22:00 both bar reads it too); E4 (the planted bars of
+  2026-12-22): a touch in minute 59 only -> not_mailable last_minute (teeth: `<= 60` makes it missing); first in minute 58, its rows deleted -> missing (teeth: `<=
+  58` makes it last_minute); both sides a minute apart (minutes 20 and 21), the rows deleted -> both (teeth: the other side's minute + 1 in place of + 2 makes it
+  missing); E3 the stored row cut at Friday 20:01:05 UTC (2026-12-25 and 2027-01-08, as Saturday finds it): SUMMARY not STALE_ROW, phantom_bar_utc set, every other
+  line the same as with the whole row, and the Friday 20:00 bar's line recounted on the minutes with phantom true (teeth: without the phantom that line is
+  unchecked); **s17** gold's Sunday bars of the switch: the 21:00 bar ok on Twelve Data's bar (`src` twelve, after the close, not weekend_window), the 22:00 bar
+  `both`, no minute asked for them (inbar_hours_without_minutes 0; teeth: with gold's hour off in hj2 it is 1), the 21:00 bar's row at the close + 30 s, + 1801 s and
+  at 21:30 (in the bar, the weekend window) closed_at_outside_window, at + 60 s and + 1800 s not, its rows deleted -> missing; **s18** the pairs' week-open bar
+  (USD/JPY, Sunday 22:00 after Friday) ok, its rows deleted -> missing.
+- **The teeth** (seed 7, keys 20261221 to 20270101): changed copies of the statements must give differences: the pairs with the close in place of the high and low
+  DIFFS 85; Zp ignored, pairs 34 and gold 6; both read as missing, pairs 2 and gold 4; gold without the minutes 55; gold without Twelve Data's bar 28; syms'
+  V55_FIRST a minute later than build21.sh's (12/19 01:31), pairs and gold, DIFFS 10 each, and GOLD_STATE_FIRST a minute later (23:02) DIFFS 10, one RUN
+  difference a key (v21.10: `RUN v55_first_utc` / `RUN gold_state_first_utc`, the lines unchanged). The
+  statements sent before, on v55's rows (keys 20261221 to 20270103, weekdays): pairs1h-v18 counts every v16 row as other_macdx_1h_rule_rows (54 of 54) and shows
+  28 close-rule entries missing; gold1h-v17 13 of 13 and 3 missing; gold30-v20 13 of 13 (NO_DATA: no '30min' stored row); stocks-v20 on the shares' v10 rows
+  (scen21stocks t00): every row another id's, no LINE. These are the findings v21 removes.
+- **Tuesday 2026-12-22's 先週金曜** (seed 7): v54's close rule played by `sim11.ts` (`MC_RULE` the 1-hour v15 id) on the same pairs data, database mc21v:
+  pairs1h-v18, the statement step 2 sends for key 20261218, DIFFS 0 on v54's last week, keys 20261214 to 20261218 (7 lines: 6 ok, 1 not_mailable; key 20261218
+  alone: 1 line, DIFFS 0); pairs1h-v21 on the same keys (step 2 does not send it there): 11 lines, every one `not_mailable` `before_go_live`, and
+  other_macdx_1h_rule_rows 7 of the 7 v15 rows.
+- **The shares** (`scen21stocks.py`, database mc21s): **21 of 21 passed**: t00 rows in the bar and after its end (Tokyo's first bar after the switch, 12/21 00:00
+  UTC, and 10:00 JST; New York's first, 14:30 UTC, and its 12:30 and 15:30 bars; two follows) all ok, RUN `stocks.sql v21`, touch_from_utc 2026-12-20 21:00,
+  window_after_end_s 2700; t01 Tokyo's 10:00 bar at its end + 2700 s ok, + 2701 s closed_at_outside_window (teeth: 1800 in place of 2700 tells the 2700 s row); t02
+  Tokyo's 11:00 bar (30 minutes) 12:15:00 JST ok, 12:15:01 told; t03 New York's 15:30 bar (30 minutes) 16:45:00 ET ok, 16:45:01 told; t04 the 12:30 bar of
+  2026-12-24 (an early close) 13:45:00 ET ok, 13:45:01 told, and of 2026-12-21 13:45:01 ok; t05 two follows at two moments with two prices ok (moments 2), one moment
+  with two prices entries_differ; t06 a v9 row on key 20261221 other_stockmacd_rule_rows=1; t07 a '15min' v10 row interval_not_its_chart; t08 closed_at before the
+  bar's open closed_at_outside_window; **t09** the switch is the bar's open: a v10 row of Friday 2026-12-18's New York 20:30 UTC bar (key 20261218) and of a bar
+  opened 2026-12-20 20:00 UTC before_touch_rule, of a bar opened 21:00 UTC not (teeth: '<=' for '<' tells it).
+- Not run: the statements on the production database, v55's real rows, the real V55_FIRST, other seeds, the Routine's whole prompt end to end (v21.7).
+
+### v21.4 Files and md5
+
+**Files** (characters as Python counts them, the same as `wc -m` with `LC_ALL=C.UTF-8`; md5 of the bytes), **as built on 2026-12-21 with the READ V55_FIRST and
+GOLD_STATE_FIRST, both 2026-12-21 12:09 UTC (`GOLD_STATE_READ=1`; v21.11)**, for the switch 2026-12-20 21:00 UTC: `pairs1h-v21.min.sql` 36,810,
+2c1c67f4323b1d1316ebe0d370847fe2; `pairs1h-v21.sql` 62,091, 26178407075878f8cbb04d47b5328800; `gold1h-v21.min.sql` 39,864, 7ac0b4c7722fcc9a72475f5dcc573aaa;
+`gold1h-v21.sql` 70,761, 6a58ff25b134e79d81bba15e63765ca4; `stocks-v21.min.sql` 9,223, 3808f31f31e0a11a1e1f4c4a732ffeeb; `stocks-v21.sql` 14,313,
+e171ac4bc16e48fb83df1642ba555603; `routine/prompt-v21.txt` 90,537 characters (164,719 bytes), d76b0e5c3a74ae85f278debe19996071 (with v21.11's switch day as
+corrected in v21.12; v21.11's own build, 89,248 characters, 162,024 bytes, 694423b1660839e20683ec8975798d64, is replaced and not used; the statements did not change
+in v21.12).
+Filled by step 2 (1) (the file with its last newline, as the Routine sends it): for key 20261221, the switch day, the six statements: pairs1h-v21 36,814
+characters, 2810235401ef3a9597287af3ee6eb51b; gold1h-v21 39,868, 1b69b948e302530ff6bd5c17e601050a; stocks-v21 9,227, 8b263cb31a823ed4d77ff2b4aed9f72f;
+pairs1h-v18 26,717, 6cbc852148357449d09ebeba0b086928; gold30-v20 24,787, a512b2094b81295148ad05a569fe9a21; stocks-v20 9,842, 17052c6ce16e14f36379e9697e26263a (the v20
+files byte for byte prompt-v20's: `pairs1h-v18.min.sql` 26,713, cfa6fcd4bf4f14d5ebfb8c8b17ac00e9; `gold30-v20.min.sql` 24,783, 6e1acbaae791b9e7bc6e2f4de54ea711;
+`stocks-v20.min.sql` 9,838, 337a48b624665081193cffdcda3623d5, as v20.4); for key 20261222: pairs1h-v21 2f0545ead540628206b8581cbe7d3309, gold1h-v21
+469efbffd0be4ae3b5ccfc5c3a2d916d, stocks-v21 10d9e90014b6780439f80251a61724f8 (36,814, 39,868 and 9,227 characters). Only the constants changed in the statements
+(the same lengths: a 13-digit number for a 13-digit number); stocks-v21 holds neither and is byte for byte as before. Two builds in a row give the same bytes.
+The builds before the values were read (PLANNED V55_FIRST 2026-12-19 01:30 UTC and GOLD_STATE_FIRST 2026-12-20 23:01 UTC, `GOLD_STATE_READ=0`), replaced and not
+used: `pairs1h-v21.min.sql` 6e3c969c06ab735f091e5dbf57f96edc; `pairs1h-v21.sql` 8afb5ee4db59e403de17912c79c99d98; `gold1h-v21.min.sql`
+526fb48f958b2b044877bde6b07c07f6; `gold1h-v21.sql` 72c846c565f6526fc20922cb36dc69e7; `routine/prompt-v21.txt` 80,913 characters, 0c0f475c36b8e3e966728fb3cf51348d.
+(The builds for the first switch, 2026-12-17: v21.8's and the first, are replaced too.)
+New: `src/build21.sh`, `src/mk21.py`, `src/mkprompt21.py`, the parts `src/syms-pairs1h-v21.part`, `src/syms-gold1h-v21.part`, `src/front-gold-v21.part`,
+`src/touch-v21.part`, `src/ex-pairs-v21.part`, `src/ex-gold-v21.part`, `src/mails-pairs-v21.part`, `src/mails-gold1h-v21.part`, `src/back1b-v21.part`,
+`src/back2-v21.part`, `src/header-pairs1h-v21.part`, `src/header-gold1h-v21.part`, `src/header-stocks-v21.part`, `src/stocks-v21.part`; `bench/gen21.py`,
+`bench/gen_gold21.py`, `bench/sim21.ts`, `bench/check21.py`, `bench/scen21.py`, `bench/teeth21.py`, `bench/scen21stocks.py`, `bench/structure21.py`,
+`bench/prompt21.py`, `bench/run21.sh`, `bench/switch21.py` (v21.11); `routine/prompt-v21.txt`. Every other file of this folder but this README: byte for byte as before (the md5 of the folder's
+files taken before the move's work, 2026-12-18, and after it: all equal but the v21 files above and this README; `git status` lists the new files and this
+README, `git diff --stat` this README only).
+
+### v21.5 How the Routine sends it, and the install
+
+`routine/prompt-v21.txt` is prompt-v20 made v21's by `src/mkprompt21.py` (`python3 -I src/mkprompt21.py routine/prompt-v20.txt routine/prompt-v21.txt` in this
+folder; each replacement found exactly as often as expected, else nothing is written; not part of build21.sh). Its constants (at the top of mkprompt21.py):
+`V54_LAST_UTC` and `V55_FIRST_UTC` (PLANNED 2026-12-19 01:29:00 and 01:30:00 UTC, `V55_READ = False`: the prompt then says 「どちらも予定の時刻で、本番からはまだ
+読んでいない」; the main session sets the read values and `V55_READ = True`), `PAIRS_STATE_FIRST` (None until read; then each pair's first in-bar judgment after
+the switch, normally of the week's first bar opened 2026-12-20 22:00 UTC, "MM-DD HH:MM" or None: words only), `DOCS` = `§8.167`; it also reads `GOLD_STATE_FIRST`
+and `GOLD_STATE_READ` from `src/build21.sh` (and, while GOLD_STATE_READ is 0, refuses a GOLD_STATE_FIRST that is not the plan's minute, and any at all where there
+is no plan: gold's first minute at minute 30 to 51 of an hour, v21.1). The changes:
+- the opening sentence (v21: the touch rule from 2026-12-20 21:00 UTC, 12/21 6:00 JST, the start of the week; the ids; gold on 1 hour only; key 20261221 the first
+  day) and a v21 rule first in the list of rules (the owner's two sentences, not measured; why the switch is the week's start, the owner's 2026-12-18 answer; v54's
+  last and v55's first answer; the rule in plain words; the follows: the pairs' `'1h'` macdx rows as before, gold's `'1h'` macdx row added for v55 (the twin of its
+  `'30min'` row), the shares' `'15min'` stockmacd rows as before; the rows' bar_time / closed_at / entry; the paths; the weekend; gold's hours with no minute, caught up only;
+  the first day, its sentences made from the values (v21.1, v21.9); gold's 30-minute chart stopped, v54 judging to Friday 2026-12-18; the statements;
+  「足の途中で届いた時点で送る形は、何も測っていない」), docs §8.167 and README v21 in the list;
+- the v20 sends and readings bounded at key 20261220 (「日の鍵 20261212〜20261220 は pairs1h-v18・gold30-v20・stocks-v20」, the readings' headers 「…から 20261220
+  まで」, step 3, step 6's examples, gold line, other-rows lines, shares line and fixed sentences), and one sentence at the head of the readings: from key 20261221
+  the v21 reading comes first (the older readings' 「から」「以後」 mean up to key 20261220);
+- a new reading 「足の途中の判定（日の鍵 20261221 から。v21）の読み方」: the answer's new fields, `both`, `unchecked` `weekend_last_bar`, the not_mailable reasons
+  (`before_v55` only in the first bars of key 20261221: a release that slipped past the switch, or gold's first in-bar judgment, RUN `gold_state_first_utc`, at
+  or after 12/21 00:00 UTC; the keys it names are made from GOLD_STATE_FIRST, key 20261222 too only when a read one leaves a bar of it before it), the row checks
+  (each a finding, cause not guessed), missing / extra, gold's two sources, the
+  phantom bar and the hours with no minute (`inbar_hours_without_minutes` leaves gold's shut hours out), the first day (gold's Sunday 21:00 and 22:00 UTC bars:
+  `src` twelve, `seen` after_close, never weekend_window), other rows, subscriptions and lag, STALE_ROW, and the shares (stocks-v21);
+- step 2 (1): `pairs1h-v21`, `gold1h-v21` and `stocks-v21` first in NAMES; `V23_FROM = 1797800400000`; from it the send set is the three v21 names; keys before it
+  send what prompt-v20 sends; step 2 (3): the RUN values (`pairs1h.sql v21`, `gold1h.sql v21`, `stocks.sql v21`; go_live_utc 2026-12-20 21:00; v55_first_utc;
+  gold1h-v21's gold_state_first_utc; rule_kind touch; the shares' rule, touch_from_utc 2026-12-20 21:00 and window_after_end_s 2700);
+- step 3: the order from key 20261221 ((a) pairs1h-v21 -> (b) gold1h-v21 -> (s) stocks-v21); Tuesday 2026-12-22: 前日 key 20261221 (v21's first day, the v21 set)
+  and 先週金曜 key 20261218 (v54's last trading day, the v20 set: pairs1h-v18, gold30-v20, stocks-v20); (d)'s watched groups from key 20261221 (the five pairs and
+  XAU/USD '1h' under the v16 id, every share '1h' under the v10 id; a row elsewhere 「照合の外のメール」, written once);
+- step 4: the bar lengths, the SUMMARY rows (pairs1h-v21 5, gold1h-v21 1), lag "seen to sent", the shares' pointer;
+- step 5: the close-path query of `net._http_response` leaves out the minute records (`e->>'touch' is null`: a minute record has no `newest` and would fall into
+  one null group), and a new minute-path query (one line a bar, no price: reads, first and last read, first judged, first hit, miss reads, entry sides,
+  state_from, both and done reads, last skip, why with the fallback's reason; the bar's first minutes' `no_state` by design), gold's `missing` read against it,
+  and a query of the shares' records (mode "stocks": market_time, forming) for `closed_at_outside_window`; mails are counted from signal_alerts rows, never from
+  the records' `macdx:` tags (a done touch repeats its tag every minute); gold's bullet of 「金は最新の保存足で数え直した」 bounded at key 20261220, with its v21
+  sentence;
+- the Saturday reading (the Friday 20:00 bar in-bar only; gold recounted on the minutes through the phantom; the pairs on Tuesday's 先週金曜);
+- step 6: from key 20261221 a form of its own (the statements used, from the RUN rows, those not sent left out; a line a pair 「（1時間足・足の途中で判定）」 with
+  both-bars, the row checks and per signal whether it was seen in-bar or after the close, gold's source, the other-rows lines, the shares' line, the first day's
+  line, the fixed sentences when a v21 statement was not sent: 「5ペアの新しい形（1時間足・足の途中で100%に届いた時点・逆張り）の判定は数え直していません」,
+  「金の新しい形（1時間足・足の途中で100%に届いた時点・逆張り）の判定は数え直していません」, 「株の行どうしの確かめ（足の途中で100%に届いた時点で送る形）はして
+  いません」); 25 lines on Tuesday 2026-12-22 (前日 key 20261221 in the v21 form, 先週金曜 key 20261218 in the form up to key 20261220; a 先週金曜 is written in
+  its own key's form); what is not measured gains the touch rule, the moment seen vs the moment reached (gold's check said only for days gold1h-v21 answered), the
+  two gold feeds' difference, the Friday 20:00 bar and gold's hours with no minute, and prompt-v20's weekend sentence (「週末（金曜 21:00 UTC〜日曜 22:00 UTC）に
+  確定する足は、仕組み上、判定されない」) is bounded 「日の鍵 20261220 までは」 before the v21 sentences.
+- `bench/prompt21.py` first makes the prompt again (`src/mkprompt21.py routine/prompt-v20.txt` into a temporary folder, with the constants as they are) and stops
+  with a difference unless it is `routine/prompt-v21.txt` byte for byte; then it runs mkprompt21.py on copies of it and of build21.sh with other values: a
+  planned GOLD_STATE_FIRST where there is no plan (V55_FIRST 12/20 23:30 and 23:51) refused, read ones (00:01 and 23:41 with V55_FIRST 23:30 and 23:35; 00:01,
+  12/21 21:59 and 22:00 with V55_FIRST on time) and the plan of 23:52 (00:01) written, the before_v55 keys 「日の鍵 20261221」 but with a read 12/21 22:00
+  「日の鍵 20261221 と 20261222」.
+- Step 1's and step 2 (1)'s scripts were taken out of prompt-v21 and run (`bench/prompt21.py`; step 2 reading this folder's files instead of `git show
+  origin/main`, the only change): X = 2026-12-18 gives key 20261217 and X = 2026-12-19 (Saturday) key 20261218, each with prompt-v20's set (`gold30-v20`,
+  `stocks-v20`, `pairs1h-v18`); X = 2026-12-22 (Tuesday) gives keys 20261221 and 20261218 (先週金曜): key 20261221 the three v21 statements (v21.4's filled md5),
+  key 20261218 prompt-v20's three (checked: the run stops with a DIFF otherwise); X = 2026-12-23 key 20261222 with the three v21 statements; X = 2026-12-15 keys
+  20261214 and 20261211, key 20261211 with v20.4's md5 for its four v20 statements. For every key from 20261121 to 20261220 and every one of the 20 names prompt-v20 knows, prompt-v21's step 2
+  gives what prompt-v20's gives (600 of 600 outcomes the same, 114 of them sends); the three new names are refused there (90 of 90); from key 20261221 to 20261231
+  only the three new names are sent (33 sends); DIFFS 0.
+- prompt-v21: 90,537 characters (`LC_ALL=C.UTF-8 wc -m`; 164,719 bytes), md5 d76b0e5c3a74ae85f278debe19996071, built on 2026-12-21 with the READ V54_LAST
+  (12:08), V55_FIRST (12:09), GOLD_STATE_FIRST (12:09) and the pairs' first in-bar minutes (12:16), with v21.11's switch day as corrected in v21.12. (v21.11's
+  build, 89,248 characters, 694423b1660839e20683ec8975798d64, replaced and not used. Before the values were read:
+  80,913 characters, 0c0f475c36b8e3e966728fb3cf51348d, the PLANNED values; not used.)
+
+**Install (by the main session, not done here; before the first 00:16 UTC run that reads key 20261221, Tuesday 2026-12-22 00:16 UTC):** (v21.11, 2026-12-21: steps 1 and 2 are done, the values read by the main session and built in, the release having slipped past the switch; step 3 was run here, its md5 in v21.4; steps 4 and 5 remain, with prompt-v21's md5 d76b0e5c3a74ae85f278debe19996071 (v21.12).) the Routine's run on
+Saturday 2026-12-19 reads key 20261218 with prompt-v20 (its set is the right one for that key, and prompt-v21 would send the same), so v21 can be installed any time
+after the release and before Tuesday 00:16 UTC.
+1. After the deploy (planned Saturday 2026-12-19 from 01:30 UTC), while the records still hold them (`net._http_response` keeps about 6 hours), read from
+   production's run records (mode "indicators": version strings and times only, no price), as whole minutes of the run's clock: v54's last answer and v55's
+   first answer (on a weekend both say `skipped: market_closed`; they are answers all the same). Set `V55_FIRST` in `src/build21.sh` and `V55_FIRST_UTC`,
+   `V54_LAST_UTC`, `V55_READ = True` in `src/mkprompt21.py`. mk21.py takes a whole minute from 2026-12-18 21:00 UTC to the end of key 20261221; for a release before
+   the switch the statements' verdicts do not depend on it (v21.1).
+2. When the main session can, after the switch and while the records still hold them (from 2026-12-20 23:01 UTC to about 05:00 UTC on 12/21), read gold's first
+   element `{ pair XAU/USD, interval 1h, touch true, state hit or miss }` (normally open 2026-12-20T23:00:00.000Z, at 23:01) and each pair's first such element
+   with an open at or after 2026-12-20T22:00:00.000Z (None when a pair has none in key 20261221); set `GOLD_STATE_FIRST` and `GOLD_STATE_READ=1` in
+   `src/build21.sh` and `PAIRS_STATE_FIRST` in `src/mkprompt21.py`. If they cannot be read (an install made on Saturday, or the records gone), leave them as planned
+   (GOLD_STATE_FIRST stays the plan's minute of V55_FIRST, which mk21.py requires while `GOLD_STATE_READ` is 0): the prompt then says the minutes were worked out
+   and not checked. A read GOLD_STATE_FIRST later than 23:01 changes the verdicts of the bar it falls in only (bench E5). Where there is no plan (a V55_FIRST
+   after 2026-12-20 23:00 UTC at minute 30 to 51 of an hour, v21.1) GOLD_STATE_FIRST MUST be read: mk21.py and mkprompt21.py refuse `GOLD_STATE_READ` 0 there,
+   so v21 cannot be built until it is (read it right after the deploy, while the records hold it).
+3. Run `bash src/build21.sh` and `python3 -I src/mkprompt21.py routine/prompt-v20.txt routine/prompt-v21.txt`; rerun `bash bench/run21.sh 7 5` (it reads
+   V55_FIRST and GOLD_STATE_FIRST from build21.sh) or at least `python3 -I bench/structure21.py` and `python3 -I bench/prompt21.py`; put the new md5 and characters
+   into v21.4 and here (pairs1h-v21, gold1h-v21 and the prompt change; stocks-v21 holds neither).
+4. PR and merge (CLAUDE.md: merge without asking once the tests pass), after docs §8.167 reaches main: prompt-v21's list of rules names it, so first check that
+   `git show origin/main:docs/OPERATIONS.md | grep -E '^### 8\.167'` finds the heading.
+5. Point the Routine's short prompt at `routine/prompt-v21.txt` with its md5, the same way as v16, v18, v19 and v20 (v20.5); the rules the short prompt keeps
+   stay as they are. Values read after an install (step 2) mean a rebuild and a new md5 for the short prompt.
+Were prompt-v20 still installed on Tuesday 2026-12-22, it would read key 20261221 with the v20 set: every v16 row an "other row" of pairs1h-v18 and gold30-v20
+(and its close-rule entries `missing` in pairs1h-v18), gold30-v20 STALE_ROW or NO_DATA (v55 no longer refreshes the `'30min'` row), the shares' v10 rows other
+rows of stocks-v20 (the findings v21.3's teeth show). If the release slipped past the end of key 20261221, V55_FIRST cannot be set (mk21.py refuses it) and v21
+is not to be installed as it is.
+
+### v21.6 Where this build differs from the design written before it (not in the repository), and why
+
+- The gold row checks allow a read in the minute after `closed_at`'s: the price against the minutes' range at the newest recorded minute at or before the row's
+  minute + 1, and the source check against minute + 1 (the design had the row's minute). The run reads the minutes after its clock, within its 90-second budget
+  (index.ts `FETCH_BUDGET_MS`; the minute check comes after the close's reads), so the design's bound would tell a normal late read as entry_outside_bar or
+  rows_not_by_their_source. s10 places its row two minutes early.
+- A row on a side only an uncounted source reaches (A_all, not A) satisfies the bar: one line per side mailed, ok with "mailed although <reasons>"; a bar's
+  expectation with no row of any side of A_all is one line with the expectation's side (the design matched rows to the expectation's own side first).
+- The pairs' `ph` (gold's phantom bar, none for the pairs) is in syms-pairs1h-v21.part (no edit P6 of front-pairs-v9); `RUN_EXTRA` holds `catch_up_source` too;
+  `not_mailable_why` and `unchecked_why` list their reasons in alphabetical order; an unchecked why starts with its word (`weekend_last_bar: ...`); a BOTH line has
+  no `mark` and no `paid` (top and bottom both shown).
+- Gold's line values (macd, top / bottom) of a side the stored bar does not reach are the minutes' at the bar's last recorded minute (they still touch there: the
+  running high and low only grow), not at the first touching minute, to keep gold1h-v21.min.sql near 40,000 characters. It is 39,864 since the move of the
+  switch (v21.9: fx2's weekend window as the week's offset; 40,318 before, 40,111 before the fix round, v21.8); mk21.py's ceiling is 42,000.
+- Column names `tw_hi`, `tw_lo`, `tk_hi`, `tk_lo`: the Routine's step 2 (1) refuses a word starting with `lo_`.
+- stocks-v21 also tells `before_touch_rule` (a v10 row of a bar opened before the switch; none can be in a v21 key).
+- The bench: the data run to 2027-02-26 (ten weeks of the touch rule) with planted bars (`--plant`; the design's E4 data); seeds 7, 5, 3, 1, the first seed 7 (its
+  planted bars give every case: the pairs' week-open bar, both bars, the last minute, minute 58, a Twelve-only catch-up, gold's Sunday bars of the switch, a
+  Friday 20:00 gold bar for E3); E1 / E2 on the first two seeds (v21.9: a release before the switch and slipped past it); not built: the optional state
+  cross-check on `public.macd_fade_state` (and its schema-v21.sql and the design's s16), v54's rows in sim21.ts (the Tuesday 先週金曜 check plays v54's close
+  rule with sim11.ts instead, v21.3); s16 here is Twelve Data's daily cap.
+
+### v21.7 Not measured, not tested, limits
+
+- Nothing of the touch rule is measured: win rate, profit or loss per trade, how often a bar reaches both sides, how late a touch is seen.
+- Not run: the v21 statements on the production database (this worker has no database tool; the first real run is the Routine's), v55's real rows, the
+  Routine's whole prompt end to end, the real V55_FIRST, GOLD_STATE_FIRST and the pairs' first in-bar minutes (planned values only), the step 5 queries on
+  production's records (run on made-up records in a scratch database only, v21.8), the optional state cross-check on `public.macd_fade_state` (not built: the
+  verdicts never needed it), gold30-v20 and stocks-v20 on a v54 day of the bench (key 20261218 is read with prompt-v20's set, byte for byte the one benched in
+  v20; only pairs1h-v18 was run on it here, v21.3).
+- The switch's week (read from the code, not seen on production): that the stored Twelve Data row holds gold's Sunday 21:00 and 22:00 UTC bars in US winter time
+  (the v55 work saw Twelve Data's Sunday bars from 17:00 UTC on summer's stored bars only; if winter's row lacks them, gold1h-v21 tells
+  `judgeable_hours_without_a_bar` on the Monday key and the 23:00 bar has no state: `no_state`), what Twelve Data's bars of gold's shut hours hold (the bench
+  makes them flat on Sunday before 22:00 and walks them in the daily hour off), that the pairs' week-open state is made at minute 0 (the bench's state model draws
+  0, 3, 5, 6 or none, as for every bar), and how a release that slipped past the switch would really go (the bench plays the code's minutes only).
+- The pairs: the recount cannot tell when in the bar a touch happened (1-hour files only): the Friday 20:00 bar's unmailed single-side touch is `unchecked`; a
+  revised GMO bar, or a catch-up read at minute 0 whose file lacked the bar's last seconds, is not modelled (near_edge helps to read such a line).
+- Gold: the `need` rule assumes the state from minute 1 (from GOLD_STATE_FIRST in its bar) and S' seen no earlier than the read whose clock is in its minute: a
+  state made later within an hour (a failed Twelve Data read, the fallback at minutes 31, 41, 51), or a read of the minutes in the minute after its clock's at a
+  gap of 2, can make a real "both at once" read `missing` (the prompt adds the possibility to every such line and checks it in step 5 when records are left; how
+  often: not measured, and the bench never plays such a late read); feed revisions (Twelve Data's bar
+  after its catch-up, a recorded minute replaced) are not seen; the hour grid (Twelve Data's phase 0) is assumed and a stored bar off the hour is only counted
+  (`bars_off_the_hour`); an in-bar row read more than a minute after its clock's minute is not covered by the row checks.
+- The shares: nothing recounted; Tokyo's in-bar touches can be seen after the bar's end (Yahoo's delay), so `rows_after_end` is not "caught up"; the 45
+  minutes after the end bound the catch-up only: a bar with no trade since before its end stays forming (Yahoo's last price inside it), and its in-bar row can be
+  later and read `closed_at_outside_window` though production followed its code (the prompt says to read the share's market_time and forming first).
+- The bench's timing (reads at second 1.5 or 50, a minute's first price as its open), its data (made-up walks, planted bars) and Twelve Data's Sunday bars are
+  models, not production's; the Saturday keys of the pairs read CHECK `last_day_bar_not_at_day_end` on the bench (the files hold the Friday 21:00 bar; the
+  Routine never reads a Saturday key).
+
+### v21.8 Fix round (2026-12-17): the review's findings and what changed
+
+(Written for the first switch, 2026-12-17 21:00 UTC: the first night's minutes it names, of the bar opened 21:00 on 2026-12-17, are replaced by the week's
+first bars of the moved switch and by rules relative to each bar, v21.9; the rest stands.)
+
+Other agents reviewed the first build; each finding below was confirmed by a second agent (some narrower than first written), and each is fixed (three of
+them by writing down what the code does, as the confirmations proposed):
+- **Gold's first-night state minute was v55's first answer.** The first build took V55_FIRST as the minute from which gold's bar opened 21:00 UTC was judged
+  in-bar (`s0`) and counted that bar's minutes only when v55 began before minute 30. Production makes gold's state when the Twelve Data loop's read of that
+  minute works and gold's `'1h'` follow row is there, so it can come later (a failed read: a minute or `TWELVE_RETRY_MS` later; the row added after the
+  deploy: only the fallback at minutes 31, 41, 51), and a bar whose other side came between the two minutes would read `missing` though production was right
+  (one bar, one night, gold only). Now a constant of its own, GOLD_STATE_FIRST (v21.1; `src/build21.sh` with GOLD_STATE_READ, `gst_ms` in
+  `syms-gold1h-v21.part`, RUN `gold_state_first_utc`, the gold header): `ex-gold-v21.part` takes `s0` and `tk_c` from it (the bar it falls in from its minute,
+  later bars from minute 1, earlier bars not in-bar; no 30-minute bound, since a read minute is a fact); `mk21.py` refuses it unless it is a whole minute from
+  V55_FIRST to the end of key 20261219 and, while GOLD_STATE_READ is 0, the plan's minute worked out from V55_FIRST (`gold_state_planned`: for 21:24 the same
+  minute, so the planned build counts exactly as the first build did), and counts the constants in syms by their place (V55_FIRST and GOLD_STATE_FIRST are
+  equal by the plan). V55_FIRST's text names mode "indicators" (v21.1, build21.sh); install step 1 reads, while the records last, gold's first in-bar element
+  and each pair's too (v21.5). The bench: `sim21.ts` takes GOLD_STATE_FIRST (a third argument, by default the plan's minute), `check21.py` `--gst`,
+  `structure21.py` the new counts, `run21.sh` E5 (V55_FIRST 21:02 with a state from 21:11; 21:24 with the fallback's 21:41; 21:30 with 22:00) and the teeth
+  `v55_gold_state_le` (in place of the first build's `v55_gold_ticks_le`), `v55_gold_state_30` (the first build's 30-minute bound) and `gold_state_is_v55` (the
+  statement run with v55's first minute as the state's, on the rows of a state from 21:11: `missing` where the right answer is `both`). pairs1h-v21 and
+  stocks-v21.min.sql are byte for byte the first build's.
+- **The first night's sentences stated worked-out minutes as fact, and a late V55_FIRST made them contradict themselves.** `mkprompt21.py` now makes whole
+  sentences per case (the pairs' bar opened 21:00: in-bar from the first state read when v55 began by 21:56, the catch-up only up to 22:05, else not judged,
+  `before_v55`; gold's: in-bar from GOLD_STATE_FIRST when it falls in that bar, the catch-up only when v55 began before 22:30, else not judged), says of every
+  minute that was not read 「（予定の）v55 の最初の答えから仕組みで出した時刻で、本番の記録では確かめていない」, uses the read minutes when there are some
+  (`PAIRS_STATE_FIRST`, GOLD_STATE_READ), and the report's line always carries v55's own note (read, or planned and not read). The same sentences go into the v21
+  rule, the reading's first day and the report's line; `before_v55` is reworded for gold's minute path; a first minute not on 12/17 is written with its date.
+  Tried with V55_FIRST 21:00, 21:24, 21:26, 21:35, 21:58, 22:10, 22:30 and 12/18 20:59, and with read values (gold 21:41 and 22:06; the pairs all 21:26, mixed,
+  none): no contradiction; a pair's read minute before v55's first answer, or a GOLD_STATE_FIRST that is not the plan's while not read, is refused.
+- **Gold's `need` and the read time.** `need` assumes the state from `s0` and that the other side S' is seen no earlier than the read whose clock is in its
+  minute, while the row checks allow a read of the minutes in the minute after the clock's: a later state, or such a read at a gap of 2, can make "both at once"
+  read `missing`. `need` is kept; both assumptions are written (ex-gold-v21.part, v21.2, v21.7); the prompt's caveat, which covered gaps of 2 minutes or less,
+  is now added to every gold `missing` line with k_other, worded as a possibility not checked (「足の状態が遅れて作られた〈Twelve Data の読み込みの失敗など〉か、
+  読み込みが次の分にずれた場合、両方同時に見えて送られないことがある。確かめていない」), and step 5 reads it as 「決まりどおりの可能性」 when the bar's minute records
+  show both_reads with no first hit before k_other, or no_state.
+- **Step 5's gold bullet held for every day.** 「本番は確定の約1分後の読みで判断」 is now bounded at key 20261217; from key 20261218 the line says that gold was
+  recounted on Swissquote's minutes in-bar and Twelve Data's stored bar after the close (production: every minute's minutes, and Twelve Data's read 1 to 30
+  minutes after the close).
+- **Step 5's minute-path query.** New columns `last_read_utc`, `first_judged_utc`, `miss_reads`, `last_skip_utc`; `entries` renamed `entry_sides` (sides, not
+  prices); `why` is the skip or error with the fallback's reason after "/" (`no_state/close_due`); the reading says that `no_state` in the bar's first minutes is
+  by design, how to read "the last minute was a miss", and that a gold after-close row reached by Twelve Data's bar only was not reached on the minutes. A query
+  of the shares' records (mode "stocks": market_time, forming) was added for `closed_at_outside_window`. All three step 5 queries were run on made-up records in
+  a scratch database (they run, and the columns came out as written); not on production's records.
+- **The report's header named the v21 statements as a fixed text** (and would contradict 「…数え直していません」 on a day one was not sent): now 「使った文: （RUN の
+  sql の値を並べる。送れなかった文は書かない）」. **「見ていないこと」 said gold's minute check was done every day:** now only 「gold1h-v21 の答えがあった日だけ」.
+- **The shares' 45 minutes bound the catch-up only.** A bar stays forming while Yahoo's last price stays inside it, so an in-bar row can be seen later than the
+  end + 45 minutes by production's own code. Written in stocks-v21's header and comment (and stockBarEnd's attribution: Yahoo's session end in production, the
+  `US_EARLY_CLOSES` list as its stand-in here), v21.2, v21.7 and the prompt's stocks reading, which now says to read that share's market_time and forming before
+  calling such a row production's fault. stocks-v21.min.sql is unchanged (comments only); stocks-v21.sql changed.
+- **README:** the folder had 251 files before the work, not 252 (v21.4: 251 files and the migration, 252 md5s); v21.1's attribution of `before_touch_rule`
+  (`fadeAtClose` and `fadeTouchRead`; `stockTouchOf` does not judge such a bar and gives no tag).
+Rebuilt (`bash src/build21.sh`; `python3 -I src/mkprompt21.py routine/prompt-v20.txt routine/prompt-v21.txt`) and rerun (`bench/run21.sh 7 5 3 1`, the prompt's
+step 1 and step 2 (1) by `bench/prompt21.py`): the numbers in v21.3 to v21.5.
+
+### v21.9 The switch moved to 2026-12-20 21:00 UTC (2026-12-18): what changed here
+
+The release missed 2026-12-17 21:00 UTC; the owner chose the start of the week (2026-12-18, 「いいですよ、月曜からで進めて」), and v55 moved its switch
+(`FADE_TOUCH_FROM_MS` = `Date.UTC(2026, 11, 20, 21, 0, 0)`, commit 871feb7, signal-alerts v55 not yet released when this was written). Everything v21 had for the
+first switch was reworked for it; what stays: the touch rule's recount, the verdicts and their rules (they were relative to each bar already), the row checks,
+stocks-v21's checks. The places that depended on the first switch (`git grep -nE "1797541200000|20261218|V55_FIRST|2026-12-1[78]|12/18|12/19"` over the new files:
+src/build21.sh, src/mk21.py, src/mkprompt21.py, the parts' comments, the headers, routine/prompt-v21.txt and the bench) were changed as follows.
+- **Constants** (v21.1): TOUCH_FROM_MS and step 2's V23_FROM = 1797800400000 (key 20261221); V55_FIRST planned 2026-12-19 01:30 UTC (before the switch; mk21.py
+  takes a whole minute from 2026-12-18 21:00 UTC to the end of key 20261221, was key 20261218 only); GOLD_STATE_FIRST planned 2026-12-20 23:01 UTC
+  (`gold_state_planned` now starts from the later of v55's first minute and gold's first bar of trading after the switch, `GOLD_OPEN_MS` 2026-12-20 23:00 UTC;
+  taken from that minute to the end of key 20261222 once read).
+- **The "first night" rules re-expressed.** The first build named absolute minutes of the bar opened 2026-12-17 21:00 UTC (the pairs not counted if v55 began at
+  or after 22:06; gold's minutes counted if it began before 21:30; its catch-up if before 22:30). The statements never used those minutes: they count a pair's bar
+  when v55 was live before its end or before its close + 6 minutes, gold's Twelve Data bar when v55 was live before its close + 30 minutes, gold's minutes from
+  GOLD_STATE_FIRST; those rules stand and now read the week's first bars. With the release before the switch (the plan) nothing depends on v55's first minute:
+  every value up to 2026-12-20 22:00 UTC gives the same lines (bench E1). On a release that slipped past the switch the same rules give, per bar, `before_v55`
+  and `v55_began_in_bar` (bench E2: the pairs' week-open bar counted with v55 from 23:05, not 23:06; gold's Sunday 21:00 bar caught up with 22:29, not 22:30;
+  gold's 23:00 bar `both` with 23:24, `not_mailable` with 23:30, GOLD_STATE_FIRST then 12/21 00:01). The prompt's first-night sentences became first-day
+  sentences made from the values (`mkprompt21.py`: the week's first bars for a release before the switch; per instrument which bars v55 did not judge and from when
+  it judged, for a slipped one; tried with V55_FIRST 12/20 21:30, 22:24, 23:06, 23:30, 12/21 01:24 and 20:59).
+- **Gold's bars of its shut hours** (Sunday 21:00 and 22:00 UTC; every weekday's 22:00 UTC bar, gold's daily hour off): no logic change was needed (the bar's
+  open in the weekend window or no recorded minute already left the minutes uncounted, and the catch-up counted when the close is outside the weekend window); `hj2`
+  (gold's in-bar hours: the phantom bar and `inbar_hours_without_minutes`) now also leaves out gold's daily hour off (17:00 New York), so the guard no longer counts
+  that hour every day; fx2's weekend window is written as the week's offset of the bar's open (`ot % 604800000`, the same test on the hour grid), which brought
+  gold1h-v21.min.sql under 40,000 characters (39,864; pairs1h-v21 36,810).
+- **The prompt**: the first v21 day is key 20261221 everywhere; the v20 sends and readings run to key 20261220; Tuesday 2026-12-22 reads key 20261221 with the v21
+  set and its 先週金曜, key 20261218 (v54's last trading day), with the v20 set, 25 lines, the 先週金曜 part in the v20 form; v54's last judgments are Friday
+  2026-12-18's (the sweep stops at 21:00 UTC); gold's shut hours and their catch-up-only bars are in the v21 rule, the reading and what is not measured.
+- **The bench**: the planted bars moved to the switch's week (the pairs' week-open bar, Sunday 22:00 UTC; gold's Sunday 21:00 bar caught up, 22:00 on both sides,
+  23:00 the first in-bar bar reaching both sides at minutes 3 and 10, 25% pushes since after a weekend's flat bars an 8% push up did not put the line at the top on
+  every seed; the next Sunday's 22:00 bar; Friday's last bars on 2026-12-25); gen_gold21.py writes no minute in gold's daily hour off (the walk unchanged, the
+  same random numbers drawn); sim21.ts and check21.py take a V55_FIRST before the switch; scen21.py's keys 20261221 to 20270103, with s17 (gold's Sunday bars of
+  the switch: the catch-up's window, `both`, no minute asked, never `weekend_window`, the hour-off tooth) and s18 (the pairs' week-open bar); scen21stocks.py's
+  first bars of Tokyo (12/21 00:00 UTC) and New York (14:30 UTC) and t09 (the switch is the bar's open, with its tooth); the old statements' teeth now with
+  gold30-v20 too; the Tuesday 先週金曜 check (v54's close rule played by sim11.ts on the same data, pairs1h-v18 on keys 20261214 to 20261218); E1, E2 and E5 on the
+  new minutes.
+
+### v21.10 Second fix round (2026-12-18): the review of the move, five findings and what changed
+
+Other agents reviewed the rework for the moved switch (v21.9); each finding below was confirmed, and each is fixed:
+- **Gold's planned first in-bar minute could come after production's.** `gold_state_planned` (mk21.py) gave minute 1 of the next hour for a v55 first minute at
+  minute 30 or later of an hour from 2026-12-20 23:00 UTC, and the comments (build21.sh, mk21.py, the gold header) said only that the real minute could be later.
+  But `fadeStateMade` (index.ts), past the Twelve Data loop's window, tries again at minutes 31, 41 and 51 on the stored `live_chart_fallback` XAU/USD `'1h'` row
+  and makes the state whenever that row was fetched at or after the bar's open, the newest closed bar the one right before; the app's live chart (at most every 30
+  minutes, `FALLBACK_TTL_MS`, while someone views gold's 1-hour chart) and v54 (minutes 1 to 29, when another rule follows that chart) keep that row fresh. So the
+  bar v55 began in can be judged in-bar from the next of minutes 31, 41, 51, earlier than the plan, and gold1h-v21's `tk_c` (`y.gst_ms < x.ot + 3600000`) would
+  then have read that bar as never judged in-bar. Now there is no plan for a first minute at minute 30 to 51 (`gold_state_planned` returns none; at 52 to 59 it
+  stays minute 1 of the next hour, no read making a state after minute 51), and mk21.py and mkprompt21.py refuse `GOLD_STATE_READ` 0 there: the minute must be
+  read from production (v21.1, install step 2 in v21.5). The comments say both directions (build21.sh, mk21.py, `header-gold1h-v21.part`,
+  `syms-gold1h-v21.part`; sim21.ts and check21.py keep minute 1 of the next hour as their default there, standing for a read value: the row not refreshed). The
+  planned build (a release before the switch: 23:01) is unchanged: `gold1h-v21.min.sql` byte for byte as before. The bench: `structure21.py` runs mk21.py on 13
+  sets of constants (the plan taken; not the plan, before gold's open, and 23:30, 23:51, 12/21 00:35 unread refused; 23:29 and 23:52 planned and read values
+  taken), `prompt21.py` runs mkprompt21.py on copies with such values, and E2 has V55_FIRST 23:35 with a read GOLD_STATE_FIRST 23:41 (the fallback at minute 41).
+- **「見ていないこと」 still said, for every key, that the bars closing in the weekend are never judged** (prompt-v20's 「週末（金曜 21:00 UTC〜日曜 22:00 UTC）に確定する
+  足は、仕組み上、判定されない」), right before the v21 sentences that say otherwise. mkprompt21.py's last replacement now bounds it: 「日の鍵 20261220 までは、週末（…）
+  に確定する足は、仕組み上、判定されない。」.
+- **The v21 rule said the follows were 「今までどおり」 for gold too.** Under v54 gold had only its `'30min'` macdx row (the `'15min'` and `'1h'` rows were deleted on
+  2026-12-15); its `'1h'` row is the twin added for v55. Now 「（購読は、5ペアは今までどおり '1h' の macdx の行、金は v55 のために足した '1h' の macdx の行〈'30min' の行の
+  双子〉、株は今までどおり '15min' の stockmacd の行）」.
+- **`before_v55` was said to come only from a release that slipped past the switch.** Gold's minute path also gives it for every bar that ended before
+  GOLD_STATE_FIRST, and a read GOLD_STATE_FIRST can be 12/21 00:01 or later with the release on time (Twelve Data's reads failing through the 23:00 bar), as the
+  first day's own sentence already said (「それより前に終わった足は、足の途中では判定していない」). Now: 「before_v55（v55 がまだその足を判定していなかった足。日の鍵
+  20261221 の初めの足だけ: v55 の始まりが切り替えの後にずれた時、または金の足の途中の最初の判定〈RUN の gold_state_first_utc〉が 12/21 00:00 UTC 以後〈12/20 23:00 UTC
+  に始まる足より後〉だった時。…金は、分足では gold_state_first_utc より前に終わった足、…）」; the keys are made from GOLD_STATE_FIRST (「日の鍵 20261221 と 20261222」 when a
+  read one leaves a bar of key 20261222 before it, since mk21.py takes one to the end of that key).
+- **Nothing in the bench tied the prompt and RUN's constants to the build.** run21.sh never made the prompt again, prompt21.py ran only step 1 and step 2 (1),
+  and check21.py's RUN check covered rule, rule_kind and go_live_utc only. Now `prompt21.py` makes prompt-v21 again from prompt-v20 with `src/mkprompt21.py` and
+  stops unless it is byte for byte `routine/prompt-v21.txt`; `check21.py` also compares RUN's `v55_first_utc` and (gold) `gold_state_first_utc` with
+  build21.sh's V55_FIRST and GOLD_STATE_FIRST (or with `--v55` / `--gst` when given); `teeth21.py` adds `run_v55_not_as_built` (pairs and gold: syms' V55_FIRST a
+  minute later than build21.sh's) and `run_gst_not_as_built` (gold: GOLD_STATE_FIRST a minute later), and run21.sh fails them unless check21.py names a RUN
+  difference.
+Rebuilt (`bash src/build21.sh`; `python3 -I src/mkprompt21.py routine/prompt-v20.txt routine/prompt-v21.txt`) and rerun (`bench/run21.sh 7 5 3 1`): the numbers
+in v21.3 to v21.5.
+
+### v21.11 The release slipped past the switch: key 20261221 is a switch day (written 2026-12-21)
+
+**The facts** (read from production by the main session on 2026-12-21; this worker did not read production): signal-alerts v55 (`FUNCTION_VERSION`
+"signal-alerts-v55-2026-12-17") was not out before the switch. The deploy CI (run 50797147247, from main 689b4e1) deployed signal-alerts at 2026-12-21 12:08:41
+UTC; in `net._http_response` v54's last answer is 12:08:00 UTC and v55's first 12:09:00 UTC (1797854940000). `FADE_TOUCH_FROM_MS` is unchanged (1797800400000,
+2026-12-20 21:00 UTC, the start of key 20261221). v55's records from 12:09 to about 12:53 UTC (99 answers, all HTTP 200, no error): gold's first in-bar state at
+12:09 on the bar opened 12:00 (state_from read); each pair skipped `no_state` at 12:09 to 12:15 (v54 had made the reads at minutes 0, 3 and 5 after the 12:00
+close) and was first judged in-bar at the retry minute 12:16 on the bar opened 12:00; no touch and no v55 mail by about 12:53. Gold's `'1h'` macdx follow row was
+added 2026-12-19 02:32 UTC (the twin of its `'30min'` row, which stays; v54 did not read it). The Routine still runs prompt-v20 (a3abaeba2d5389b16e49da6b4a0b864c);
+the first run that must use v21 is Tuesday 2026-12-22 00:16 UTC (前日 key 20261221, 先週金曜 key 20261218).
+
+**So key 20261221 is a switch day** (v54, the close rule, until 12:08; v55, the touch rule, from 12:09):
+- the pairs: v54 judged the bars opened from Sunday 2026-12-20 22:00 UTC (the week's first) to Monday 11:00 UTC on GMO's 1-hour bars at their close (the 11:00
+  bar closed 12:00 and was read at 12:00, 12:03 and 12:05; id `macdx_12_26_9_w600_1h_fade100of120_in_v15`); v55 the bars from 12:00 (in-bar from 12:16, caught up
+  after each close; id `..._v16`). By v21's own rule the 11:00 bar is `before_v55` (its minute-5 read, 12:05, before v55's first answer). No overlap, no gap.
+- gold: v54 judged Twelve Data's 30-minute bars 1 to 20 minutes after each close (`macdx_12_26_9_w600_30min_fade100of120_in_v15`): every bar closed by 11:30
+  whole; the bar opened 11:30 (closed 12:00) only from 12:01 to 12:08, its window cut short by the release (whether v54 judged it then is not known here); none
+  after. v55 could catch up the 1-hour bar opened 11:00 from 12:09 to 12:30 (its close + 30 minutes, Twelve Data's stored bar; a window worked out from the code,
+  not checked on production's records, v21.12) and judges the 12:00 bar in-bar from 12:09;
+  every 1-hour bar opened up to 10:00 is `before_v55` (its catch-up over before 12:09; gold's minutes before GOLD_STATE_FIRST). Gold's 11:00 to 12:00 UTC hour is
+  judgeable on both charts (v54's 30-minute bars 11:00 and 11:30, v55's 1-hour bar 11:00): two charts and two rules, both legitimate, not a duplicate. **Corrected
+  in v21.12:** not "no gap": the 30-minute bar opened Sunday 21:00 UTC closes inside the weekend window (21:30), so v54 never judged it, and the 1-hour bar opened
+  21:00 is `before_v55`: gold's Sunday 21:00 to 21:30 UTC (gold shut) was judged by no version.
+- the shares: v54's rows are the 1-hour v9 id (`stockmacd_12_26_9_w600_1h_fade100of120_in_v9`), v55's the v10 id. Monday's Tokyo session (00:00 to 06:30 UTC) is all
+  v54's: v55 reads a share only in its session and 30 minutes after each part (stocks.ts `stockTouchDue`, `STOCK_TOUCH_TAIL_MS`; Tokyo to 16:00 JST, 07:00 UTC),
+  so it never read Tokyo that day. New York's bars from 14:30 UTC are all v55's.
+Read with v21's set alone (as prompt-v21 was before this section), v54's v15 / v9 rows of key 20261221 would be counted by pairs1h-v21, gold1h-v21 and stocks-v21 as
+other ids' rows and reported as findings, and v54's mails before 12:09 would not be recounted at all.
+
+**What changed** (by the scripts only: `bash src/build21.sh`, `python3 -I src/mkprompt21.py routine/prompt-v20.txt routine/prompt-v21.txt`):
+1. The constants: `src/build21.sh` V55_FIRST = 1797854940000 (2026-12-21 12:09 UTC), GOLD_STATE_FIRST = 1797854940000, GOLD_STATE_READ = 1 (the comments say
+   read); `src/mkprompt21.py` V54_LAST_UTC "2026-12-21 12:08:00", V55_FIRST_UTC "2026-12-21 12:09:00", V55_READ True, PAIRS_STATE_FIRST "12-21 12:16" for each pair;
+   DOCS stays §8.167. `src/mk21.py` and `src/mkprompt21.py` take them without a change of their bounds (V55_FIRST is inside 2026-12-18 21:00 UTC to the end of key
+   20261221; a read GOLD_STATE_FIRST at or after the later of V55_FIRST and 2026-12-20 23:00 UTC, to the end of key 20261222; the pairs' minutes at or after
+   V55_FIRST inside key 20261221). pairs1h-v21 and gold1h-v21 changed in those constants only (the same lengths); stocks-v21 is byte for byte as before.
+2. The switch day in prompt-v21 (`mkprompt21.py`: `SWITCH`, a V55_FIRST after 2026-12-20 23:00 UTC, when v54 had read the pairs' week-open bar; the texts are made
+   from V54_LAST, V55_FIRST, GOLD_STATE_FIRST and the pairs' minutes, and mkprompt21.py refuses a slipped release it has no reading for: v55's first minute at
+   minute 0 to 5 of an hour, where the pairs' bar before is read by both versions, or a gap on gold). Step 2 (1) sends, for START_MS 1797800400000 only
+   (`V24_FROM` = 1797886800000), pairs1h-v18, pairs1h-v21, gold30-v20, gold1h-v21, stocks-v20 and stocks-v21: the v20 files byte for byte, with the same md5 and
+   characters as prompt-v20 sends for that key (v21.4); from key 20261222 the v21 set; up to key 20261220 what prompt-v20 sends. Step 3's order for that day: (a)
+   pairs1h-v18 -> (a2) pairs1h-v21 -> (b) gold30-v20 -> (b2) gold1h-v21 -> (s) stocks-v20 -> (s2) stocks-v21; Tuesday 2026-12-22 reads it as 前日 (six statements)
+   and key 20261218 as 先週金曜 (the v20 set, unchanged). (d)'s watched groups add v54's groups for that day (the pairs' `'1h'` v15 to the bar opened 11:00, gold's
+   `'30min'` v15 to the 12:00 close, the shares' `'1h'` v9 on Tokyo's bars).
+3. A reading 「v21 の切り替えの日（日の鍵 20261221）の読み方」 after the v21 reading, modelled on prompt-v20's readings of keys 20261208 and 20261211:
+   (1) pairs1h-v18: the lines of bars opened 12:00 and later are v54 having stopped: `missing` by design, written as 「切り替えの後の5ペアの1時間足〈確定〉の合図:
+   ◯件（決まりどおり）」 and subtracted from expected_fires and missing; any other verdict there (ok, extra) a finding; the bars up to 11:00 read as usual.
+   (2) gold30-v20: the bars up to 11:00 had v54's whole window; the 11:30 bar (closed 12:00) was judgeable by v54 only at 12:01 to 12:08: `ok` there means v54
+   judged it then, `missing` is written under 「確認できていないもの」 as v54's window cut short by the release, not checked whether v54 judged it, and not counted as
+   足りない; bars opened 12:00 and later are `missing` by design (「切り替えの後の金の30分足の合図」). The stored `'30min'` row: v55 does not read it, so it may stop at
+   v54's last read (12:01 to 12:08); gold30-v20 has no chart end and decides STALE_ROW by the stored row's newest closed bar against the key's last judgeable
+   30-minute bar (opened 20:30), so a stopped row gives STALE_ROW by design (row_read_utc 12:01 to 12:08, newest_closed_open_utc 11:30, judgeable_hours_without_a_bar
+   18, last_day_bar_not_at_day_end): written 「金の30分足（切り替えの前）は数え直した。切り替えの後は保存足が無く数え直せない」 and the after-switch line 「数えられない」
+   (never 0); the lines up to the newest closed bar are recounted all the same (LINEs come whatever the SUMMARY's verdict); a newest closed bar before 11:30 means
+   the 11:30 bar was not recounted; a row read after 12:08 was refreshed by something else (not checked what), its bars after 12:00 recounted. (The same as
+   prompt-v20's readings of keys 20261207 and 20261211 for a stopped chart.)
+   (3) the shares: stocks-v20's lines on Tokyo's bars only, stocks-v21's on New York's only; a line on the other market is a finding.
+   (4) the cross counts, not findings when equal (and the CHECK they cause not a finding either), else both numbers written as a finding: pairs1h-v18's
+   other_macdx_1h_rule_rows per pair = pairs1h-v21's mail_rows of that pair; pairs1h-v21's other_macdx_1h_rule_rows per pair = pairs1h-v18's mail_rows; gold30-v20's
+   other_macdx_1h_rule_rows and macdx_1h_rows_after_end_1h = gold1h-v21's mail_rows (each); gold1h-v21's other_macdx_1h_rule_rows = gold30-v20's mail_rows (all of
+   the day's rows even under STALE_ROW); stocks-v20's other_stockmacd_rows per share = stocks-v21's mail_rows; stocks-v21's other_stockmacd_rows per share =
+   stocks-v20's mail_rows; with step 3 (d)'s mail_rows when a statement gave no answer.
+   (5) v21's `before_v55` on that day (the pairs' bars up to 11:00, gold's 1-hour bars up to 10:00) are bars v54 judged, written under 仕組み上出せない, never as
+   v55's misses; gold's 11:00 bar caught up by v55 at 12:09 to 12:30 (its minutes `before_v55`); the 12:00 bars' `v55_began_in_bar` true.
+   (6) gold's 11:00 to 12:00 hour judged on two charts is not a duplicate; the pairs have neither overlap nor gap.
+   (v21.12 corrected (2), (5) and (6): "could judge" for v55's catch-up window and v54's cut-short bar, which nobody read from production, and gold's Sunday
+   21:00 to 21:30 UTC, which no version judged.)
+   (7) the report: within the 25 lines of Tuesday 2026-12-22 (先週金曜 read too), the pairs one line each with the close part (v54) and the in-bar part (v55)
+   side by side (pairs with nothing grouped), the after-switch line, gold's two lines (30-minute v54, 1-hour v55) and its after-switch line, the cross counts in
+   one line, the shares' one or two lines, the first day's line; 先週金曜 in the form up to key 20261220, shortened; the fixed sentences when a v20 statement could
+   not be sent that day.
+   Also changed to match: the opening sentence, the v21 rule (v55 released at 12:09, v54 to 12:08, gold's 30-minute chart judged to the 12:00 close; the six
+   statements of that day), the first day's sentences (the bars v55 did not judge were judged by v54), the v21 reading's other-rows and `before_v55` sentences
+   and the shares' point, the v20 readings' headers (key 20261221's v54 part read with the switch-day reading), step 6's v21 form and its example.
+4. The bench (`bench/run21.sh`, `bench/switch21.py` new, `bench/prompt21.py`, `bench/scen21.py`, `bench/gen21.py`, `bench/gen_gold21.py` changed): see below.
+
+**How it was tested** (the local bench, PostgreSQL 16.15 and Deno 2.9.6 on a scratch cluster under /var/tmp; `bash bench/run21.sh 7 5 3 1`, 2026-12-21 13:43:39 to 14:00:36 UTC: exit 0, "all passed"; every number below is that run's. The prompt's last two wording changes came after that run's prompt check: `bench/structure21.py` and `bench/prompt21.py` were run again on the files as they are now, 13:52:54 to 13:53:50 UTC, problems 0 and DIFFS 0. A first run (it ended at 13:41:54 UTC), with only the 11:30 plant of the 30-minute data, also passed):
+- **The planted bars** added for the switch day (applied after the walk, every other price as before): the pairs' EUR/USD 2026-12-21 13:00 (a minute's high, top)
+  and AUD/JPY 16:00 (low, bottom), v55's touches after 12:09; gold's Twelve Data bar of 2026-12-21 11:00 (top: the bar v55 caught up from 12:09) and the minutes of
+  the 12:00 bar (top at minute 20: judged in-bar from 12:09); gold's 30-minute row (switch21.py `plant30`, on the switch-day data only) the 11:30 close +8% (the
+  bar v54 could judge only at 12:01 to 12:08) and the 15:00 close +16% (after v54 stopped). Since V55_FIRST is now 12:09, every number of key 20261221 differs
+  from v21.3's.
+- **Every key, DIFFS 0 on each seed** (seeds 7 / 5 / 3 / 1, 59 keys each, V55_FIRST and GOLD_STATE_FIRST as built, 12:09): pairs1h-v21 205 / 197 / 189 / 191 lines
+  (ok 199 / 185 / 181 / 182, both 1 each, not_mailable 4 / 10 / 6 / 7, unchecked 1 each; ok seen in-bar 179 / 168 / 176 / 169 and after the close 20 / 17 / 5 /
+  13; near_edge true 9 / 2 / 1 / 6), SUMMARY 249 OK, 45 CHECK `last_day_bar_not_at_day_end` (the Saturday keys) and 1 CHECK `unchecked=1` on each seed;
+  gold1h-v21 60 / 36 / 36 / 52 lines (ok 55 / 31 / 32 / 48, both 1 / 0 / 0 / 0, not_mailable 4 / 5 / 4 / 4; in-bar 45 / 29 / 28 / 41, after the close 10 / 2 / 4
+  / 7), SUMMARY 50 OK and 9 NO_DATA (the Saturday keys). Key 20261221 alone: the pairs 8 / 7 / 8 / 9 lines (not_mailable `before_v55` 4 / 5 / 5 / 6: the bars v54
+  judged, the planted week-open bars among them; ok 4 / 2 / 3 / 3 from 12:00), SUMMARY 5 OK; gold 5 / 3 / 4 / 5 lines (not_mailable `before_v55` 3 each: the Sunday
+  21:00, 22:00 and 23:00 bars; ok 2 / 0 / 1 / 2: the 11:00 bar after the close on Twelve Data's bar, seeds 7 and 1; the 12:00 bar in-bar, seeds 7, 3 and 1).
+- **The switch day** (`bench/switch21.py`, database mc21x, each seed; v54's rows written before 12:09 kept, v55's from sim21.ts as built, the shares made up):
+  rows of key 20261221 loaded: the pairs' `'1h'` v15 2 / 6 / 4 / 3 and v16 6 / 2 / 5 / 5, gold's `'30min'` v15 1 / 3 / 4 / 1, the shares' v9 2 and v10 2.
+  Every check passed on every seed: P1 pairs1h-v18's lines (4 / 3 / 4 / 4) as sim11.ts says, P2 those of bars opened from 12:00 all `missing` (3 / 0 / 1 / 1) and
+  each pair's SUMMARY missing equal to them; P3 pairs1h-v21 = sim21.ts on that database (check21.py DIFFS 0), its lines of bars opened before 12:00 all
+  not_mailable `before_v55` (4 / 5 / 5 / 6), the 12:00 bar's `v55_began_in_bar` (seed 3's USD/JPY); P4 pairs1h-v18's other_macdx_1h_rule_rows = pairs1h-v21's
+  mail_rows and the other way round, per pair; G1 gold30-v20 with the whole stored row (2 / 4 / 5 / 2 lines) as sim12.ts says, the bars from 12:00 `missing` (1 on
+  each seed, the 15:00 plant), the 11:30 bar ok (seeds 7, 5, 1; no entry on seed 3); G2 the stored row as v54's read of 12:01:05 left it: STALE_ROW,
+  newest_closed_open_utc 11:30, last_judgeable_open_utc 20:30, judgeable_hours_without_a_bar 18, last_day_bar_not_at_day_end, its lines up to 11:30 as G1, none
+  from 12:00 (each seed); G3 gold1h-v21 = sim21.ts (DIFFS 0), its lines before 11:00 all not_mailable `before_v55` (3 each), the 11:00 bar ok after the close on
+  Twelve Data's bar (seeds 7, 1), the 12:00 bar `v55_began_in_bar`; G4 gold30-v20's other_macdx_1h_rule_rows and macdx_1h_rows_after_end_1h = gold1h-v21's
+  mail_rows, gold1h-v21's other_macdx_1h_rule_rows = gold30-v20's mail_rows, with the whole row and with the stopped row; G5 the 11:00 to 12:00 hour on both
+  charts (seeds 7 and 1: gold30-v20's 11:30 SELL ok and gold1h-v21's 11:00 SELL ok, neither dup nor extra); S1 stocks-v20's lines on Tokyo's bars only and
+  stocks-v21's on New York's only, all ok; S2 the shares' cross counts per share. **The teeth** (seed 7; each made its check fail): T1 a v15 row on EUR/USD's bar
+  opened 13:00 (P1, P2: that line `extra`); T2 a 96% v11 `'1h'` row on USD/JPY (P4); T3 pairs1h-v18 with its other rows leaving out the v16 id (P4); T4 a gold v16
+  row moved to `'30min'` (G4); T5 v54's row of the 11:30 30-minute bar deleted (G1: that line `missing`, the cut-short bar the reading names); T6 a v9 row on META's
+  bar opened 15:30 UTC (S1); T7 a v10 row on 4063.T's bar opened 02:00 UTC (S1).
+- **Rows changed on purpose** (`scen21.py`, seed 7): 36 of 36 on the rows as built (keys 20261221 to 20270103; E3, E4 and the rest as in v21.3, s17 and s18
+  skipped there); s17 and s18 (gold's Sunday bars of the switch, the pairs' week-open bar) need v55 running before the switch and ran on the planned release's rows
+  (sim21.ts with V55_FIRST 2026-12-19 01:30 UTC and GOLD_STATE_FIRST 23:01, the statements' constants replaced by `--v55` / `--gst`): 11 of 11.
+- **The teeth** (seed 7, keys 20261221 to 20270101): the pairs with the close for the high and low DIFFS 79; Zp ignored, pairs 34 and gold 6; both read as missing,
+  pairs 2 and gold 2; gold without the minutes 55, without Twelve Data's bar 28; syms' V55_FIRST a minute later than build21.sh's (12:10), pairs and gold, DIFFS
+  10 each, and GOLD_STATE_FIRST a minute later DIFFS 10 (`RUN v55_first_utc` / `RUN gold_state_first_utc`). The statements sent before, on v55's rows (keys
+  20261221 to 20270103, weekdays): pairs1h-v18 other_macdx_1h_rule_rows 49 of 49 v16 rows and 28 close-rule entries missing; gold1h-v17 13 of 13 and 3 missing;
+  gold30-v20 13 of 13.
+- **E1, E2, E5** (seeds 7 and 5, every V55_FIRST of v21.3): DIFFS 0 each; the pairs' lines the same for every value up to 23:05 (8 / 7 lines), the week-open bar
+  not_mailable with 23:06; gold's the same up to 22:00 (5 / 3 lines); the bounds' teeth DIFFS 6 / 4, 2 / 2, 2 / 2, 2 / 2, and gold_state_is_planned DIFFS 2 on
+  seeds 7 and 5.
+- **Tuesday 2026-12-22's 先週金曜** (seed 7, v54's close rule by sim11.ts): pairs1h-v18 on keys 20261214 to 20261218 DIFFS 0 (7 lines: 6 ok, 1 not_mailable), key
+  20261218 alone DIFFS 0; pairs1h-v21 there (not sent): 11 lines all `before_go_live`, other_macdx_1h_rule_rows 7 of the 7 v15 rows.
+- **The shares** (`scen21stocks.py`): 21 of 21. **The structure** (`structure21.py`): problems 0; mk21.py's refusals of GOLD_STATE_FIRST 13 of 13 as expected;
+  characters 36,810 / 62,091, 39,864 / 70,761, 9,223 / 14,313.
+- **The prompt** (`prompt21.py`): `src/mkprompt21.py routine/prompt-v20.txt` makes `routine/prompt-v21.txt` byte for byte; mkprompt21.py on copies with other
+  values 10 of 10 as expected (a release at 23:30, 23:35 and 23:52 written with the switch-day reading; 12/21 12:03 refused, the pairs' 11:00 bar read by both
+  versions; 12/21 12:09 written with it; a release on time written without it; the plan's refusals as before); prompt-v21 holds the switch-day reading. Step 1 and
+  step 2 (1) taken out of prompt-v21 and run: up to key 20261221 every outcome of prompt-v20's 20 names the same as prompt-v20's (620 of 620, 117 of them sends:
+  on key 20261221 pairs1h-v18, gold30-v20 and stocks-v20 with prompt-v20's md5); the three new names refused 90 times up to key 20261220 and sent 33 times from
+  key 20261221; Tuesday 2026-12-22 gives key 20261221 with the six statements and key 20261218 (先週金曜) with pairs1h-v18, gold30-v20 and stocks-v20; X =
+  2026-12-23 gives key 20261222 with the v21 set alone; DIFFS 0.
+
+**Not run / not checked:** the six statements on production's database (this worker has no database tool; the first real run is the Routine's on Tuesday
+2026-12-22); production's real rows of key 20261221 (v54's and v55's); whether the stored `'30min'` row stopped at 12:01 to 12:08 or was refreshed later (both are
+read; only the stopped row at 12:01:05 and the whole row are benched); whether v54 judged gold's 11:30 30-minute bar between 12:01 and 12:08; the step 5 queries on
+production's records (by Tuesday 00:16 UTC the records of 12:08 to 12:09 are gone, about 6 hours kept); the Routine's whole prompt end to end; the shares' rows of
+the switch day by their created_at (the statements do not read it; the bench's shares are made-up rows, one market per version). Nothing of the touch rule or of
+the close rule is measured (win rate, profit or loss per trade): this checks only that the mails went out as each rule says.
+
+### v21.12 Third fix round (2026-12-21): the review of the switch day, four findings and what changed
+
+A review of v21.11 confirmed four findings (all minor). The statements did not change (byte for byte, the md5 in v21.4). prompt-v21 and the bench did. The
+prompt was changed by the scripts only (`python3 -I src/mkprompt21.py routine/prompt-v20.txt routine/prompt-v21.txt`, after `bash src/build21.sh`).
+1. **Gold's Sunday 21:00 to 21:30 UTC was judged by no version.** The first day's sentences and the switch-day reading's (5) said that v54 judged on its
+   30-minute chart gold's 1-hour bars that are `before_v55` (12/20 21:00 to 12/21 10:00). (6) said 「金の抜けは無い」. That was wrong for the first half hour.
+   gold30-v20 marks the 30-minute bar opened Sunday 21:00 `weekend_window`: it closes at 21:30, Sunday before 22:00. v54's sweep does nothing while
+   `isPossiblyClosed` (Sunday before 22:00 UTC, `_shared/market-hours.ts`; v54's index.ts at 6feece4, line 1035, read here with `git show`), so v54 never judged
+   it. gold1h-v21 marks the 1-hour bar opened 21:00 `before_v55`: its catch-up window, 22:01 to 22:30, was over before 12:09. A release before the switch would
+   have caught it up. Now:
+   - The first day's gold sentence adds that this 30-minute bar closed inside the weekend window, that v54 did not judge it, and that no version judged Sunday
+     21:00 to 21:30 UTC, while gold is shut. That sentence is in the v21 rule, the v21 reading's first-day point and step 6's first-day line.
+   - (5) says that for the 1-hour bar opened 12/20 21:00, v54 could judge only its second half: the 30-minute bar opened 21:30, judged 22:01 to 22:20. (5) gives
+     the report its own wording for that bar: 「仕組み上出せない〈before_v55。切り替えの日で、v54 が判定できたのは後半の30分だけ。前半の日曜 21:00〜21:30 UTC は金の閉まっている
+     時間で、どの版も判定していない〉」. It is not 足りない.
+   - (6) says that the only stretch of gold no version judges is Sunday 21:00 to 21:30 UTC.
+2. **The prompt stated as fact what nobody read from production.** (6) said that gold's 11:00 to 12:00 UTC was judged on both charts. (5) said that v55
+   judged the 11:00 1-hour bar at 12:09 to 12:30, and (2) said that the hour was also judged on v55's 1-hour chart. Now these say 「判定できた」 (could judge).
+   v55's window carries the same note as the other derived times (「仕組みで出した時刻で、本番の記録では確かめていない」). (6) is made per 30-minute bar: the 11:00
+   bar had v54's whole window. For the 11:30 bar the window was 12:01 to 12:08 only, and whether v54 judged it is not checked ((2)). (6) is headed 「仕組みの上で」.
+   (6) is now made from the values. When v55's first caught-up 1-hour bar opens at the last 30-minute close v54 could judge, (6) says there is no overlap.
+   mkprompt21.py now also refuses a slipped release where the 30-minute bar cut short by the release is not covered by v55's first caught-up 1-hour bar. That is
+   a gap the reading does not describe; for example, v55 at 12:30 with v54 to 12:10 is refused. None of prompt21.py's cases changes outcome. The same overclaims
+   in this README's v21.11 are corrected there.
+3. **A first-day sentence was written for a release before the switch.** The sentence is 「金の日曜 21:00 と 22:00 UTC の足は、LINE の src が twelve だけで、確定の
+   後の見直しの行…だけが決まりどおり」. It was emitted whatever the release time.
+   - For a release before the switch (fg = the switch), it is now made as before, byte for byte.
+   - For a release after the switch, the Sunday bars of key 20261221 whose catch-up was over before v55 are `before_v55`, and having no v55 row is by design. As
+     read, those are both Sunday bars, 21:00 and 22:00.
+   - The old rule now holds from the next Sunday (key 20261228) and for the weekday 22:00 bars.
+4. **The bench had no data and no tooth at the pairs' v54/v55 boundary.** Now:
+   - **gen21.py** has two new plants, `chi` and `clo`: the last minute's high (low) and its close moved 8%. The walk goes on from the unplanted close, so the
+     result is a one-bar spike. Checked on seeds 7 and 3 against a copy without them: only the two bars and their minutes differ.
+     - EUR/USD's 2026-12-21 11:00 bar closes at the top. That is v54's close-rule SELL, written 12:00 to 12:05 and kept; for v55 the bar is `before_v55`.
+     - EUR/JPY's 12:00 bar closes at the bottom. v54's BUY would come at 13:00, after v54 stopped: `missing` by design in pairs1h-v18. v55's BUY is ok, with
+       `v55_began_in_bar`.
+     - AUD/JPY was tried first for the 11:00 plant. On seed 1 its 10:00 bar closed at the top, which blocks the 11:00 SELL (P5 failed there), so the plant
+       moved to EUR/USD.
+   - **switch21.py** has new and changed checks:
+     - P2 now checks only that the lines from 12:00 are all `missing`, as many as sim11's.
+     - P2r is new: the reading's arithmetic per pair, SUMMARY missing minus the `missing` lines from 12:00, must equal the real 足りない (0, or what a tooth
+       expects).
+     - P5 is new: the two planted boundary bars in both statements.
+     - G6 is new: gold30-v20's line on the Sunday 21:00 30-minute bar must be `not_mailable weekend_window`, and gold1h-v21's on the 21:00 1-hour bar
+       `not_mailable before_v55`.
+     - plant30 also moves the close of a flat 30-minute bar opened Sunday 21:00 8% down. run21.sh adds that bar with `mkend20.py addbar`.
+   - **New teeth:**
+     - T8 deletes v54's row of EUR/USD's 11:00 bar. P1 must fail, and P2 and P2r must hold with EUR/USD's real 足りない 1: a genuine v54 miss on the last bar it
+       read is reported, not subtracted.
+     - T9 reads the boundary an hour later, at 13:00. P2r fails: EUR/JPY's by-design `missing` at 12:00 would be counted as 足りない.
+     - T10 reads the boundary an hour earlier, at 11:00. P2 fails: EUR/USD's 11:00 ok would be read as after v54 stopped.
+     - T9 and T10 are the review's mutations (A) and (B).
+   - **prompt21.py** works out the reading's boundary sentences on its own from build21.sh's V55_FIRST and mkprompt21.py's V54_LAST_UTC, with switch21.py's
+     formulas, not mkprompt21.py's code. There are 13 hour-dependent sentences and 3 fixed ones (the Sunday half hour). Each must be in the built prompt and in
+     each switch-day case's prompt, with that case's values. None of the sentences worked out for a release an hour later may be in the built prompt.
+
+**How it was tested.** The run was `bash bench/run21.sh 7 5 3 1`, on a scratch PostgreSQL 16.15 cluster under /var/tmp with Deno 2.9.6, from 2026-12-21
+15:01:28 to 15:17:15 UTC. It ended with exit 0 and "all passed". A first run (14:42:36 to 14:58:22 UTC, exit 1) failed only switch21's P5 on seed 1, with the 11:00 plant on
+AUD/JPY (see 4). The data changed: the two pairs plants and gold's Sunday 30-minute bar. So the numbers below replace v21.11's where they differ, and gold's
+1-hour data is as before.
+- **Every key**, seeds 7 / 5 / 3 / 1, 59 keys each, DIFFS 0 on each seed:
+  - pairs1h-v21: 203 / 198 / 189 / 191 lines (ok 196 / 185 / 181 / 181, both 1 each, not_mailable 5 / 11 / 6 / 8, unchecked 1 each). ok lines were seen
+    in-bar 177 / 168 / 175 / 168 and after the close 19 / 17 / 6 / 13; near_edge true 8 / 2 / 2 / 6. SUMMARY on each seed: 249 OK, 45 CHECK
+    `last_day_bar_not_at_day_end` and 1 CHECK `unchecked=1`.
+  - gold1h-v21: 60 / 36 / 36 / 52 lines, as in v21.11.
+  - Key 20261221 alone: the pairs have 8 / 9 / 9 / 11 lines (not_mailable `before_v55` 5 / 6 / 6 / 7, ok 3 / 3 / 3 / 4); gold has 5 / 3 / 4 / 5 (not_mailable
+    `before_v55` 3 each).
+- **The switch day** (database mc21x). Rows of key 20261221 loaded: the pairs' `'1h'` v15 3 / 7 / 5 / 4 and v16 5 / 3 / 5 / 6, gold's `'30min'` v15
+  1 / 2 / 1 / 1, the shares' v9 2 and v10 2. Every check passed on every seed:
+  - The pairs:
+    - P1: pairs1h-v18 had 4 / 5 / 5 / 6 lines, as sim11.ts says.
+    - P2: 2 / 1 / 1 / 2 lines from 12:00, all `missing`.
+    - P2r: every pair's real 足りない was 0.
+    - P3: pairs1h-v21 = sim21.ts, DIFFS 0. Its lines of bars opened before 12:00 were all not_mailable `before_v55` (5 / 6 / 6 / 7); the 12:00 bar had
+      1 / 1 / 2 / 1 lines, all with `v55_began_in_bar`.
+    - P4: the cross counts were equal per pair.
+    - P5: EUR/USD 11:00 SELL was ok in pairs1h-v18 and not_mailable `before_v55` in pairs1h-v21. EUR/JPY 12:00 BUY was `missing` in pairs1h-v18 and, in
+      pairs1h-v21, ok after the close with `v55_began_in_bar`. Both held on all four seeds.
+  - Gold:
+    - G1: gold30-v20 had 3 / 4 / 3 / 3 lines, as sim12.ts says, with the 11:30 bar ok.
+    - G2: the stopped row gave STALE_ROW with 18.
+    - G3: the lines before 11:00 were all `before_v55` (3 each).
+    - G4 and G4s: the cross counts were equal.
+    - G5: no duplicate.
+    - G6: on every seed, gold30-v20's Sunday 21:00 30-minute line was `not_mailable weekend_window` and gold1h-v21's 21:00 1-hour line was
+      `not_mailable before_v55`.
+  - The shares: S1 and S2 passed.
+  - **The teeth** (seed 7): T1 to T7 passed as in v21.11. T8 passed: P1 failed, that line was `missing`, and P2 and P2r held with EUR/USD's real 足りない 1. T9
+    passed by failing P2r (EUR/JPY 1). T10 passed by failing P2 (3 lines from 11:00, not all missing).
+- **Rows changed on purpose** (`scen21.py`, seed 7): 36 of 36 on the rows as built, and s17 and s18 on the planned release's rows, 11 of 11.
+- **The teeth** (seed 7, keys 20261221 to 20270101):
+  - Changed copies of the statements gave DIFFS 68 (the pairs with the close for the high and low), 31 / 6 (Zp ignored, pairs / gold), 2 / 2 (both read as
+    missing), 55 (gold without the minutes) and 28 (gold without Twelve Data's bar).
+  - `run_*` gave DIFFS 10 each, with the RUN difference.
+  - The statements sent before, on v55's rows: pairs1h-v18 counted 46 of 46 v16 rows as other rows, with 28 close-rule entries missing; gold1h-v17 13 of 13,
+    with 3 missing; gold30-v20 13 of 13.
+- **E1, E2 and E5** (seeds 7 and 5):
+  - DIFFS 0 each.
+  - The pairs' lines were the same for every V55_FIRST up to 23:05 (8 / 9 lines); the week-open bar was not_mailable from 23:06.
+  - Gold's lines were the same up to 22:00 (5 / 3 lines).
+  - The bounds' teeth gave DIFFS 6 / 4, 2 / 2, 2 / 2 and 2 / 2. `gold_state_is_planned` gave DIFFS 2 on seeds 7 and 5.
+- **Tuesday 2026-12-22's 先週金曜** (seed 7):
+  - pairs1h-v18 on keys 20261214 to 20261218 gave DIFFS 0, with 7 lines (6 ok, 1 not_mailable).
+  - pairs1h-v21 there, which is not sent: all 11 lines `before_go_live`, and 7 of the 7 v15 rows counted as other rows.
+- **The shares** (`scen21stocks.py`): 21 of 21. **The structure** (`structure21.py`): 0 problems, and mk21.py's refusals 13 of 13.
+- **The prompt** (`prompt21.py`):
+  - `mkprompt21.py` makes `routine/prompt-v21.txt` byte for byte.
+  - mkprompt21.py on copies with other values gave the expected outcome 10 of 10. The switch-day cases (23:30, 23:35, 23:52 and 12/21 12:09) each hold their
+    own boundary sentences.
+  - The built prompt holds 16 of its 16 boundary sentences and 0 of the 13 worked out for 13:09.
+  - Steps 1 and 2 (1) gave 620 of 620 outcomes the same as prompt-v20 up to key 20261221 (117 sends; on key 20261221, pairs1h-v18, gold30-v20 and stocks-v20
+    with prompt-v20's md5). The new names were refused 90 times up to key 20261220 and sent 33 times from key 20261221. DIFFS 0.
+  - Tuesday 2026-12-22 gives key 20261221 with the six statements and key 20261218 with the v20 three. 2026-12-23 gives key 20261222 with the v21 set alone.
+
+**Not run / not checked:**
+- Everything v21.11 lists.
+- Whether production's stored `'30min'` row held a bar opened Sunday 2026-12-20 21:00, and whether either version mailed anything for gold that half hour. The
+  reading rests on the code: gold30-v20's weekend window and v54's sweep.
+- The bench's other seeds. Only 7, 5, 3 and 1 ran. Whether the boundary plants fire depends on the bars before them, as seed 1's AUD/JPY showed.
+
 ## v20. Gold's 15-minute chart stopped, every share on its 1-hour chart, then gold on its 30-minute chart only (written 2026-12-11, with signal-alerts v53 and v54)
 
 Two releases on 2026-12-11, both implemented without measuring first, as CLAUDE.md says for a change of the timeframe of the mails (their records are to be docs

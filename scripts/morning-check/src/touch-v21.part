@@ -1,0 +1,85 @@
+-- ===== TOUCH (v21; the same text in pairs1h-v21.sql and gold1h-v21.sql): signal-alerts v55's touch rule per bar, source and minute =====
+-- The rule (supabase/functions/_shared/macd-fade-touch.ts, touchEntryFromState = touchEntryAt): for bar n, with the state of the 599 closed closes before it and the
+-- bar's high H (low L) so far, rounded as the chart rounds them: a SELL when the line computed with H as the bar's close is at the pane's top (top > 0 and m >= 1 * top,
+-- atShare at FADE_SHARE 1) and the bar before, at its own close (Zp), was not at the top; a BUY the same with L at the bottom; both at once: no entry. The state is the
+-- engine's last row before the bar's own close (t = 598 of the bar's 600-close window: e12_p, e26_p, sg_p = EMA 12, EMA 26 and the signal line; ta_p / tb_p = the
+-- pane's top / bottom over the 119 positions before the bar, and 0), and Zp is tp, bp, mp of the same window: so the touch needs no close of bar n (the engine's
+-- close of bar n, clo, is read only for the price an after-close row must carry). rideLineAt: f = A12 x + (1 - A12) e12, s = A26 x + (1 - A26) e26, m = f - s,
+-- g = A9 m + (1 - A9) sig, h = m - g, top = max(top119, m, g, h), bottom = min(bottom119, m, g, h): the recursion's last step again, the same double operations in
+-- the same order (back1-v9's tq, back1-v11's near_edge). Monotone in x: "the line reached the edge at some moment of the bar so far" = "the bar's high (low) so far
+-- puts it there".
+-- Input hsrc(symbol, ot, src, k, h8, l8, d): the highs and lows a production path reads, unrounded. The pairs: src 'gmo', k 60 (the merged bar's mid high and low:
+-- the minute check reads the forming bar's so far from GMO's newest 1-hour file, the catch-up the closed bar's; the final ones tell whether either could see a touch).
+-- Gold: src 'twelve', k 60 (the stored Twelve Data bar: the catch-up 1 to 30 minutes after the close) and src 'ticks', k 0..59 (the recorded minutes of
+-- public.gold_tick_bars up to and including minute k: the minute check's high and low once minute k is recorded).
+-- 1. The highs and lows as the chart rounds them: JS Number(v.toFixed(d)) of the exact double (half up on the exact binary value), the engine's own rounding (ENGINE
+--    step 1) done again (back1-v9's hv .. hl, with k). vn = the rounded price (numeric), bad = a mantissa out of range.
+hv as (
+  select u.symbol, u.ot, u.src, u.k, u.d, q.w, case q.w when 'h' then u.h8 else u.l8 end as v8
+  from hsrc u cross join (values ('h'), ('l')) q(w)
+),
+hk as (select symbol, ot, src, k, d, w, v8, case when v8 > 0 then floor(ln(v8) / ln(2::float8))::int else 0 end as k0 from hv where v8 is not null),
+hk1 as (
+  select symbol, ot, src, k, d, w, v8, case when v8 >= power(2::float8, k0 + 1) then k0 + 1 when v8 < power(2::float8, k0) then k0 - 1 else k0 end as kx
+  from hk
+),
+hfx as (select symbol, ot, src, k, d, w, kx, (least(v8, 1e15::float8) * power(2::float8, 52 - kx))::bigint as mant from hk1),
+hr0 as (select symbol, ot, src, k, d, w, kx, mant, (10::float8 ^ d)::numeric as p10, (1::bigint << least(greatest(52 - kx, 0), 62))::numeric as den from hfx),
+hl as (
+  select symbol, ot, src, k, d, w,
+         (div(mant::numeric * p10, den) + case when 2 * mod(mant::numeric * p10, den) >= den then 1 else 0 end) / p10 as vn,
+         (mant < 4503599627370496 or mant >= 9007199254740992 or 52 - kx < 0 or 52 - kx > 62) as bad
+  from hr0
+),
+-- 2. The line with x = the high (top side) or the low (bottom side) as the bar's close, per bar, source, minute and side, at the price itself (dk 0) and two ticks
+--    lower and higher (dk -2, 2: near, would that change it? the touch is monotone in x). raw = at the edge (Zp left apart: the entry also needs Zp not at that edge).
+tq as (
+  select f.symbol, f.ot, h.src, h.k, z.zside, q.dk, x.xv, b.nm, e.edge,
+         case z.zside when 'top' then e.edge > 0 and b.nm >= 1::float8 * e.edge else e.edge < 0 and b.nm <= 1::float8 * e.edge end as raw
+  from fin f
+  cross join (values ('top', 'h'), ('bottom', 'l')) z(zside, w)
+  join hl h on h.symbol = f.symbol and h.ot = f.ot and h.w = z.w and not h.bad
+  cross join (values (-2), (0), (2)) q(dk)
+  cross join lateral (select (h.vn + q.dk / (10::float8 ^ h.d)::numeric)::float8 as xv) x
+  cross join lateral (select (2.0::float8 / 13.0::float8) * x.xv + (1 - (2.0::float8 / 13.0::float8)) * f.e12_p as ne12,
+                             (2.0::float8 / 27.0::float8) * x.xv + (1 - (2.0::float8 / 27.0::float8)) * f.e26_p as ne26) a
+  cross join lateral (select a.ne12 - a.ne26 as nm) b
+  cross join lateral (select (2.0::float8 / 10.0::float8) * b.nm + (1 - (2.0::float8 / 10.0::float8)) * f.sg_p as nsg) g
+  cross join lateral (select case z.zside when 'top' then greatest(f.ta_p, b.nm, g.nsg, b.nm - g.nsg) else least(f.tb_p, b.nm, g.nsg, b.nm - g.nsg) end as edge) e
+),
+-- 3. per bar, source, minute and side: the touch at the price itself, the price (x), the line (m) and the edge there, and near (two ticks either way change it)
+ts as (
+  select symbol, ot, src, k, zside, bool_or(raw) filter (where dk = 0) as raw, (bool_or(raw) filter (where dk = -2)) <> (bool_or(raw) filter (where dk = 2)) as near,
+         max(xv) filter (where dk = 0) as x, max(nm) filter (where dk = 0) as m, max(edge) filter (where dk = 0) as edge
+  from tq group by symbol, ot, src, k, zside
+),
+-- 4. one row per bar with a window (fin): Zp at the edge (p_top / p_bot: the bar before at its close, atShare at 1), the bar's close (clo; null on gold's phantom bar,
+--    whose close in the engine is a placeholder: front-gold-v21.part), whether its open (ib: the bar is judged while it forms) and its close (cu: its catch-up runs) fall
+--    outside the weekend window (isPossiblyClosed: Friday from 21:00, Saturday, Sunday before 22:00 UTC; the sweep does nothing then: index.ts; on the bars' hour
+--    grid: q = (ot % 604800000), the milliseconds since the week's Thursday 00:00 UTC (the epoch began on a Thursday), in the window from 162000000, Friday 21:00, to
+--    338400000, Sunday 22:00, for the open; from 158400000 to 334800000 for the close, an hour later), one tick. guard-gold's extra_reasons reads it.
+fx2 as (
+  select f.symbol, y.pair, f.ot, f.jr, y.d, y.ord, y.live_ms, y.v55_ms, y.catch_s, f.m, f.sg, f.tn, f.bn,
+         case when p.ot is null then f.clo end as clo,
+         (f.tp > 0 and f.mp >= 1::float8 * f.tp) as p_top, (f.bp < 0 and f.mp <= 1::float8 * f.bp) as p_bot,
+         (p.ot is not null) as phantom,
+         not (c.q >= 162000000 and c.q < 338400000) as ib, not (c.q >= 158400000 and c.q < 334800000) as cu,
+         (f.ot < y.v55_ms and y.v55_ms < f.ot + 3600000) as v55b,
+         power(10::float8, -y.d) as tick
+  from fin f join syms y on y.symbol = f.symbol
+  left join ph p on p.symbol = f.symbol and p.ot = f.ot
+  cross join lateral (select f.ot % 604800000 as q) c
+),
+-- 5. the series per instrument without the phantom bar (sx): its length, the bars of the day (first / last open: a whole day ends with the bar that opened 1 h before
+--    the range ends; hours missing between the first and the last bar of the day mean a hole in the data), bad closes (and highs / lows), the rank of the day's first bar
+sx as (select * from s where not exists (select 1 from ph where ph.symbol = s.symbol and ph.ot = s.ot)),
+sstat as (
+  select y.symbol, count(s.rn) as history_bars,
+         count(s.rn) filter (where s.ot >= pp.start_ms and s.ot < pp.end_ms) as day_bars,
+         count(s.rn) filter (where s.bad) + (select count(*) from hl where hl.symbol = y.symbol and hl.bad) as bad_mantissas,
+         min(s.rn) filter (where s.ot >= pp.start_ms and s.ot < pp.end_ms) as first_day_rank,
+         min(s.ot) filter (where s.ot >= pp.start_ms and s.ot < pp.end_ms) as first_day_ot,
+         max(s.ot) filter (where s.ot >= pp.start_ms and s.ot < pp.end_ms) as last_day_ot
+  from syms y cross join pp left join sx s on s.symbol = y.symbol
+  group by y.symbol
+),

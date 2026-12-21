@@ -1,0 +1,47 @@
+-- ===== MAILS (gold, v21): every row of the rule, checked one by one =====
+-- mr = public.signal_alerts rows of THIS rule on the 1-hour chart (kind 'signal', interval '1h', macdx_12_26_9_w600_1h_fade100of120_in_v16; the five pairs' rows hold
+-- the same id and are told by their pair), bar in the range; no user_id / event_id is read. seen_s = closed_at - bar_time (v55 writes closed_at = the run's clock when
+-- the touch was seen), lag_s = sent_at - closed_at (seen to sent), wk = closed_at in the weekend window (no sweep runs then). Each row is checked on its own.
+mr as (
+  select a.pair, a.side, (extract(epoch from a.bar_time) * 1000)::bigint as ot, a.status, a.entry, a.stop, a.target,
+         extract(epoch from (a.closed_at - a.bar_time)) as seen_s, extract(epoch from (a.sent_at - a.closed_at)) as lag_s,
+         coalesce((c.dw = 5 and c.hr >= 21) or c.dw = 6 or (c.dw = 0 and c.hr < 22), true) as wk
+  from public.signal_alerts a
+  cross join pp
+  cross join lateral (select extract(dow from a.closed_at at time zone 'UTC') as dw, extract(hour from a.closed_at at time zone 'UTC') as hr) c
+  where a.kind = 'signal' and a.interval = '1h' and a.rule = 'macdx_12_26_9_w600_1h_fade100of120_in_v16'
+    and a.pair in (select pair from syms)
+    and a.bar_time >= to_timestamp(pp.start_ms / 1000.0) and a.bar_time < to_timestamp(pp.end_ms / 1000.0)
+),
+-- per row: in_bar = seen while the bar formed (seen_s < 3600); kr = the minute of the bar its closed_at falls in (the run's clock), kq = the newest recorded minute
+-- at or before kr + 1 (the run reads the minutes after its clock, within its budget of 90 s: a read in the minute after the clock's is allowed, one later is not);
+-- cl_odd = closed_at before the bar's open, after the catch-up's window (the close + 30 minutes, freshFor("1h")), in the minute after the close (the Twelve Data
+-- loop judges a close from 60 s after it, twelveCloseDue), or in the weekend window;
+-- the price: an in-bar row's entry is r2 of the newest recorded minute's close when the touch was seen, which lies in the minutes' running low..high at kq (the rounded
+-- extremes, hl src 'ticks': exact, r2 being monotone and the close inside its minute's own low..high; entry_out otherwise; an in-bar entry is not held against the
+-- stored Twelve Data bar, another feed); an after-close row's is the stored bar's close: diff = (entry - clo) in cents, 0 (gold1h-v17's check);
+-- entry_unk = no recorded minute at or before kr (in-bar), or no close (the phantom bar, after close);
+-- src_odd = the row's side is not reached by the source its path reads: in-bar, the recorded minutes had not put the line at that edge by kr (k_top / k_bot null or
+-- after kr + 1); after the close, the stored bar does not (tw_top / tw_bot). Not told where it cannot be: a bar with no window, an in-bar row on a bar with no recorded
+-- minute (unchecked no_minutes), an after-close row on a bar the stored row lacks (the phantom bar)
+mx as (
+  select r.*, y.symbol, coalesce(r.seen_s < 3600, false) as in_bar,
+         (r.seen_s is null or r.seen_s < 0 or r.seen_s > 3600 + y.catch_s or (r.seen_s >= 3600 and r.seen_s < 3660) or r.wk) as cl_odd,
+         case when coalesce(r.seen_s < 3600, false) and q.kq is not null and r.entry is not null then not (r.entry between q.lx and q.hx) else false end as entry_out,
+         case when coalesce(r.seen_s < 3600, false) then (q.kq is null or r.entry is null) else (x.clo is null or r.entry is null) end as entry_unk,
+         case when not coalesce(r.seen_s < 3600, false) and x.clo is not null and r.entry is not null then round(((r.entry - x.clo) * 100)::numeric)::int end as diff,
+         case when l.ot is null then false
+              when coalesce(r.seen_s < 3600, false) and not l.has_min then false
+              when coalesce(r.seen_s < 3600, false)
+              then coalesce((case r.side when 'SELL' then l.k_top else l.k_bot end) is null or (case r.side when 'SELL' then l.k_top else l.k_bot end) > q.kr + 1, true)
+              when not l.in_tw then false
+              else not (case r.side when 'SELL' then l.tw_top else l.tw_bot end) end as src_odd
+  from mr r join syms y on y.pair = r.pair
+  left join fx2 x on x.symbol = y.symbol and x.ot = r.ot
+  left join lv l on l.symbol = y.symbol and l.ot = r.ot
+  cross join lateral (select floor(r.seen_s / 60)::int as kr) k0
+  cross join lateral (select k0.kr, (select max(m.k) from gmin m where m.ot = r.ot and m.k <= k0.kr + 1) as kq) k1
+  cross join lateral (select k1.kr, k1.kq,
+                             (select h.vn::float8 from hl h where h.symbol = y.symbol and h.ot = r.ot and h.src = 'ticks' and h.k = k1.kq and h.w = 'l') as lx,
+                             (select h.vn::float8 from hl h where h.symbol = y.symbol and h.ot = r.ot and h.src = 'ticks' and h.k = k1.kq and h.w = 'h') as hx) q
+),

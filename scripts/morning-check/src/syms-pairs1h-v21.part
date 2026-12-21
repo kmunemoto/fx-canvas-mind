@@ -1,0 +1,20 @@
+-- ===== FRONT (the five pairs, v21: signal-alerts v55's touch rule): public.gmo_kline_files -> us(symbol, ot, seq, m8, d, h8, l8, bc, ac, bh, bl, ah, al), hsrc and paid =====
+-- instrument table: GMO symbol, the app's pair name, display order, the instant from which the touch rule was live (live_ms = TOUCH_FROM_MS, signal-alerts v55's
+-- FADE_TOUCH_FROM_MS: _shared/macd-fade-touch.ts; v55 judges only the bars that OPEN at or after it), the decimals of the chart's rounding (decimalsOf: 3 on a ...JPY
+-- pair, 5 on the others), v55_ms = V55_FIRST_MS (the minute v55 first answered, read from production by the main session: README.md v21.1; planned before the
+-- switch, when it changes nothing: a bar is counted when v55 was live before its last read, in-bar or the catch-up) and catch_s = the
+-- catch-up's window after the close in seconds (the reads at minutes 0, 3 and 5 after it, gmoIntervalsDue: a row of the catch-up has closed_at - end <= 359.999 s,
+-- the minute-5 run's clock being before minute 6).
+-- The rest of the FRONT is v9's (front-pairs-v9.part) with src/mk21.py's counted edits: the merged bar's own BID and ASK highs and lows carried to us and paid
+-- (bh, bl, ah, al, as given: an in-bar row's entry is the bar's BID close (SELL) or ASK close (BUY) when the touch was seen, so it lies inside them), and hsrc's
+-- k = 60 (the whole bar). ph = gold's phantom bar (front-gold-v21.part); the pairs have none.
+syms as (
+  select * from (values
+    ('USD_JPY', 'USD/JPY', 1, {{TOUCH_FROM_MS}}::bigint, 3, {{V55_FIRST_MS}}::bigint, 359.999::float8),
+    ('EUR_JPY', 'EUR/JPY', 2, {{TOUCH_FROM_MS}}::bigint, 3, {{V55_FIRST_MS}}::bigint, 359.999::float8),
+    ('AUD_JPY', 'AUD/JPY', 3, {{TOUCH_FROM_MS}}::bigint, 3, {{V55_FIRST_MS}}::bigint, 359.999::float8),
+    ('EUR_USD', 'EUR/USD', 4, {{TOUCH_FROM_MS}}::bigint, 5, {{V55_FIRST_MS}}::bigint, 359.999::float8),
+    ('AUD_USD', 'AUD/USD', 5, {{TOUCH_FROM_MS}}::bigint, 5, {{V55_FIRST_MS}}::bigint, 359.999::float8)
+  ) v(symbol, pair, ord, live_ms, d, v55_ms, catch_s)
+),
+ph as (select symbol, null::bigint as ot from syms where false),

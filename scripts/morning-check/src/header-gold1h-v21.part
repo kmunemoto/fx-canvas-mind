@@ -1,0 +1,25 @@
+-- gold1h-v21 (scripts/morning-check/README.md v21): the morning check of gold's MACD fade under signal-alerts v55's TOUCH rule on its 1-hour chart (the owner,
+-- 2026-12-17: 「メールの判断、足確定してからじゃなくて、足が 100% に届いた時点でメールちょうだい。…すべてそれに変えて。」 and 「金は1時間足で判断して」, both
+-- implemented without measuring first), for the GMO days from key 20261221 (bars that OPEN at or after TOUCH_FROM_MS = {{TOUCH_FROM_MS}}, 2026-12-20 21:00 UTC,
+-- Sunday, the start of the week). Twelve Data's series has a bar for every hour from Sunday 17:00 UTC; gold trades from Sunday 23:00 UTC (US winter time): its
+-- Sunday 21:00 and 22:00 UTC bars, and every weekday's bar of gold's daily hour off (17:00 New York, 22:00 UTC in winter), have no recorded minute and are judged
+-- only by the catch-up after their close; the Sunday 17:00 to 20:00 UTC bars are never judged (their catch-up falls in the weekend window).
+-- Rule id macdx_12_26_9_w600_1h_fade100of120_in_v16 (interval '1h'; the five pairs' rows hold the same id and are told by their pair). Two sources, as production
+-- reads them: the stored Twelve Data bar (public.live_chart_fallback XAU/USD '1h': the closes, the state and the catch-up 1 to 30 minutes after the close) and the
+-- recorded minutes (public.gold_tick_bars, Swissquote's mids: the minute check while the bar forms, from the minute the bar's state is there). A row must be there
+-- when the stored bar reaches exactly one side, or when the minutes reach a side early enough that no read could see the other side with it; a touch in the
+-- bar's last minute only is not_mailable last_minute; a bar whose two sides are both reached: either side or no row is right (verdict both when none). When the
+-- stored row lacks the bar after its newest (Saturday: the Friday 20:00 bar), a phantom bar recounts it on the minutes. Every row is checked on its own: seen in
+-- the bar or after the close, its window, its price (in-bar: inside the minutes' range so far; after the close: the stored close), its source.
+-- V55_FIRST_MS = {{V55_FIRST_MS}} (v55's first answer; README.md v21.1 says whether it was read from production or is the planned 2026-12-19 01:30 UTC, before the
+-- switch): the catch-up's bound (it changes nothing up to 2026-12-20 22:00 UTC). GOLD_STATE_FIRST_MS = {{GOLD_STATE_FIRST_MS}} (the minute gold's minute check
+-- first judged a bar; README.md v21.1 says whether it was read from production or worked out from V55_FIRST_MS by the plan, 2026-12-20 23:01 UTC for a release
+-- before the switch): the bar it falls in is judged while it formed from that minute (normally the bar opened 2026-12-20 23:00 UTC, from minute 1). The real
+-- minute can be later than the plan's (a failed Twelve Data read, the fallback at minutes 31, 41, 51); and for a v55 first minute at minute 30 to 51 of an hour
+-- from 2026-12-20 23:00 UTC on it can be EARLIER than the next hour, at the next of minutes 31, 41, 51, whenever the stored '1h' row was fetched after the hour
+-- opened (the app's live chart, or v54's read for another rule), so there is no plan then and src/mk21.py takes only a minute read from production.
+-- Built by src/build21.sh (src/assemble.py and src/mk21.py, which counts its edits of guard-gold.part on the code lines). Made of: head, syms-gold1h-v21,
+-- front-gold-v21, the engine (engine-head-v4, engine-closes, engine-rec-v4), touch-v21, ex-gold-v21, mails-gold1h-v21, back1b-v21, guard-gold (with mk21.py's
+-- edits), dayend-gold-v4, back2-v21. The comments of the reused parts are theirs (where they say "v4" or the close, read this statement's touch rule).
+-- Read-only: reads no user_id, event_id or e-mail address, never touches cron.job or the vault, makes no network call. Nothing of the touch rule has been measured,
+-- nor how far Swissquote's minutes and Twelve Data's bars differ.

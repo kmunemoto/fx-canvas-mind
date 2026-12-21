@@ -1,0 +1,14 @@
+-- ===== FRONT (gold, v21: signal-alerts v55's touch rule): the stored row (XAU/USD, '1h') -> us0 / us, the recorded minutes -> gmin / grun, hsrc, ph and paid =====
+-- instrument table (gold): the live_chart_fallback pair, the app's pair name, display order, live_ms = TOUCH_FROM_MS (signal-alerts v55's FADE_TOUCH_FROM_MS:
+-- v55 judges only the bars that OPEN at or after it), the decimals (2), v55_ms = V55_FIRST_MS (the minute v55 first answered, read from production by the main
+-- session: README.md v21.1; it bounds the catch-up, a close v55 could still catch up, and marks the bar it began in, v55_began_in_bar; planned before the switch,
+-- when it changes nothing), gst_ms = GOLD_STATE_FIRST_MS (the minute gold's minute check first judged
+-- a bar, state hit or miss: from it the bar running then was judged while it formed, and every later bar from minute 1; the bars that ended before it were not
+-- judged in-bar. Read from production by the main session (README.md v21.1); until then the plan's minute, worked out from V55_FIRST_MS: from the later of v55's
+-- first minute and gold's first bar of trading after the switch (2026-12-20 23:00 UTC; no minute is recorded while gold is shut), the Twelve Data loop makes the
+-- state then when that is minute 1 to 29 of the hour, at minute 1 when it is minute 0, at minute 1 of the next hour when it is minute 52 to 59: 2026-12-20 23:01
+-- UTC for a release before the switch; no plan when it is minute 30 to 51, where the state can come at the next of minutes 31, 41, 51 from a stored '1h' row
+-- fetched after the hour opened, or at minute 1 of the next hour, and only a read minute is taken; src/mk21.py checks it) and catch_s = the catch-up's window
+-- after the close in seconds (Twelve Data's loop judges a close from 1 minute after it, twelveCloseDue, while it is fresh, freshFor("1h") = 30 minutes, inclusive).
+syms as (select 'XAU_USD'::text as symbol, 'XAU/USD'::text as pair, 1 as ord, {{TOUCH_FROM_MS}}::bigint as live_ms, 2 as d, {{V55_FIRST_MS}}::bigint as v55_ms,
+                {{GOLD_STATE_FIRST_MS}}::bigint as gst_ms, 1800::float8 as catch_s),
