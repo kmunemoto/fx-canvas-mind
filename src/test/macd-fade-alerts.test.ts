@@ -4704,9 +4704,11 @@ describe("v43 the function's code, read as text", () => {
   // cancelled (every pair and gold on its 1-hour chart only, as v51) and every share judged on its 1-hour bars; v54
   // gold's on its 30-minute chart only (as v48 and v49), the five pairs and the shares as v53; v55 every fade chart by the
   // touch rule (mailed the moment the line reaches 100% during the bar), gold on its 1-hour chart again (the owner's
-  // 「金は1時間足で判断して」), the five pairs and the shares as v53
-  it("is v55 (every fade mailed when the line reaches 100% during the bar, the touch rule; its charts as v53: gold, the five pairs and every share on their 1-hour chart)", () => {
-    expect(fn).toContain('const FUNCTION_VERSION = "signal-alerts-v55-2026-12-17";');
+  // 「金は1時間足で判断して」), the five pairs and the shares as v53; v56 a share's newest bar opened where its bar does
+  // (stocks.ts stockBarOpenOf: one mail a bar), every fade as v55
+  it("is v56 (v55's fades: every one mailed when the line reaches 100% during the bar, the touch rule; its charts as v53: gold, the five pairs and every share on their 1-hour chart)", () => {
+    expect(fn).toContain('const FUNCTION_VERSION = "signal-alerts-v56-2026-12-22";');
+    expect(fn).not.toContain("signal-alerts-v55-2026-12-17\";");
     expect(fn).not.toContain("signal-alerts-v54-2026-12-11\";");
     expect(fn).not.toContain("signal-alerts-v53-2026-12-11\";");
     expect(fn).not.toContain("signal-alerts-v52-2026-12-10\";");

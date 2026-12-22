@@ -708,7 +708,17 @@ import type { Candle } from "../analyze/indicators.ts";
 // not only after each close as in v54 (counted from the code, not measured).
 //   Each new path is in its own try / catch: nothing of it can cost another rule, chart or share its mail. Nothing of
 // the touch rule has been measured. The other rules are as they were.
-const FUNCTION_VERSION = "signal-alerts-v55-2026-12-17";
+// v56 (2026-12-22, a fix; the owner's 「よいです」 to it that day): one bar of a share, one mail. On 2026-12-21, v55's first
+// New York session, Amazon's 1-hour bar of 14:30 UTC was mailed twice, at 14:30:06 and 14:31:02: its two rows of
+// signal_alerts carry bar_time 14:30:00 and 14:30:41 (found by the morning check of that day). v55 judges the bar while
+// it forms, and in a bar's first minutes Yahoo's answer can hold no row of it but its point at the last price, stamped
+// with that trade's time; the claim's key is the bar's open, so the point's time made it another bar (inferred from the
+// two rows and the code: Yahoo's answers of those reads were not kept). The newest bar now opens where its bar does on
+// the share's chart (stocks.ts stockBarOpenOf, stockBarsOf: New York from 9:30, Tokyo from 9:00, an hour each). The rule,
+// its id (v10), the five pairs and gold are v55's, and so are the shares' mails but for two things: a bar told by that
+// point alone is written by its own open and end, and a last row with a volume beside its bar's own row (none in an
+// hourly answer on record) is joined to that bar, which v55 did not judge while it formed. Nothing is measured.
+const FUNCTION_VERSION = "signal-alerts-v56-2026-12-22";
 
 const MIN = 60_000;
 // What one sweep may spend on the feed before it stops starting new charts
