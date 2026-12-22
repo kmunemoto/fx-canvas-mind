@@ -8,6 +8,76 @@ Everything here is **read-only**. Each statement is ONE `WITH ... SELECT` for `m
 
 **What it checks:** that the e-mails of the rule went out exactly where the rule says they must: v3 = rule `macdx_12_26_9_w600_1h_k0.8mv_v3` (signal-alerts v26 for the five pairs, v27 for gold); v4 = rule `macdx_12_26_9_w600_1h_z90of120_v4` (signal-alerts v28, all six); v6 = rule `macdx_12_26_9_w600_1h_z95of120_v6` (signal-alerts v30, all six). **What it does NOT measure:** win rate, profit or loss per trade, or whether anybody read a mail. `sent_at` is the moment the mail service accepted the message, not the arrival in an inbox.
 
+## v22. The shares' rows taken bar by bar: two mails for one bar told (written 2026-12-22, with signal-alerts v56)
+
+**Why.** The morning check of key 20261221 (read on 2026-12-22) had two LINEs of AMZN at 14:30 UTC, both `ok`: the bar of 2026-12-21 14:30 UTC had been mailed twice,
+at 14:30:06 and 14:31:02 UTC, its two rows of `signal_alerts` under bar_time 14:30:00 and 14:30:41. signal-alerts v55 judges a share's bar while it forms, and in a
+bar's first minutes Yahoo's answer can hold no row of the bar but its point at the last price, stamped with that trade's time; v55 took that point for a bar of its own
+(inferred from the two rows and the code: Yahoo's answers of those reads were not kept; docs §8.168). stocks-v21 groups the rows by bar_time, so each was the only row
+of "its" bar. The owner agreed on 2026-12-22 (「よいです」) to the fix (signal-alerts v56: a share's newest bar is written with its bar's own open) and to a check here that
+finds this. The pairs and gold are not concerned: the open of a bar that forms is worked out from the run's clock, by the hour (gold's by Twelve Data's own phase; read
+from index.ts `fadeTouchRead`, not counted here).
+
+**What changed.** `stocks-v22` replaces `stocks-v21` on every key that stocks-v21 was sent for (from 20261221); pairs1h-v21 and gold1h-v21, every earlier key and the
+rule (its id, the switch, the 45 minutes) are as they were. The rows are taken **by the bar their bar_time falls in** on the share's 1-hour chart (`ot`), not by
+bar_time itself (`bt`): Tokyo's bars open on the hour, New York's at half past it, and so in UTC (both markets are a whole number of hours from UTC, in daylight
+saving time too): `ot = bt - bt mod 1 h` for a symbol that ends with `.T`, `ot = bt - (bt - 30 min) mod 1 h` for the others (stocks.ts `stockBarOpenOf`). The bar's
+length, the window (`closed_at_outside_window`), `dup`, `other_side`, `entries_differ` and `before_touch_rule` go by that bar.
+
+**The answer** (stocks-v21's, and): RUN `sql` 'stocks.sql v22', `bar_opens_utc` 'Tokyo HH:00, New York HH:30'. SUMMARY `bar_times_differ` (bars whose rows have more than
+one bar_time) and `bar_time_not_its_open` (rows whose bar_time is not their bar's open), both in `attention` when not 0. LINE: one line a bar, `bar_open_utc` its open;
+`why` gains `bar_times_differ` and `bar_time_not_its_open`; `bar_time_not_its_open_rows` and `bar_times_utc` (the rows' bar_times to the second) only on a bar that has
+such a row. AMZN's two rows read `check`, why `bar_times_differ;bar_time_not_its_open;dup`, bar_times_utc `14:30:00,14:30:41`. Two follows of one share seen under two
+bar_times, one row each, are `bar_times_differ` and `bar_time_not_its_open` without `dup` (user_id is not read, so whose row is whose is not told; `dup` is more rows of
+a bar than follows).
+
+**How to read it** (the prompt says so): a bar judged by v56 (New York's from the bar opened 2026-12-22 14:30 UTC, Tokyo's from 2026-12-23) with `bar_times_differ` or
+`bar_time_not_its_open` may be the fix not working, `dup` alone a bar mailed twice in another way (or a follower who stopped following after the mail: the follows are
+counted when the check runs): both written first in the report, by the values of the bar's own LINE. Tokyo's bars of 2026-12-22 (key 20261222) were still v55's (its last
+answer 13:11 UTC, v56's first 13:12 UTC on 2026-12-22, read from the function's own log): such a bar there is v55's same fault, as it seems from the rows, and is written
+in the shares' line. Key 20261221 read again has AMZN's bar, known. The run records of a v56 bar are read by a query of their own (step 5: the bar's first 20 minutes, its
+hour when a row was seen later): the wrong open shows while Yahoo's answer has no row of the bar yet, as a rule its first minutes (inferred from AMZN's two rows and the
+code), and v21's query, for `closed_at_outside_window`, gives the share's newest 20 reads. At 00:16 UTC only the records of New York's bars from 18:30 UTC are left, and an
+answer that begins two minutes or more after the bar's open lacks the reads that would show it.
+
+**Files** (built by `src/build22.sh` from `src/header-stocks-v22.part` and `src/stocks-v22.part`, checked by `src/mk22.py`; the prompt by `src/mkprompt22.py` from
+prompt-v21): `stocks-v22.min.sql` 10,264 characters, md5 9fb696026d3b79929d136f0f91f08cf0; `stocks-v22.sql` 15,607, 523709ab6a60c15d4877273e2996a4d4;
+`routine/prompt-v22.txt` 94,427 characters (172,418 bytes), md5 db6152d77cbfd4c43e82eab796663c91. The md5 of stocks-v22 as the Routine sends it (the two
+numbers in, 10,268 characters): key 20261221 598ef9c7e22bea592e35a5c990e6a665, key 20261222 25c77bc89a7e7823c27f4bd9a7c7ba2e.
+
+**The prompt** (prompt-v21 but for: the name stocks-v22 for stocks-v21 at its 27 places and 'stocks.sql v22' at 4; docs §8.168 and README v22 in the list of rules; a v22
+rule below v21's; the shares' reading; the shares' seconds from seen to sent, read on key 20261221; step 5's query of a bar mailed twice; the report's shares' line, with
+the words for a day without a share's row (prompt-v21 had them up to key 20261220 only); 25 lines for every Tuesday, which writes two days (prompt-v21 gave them to a
+Tuesday of two versions only); one line more on key 20261222, v56's first New York day, with the US bars it is said of, and what to write when every US bar was seen late,
+no US share was mailed or stocks-v22 gave no answer).
+`src/mkprompt22.py` finds each replacement exactly the counted number of times or writes nothing.
+
+**Tests** (2026-12-22, 14:23 UTC, `bash bench/run22.sh 7 5 3 1`, a scratch PostgreSQL 16.15; no production read; made-up prices): all passed.
+- the committed files are what `src/build22.sh` makes, byte for byte; the prompt is what `src/mkprompt22.py` makes.
+- `bench/prompt22.py`: step 1 is prompt-v21's byte for byte, step 2 (1) prompt-v21's with the name written anew; run for all 23 names on 20 keys (the first and the last of
+  each set, and four more: what run22.sh runs): every other name as prompt-v21 (sent with the same md5, or refused alike), stocks-v22 sent on the 6 of them from 20261221,
+  stocks-v21 refused; on every key from 20261121 to 20270131 (`--all`, 72 keys, run apart at 14:23 UTC on this prompt) the same, stocks-v22 sent on the 42 from 20261221.
+  Five lines added, new words on six (one phrase taken out of one of them, the Tuesday's), the other 268 lines prompt-v21's with the name written anew; the eleven sentences
+  the shares' report rests on are there, once each.
+- `bench/records22.py`: step 5's two queries, taken out of the prompt, on made-up run records (190 minutes, v55's fault in them or not): v21's shows none of the three
+  wrong opens in the table, the new one the bar's wrong open, its one price and both mails' minutes; none on records as v56 makes them; a bar whose first records are gone,
+  and one first traded 35 minutes after its open (read with the 60 minutes), as the prompt says; no price in the answers.
+- `bench/scen22stocks.py` (57 checks a seed): stocks-v21's scenarios with every row at its bar's open give stocks-v21's answer value for value (t00 to t09), mails that
+  did not go out and rows without an entry or a closed_at or with a stop or a target too (t17); AMZN's rows as they were (stocks-v21 on them: two LINEs, both ok), one odd
+  row alone, two follows, Tokyo's afternoon bar (12:30:15 JST is the bar stamped 12:00), both sides under two bar_times, the half-hour bars' windows, an early close day
+  and daylight saving time (t10 to t16); and rows made at random (60 days a seed: in all 2,215 bars, 2,273 rows not at their bar's open, 1,296 bars with two or more
+  bar_times): stocks-v22 on them gives what stocks-v21 gives on the same rows moved to their bar's open, its own fields (and the `check` they make) aside, on every day.
+  Eleven changed copies (the markets' opens swapped, half-hour bars, New York on the hour, the exact bar_time, an unsent row left out and others) fail as they must.
+- two reviews (workflows): three lenses and a skeptic, then the final prompt and the records by two fresh readers. No fault in the statement; the prompt's faults they
+  found (docs §8.168) are corrected in it.
+
+**Install** (the main session): once this folder and docs §8.168 are on main, the Routine's short prompt reads `routine/prompt-v22.txt` with its md5 above. Best before the
+run of Wednesday 2026-12-23 00:16 UTC (key 20261222). prompt-v21 still works on every key until then (stocks-v21 stays in the folder): it only calls such rows ok.
+
+**Not tested, limits**: neither the statement nor the prompt had been run against the project's database or through the Routine when this was written (docs §8.168 is
+to say when they are). As v21: whether a share's touch happened, and whether one that touched got no mail, cannot be told here (no share's bars are stored); nothing
+of the touch rule has been measured. A mail under another rule's id, or a row whose bar_time is exactly another bar's own open, is not told as a second mail of a bar.
+
 ## v21. The MACD fade judged while the bar forms: the touch rule (written 2026-12-17, with signal-alerts v55; the switch moved to 2026-12-20 21:00 UTC on 2026-12-18)
 
 One release (PR #326), implemented without measuring first, as CLAUDE.md says for a change of the timeframe of the mails (its record is to be docs §8.167, which
