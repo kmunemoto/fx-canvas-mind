@@ -982,6 +982,7 @@ const I_LAST = 1585; // a SELL at a session's last bar (v53: the 15:30 bar of 20
 const T_LUNCH = 1527; // Tokyo: a BUY at the bar before the lunch break (v53: the 11:00 JST bar of 2026-04-02, ending 11:30)
 const T_LAST = 1223; // Tokyo: a BUY at the session's last bar (v53: the 15:00 JST bar of 2026-01-30, ending 15:30; v49 to v52: 1253 on TOKYO1)
 const T_MID = 1459; // Tokyo: a SELL inside the session (v53: the 13:00 JST bar of 2026-03-19, ending 14:00)
+const T_OPEN = 1903; // Tokyo: a session's first bar whose first price alone reaches the top (v56: the 9:00 JST bar of 2026-06-17, a SELL)
 // v43: 4063.T's 1-hour bars, made as TOKYO's on the same wave (about 100 yen, no real price): Tokyo's seven bars a
 // weekday, stamped 9:00, 10:00, 11:00 (ending at the lunch break, 11:30), 12:00 (12:30-13:00), 13:00, 14:00 and 15:00
 // (ending at the closing auction, 15:30) JST, as docs §8.141 reports Yahoo's 1-hour answer
@@ -4556,6 +4557,26 @@ describe("v41 the shares' run: the real index.ts replayed over fake tables (spec
       // the bar's row in: nobody mailed again
       world.pointFor.clear();
       expect((await fresh(open + 2 * MIN + 1_000)).sent ?? 0).toBe(0);
+      expect(world.sent).toHaveLength(1);
+      clean();
+    });
+
+    it("Tokyo, Yahoo fifteen minutes behind, the session's first bar told by the last price alone for six reads: one mail, under the bar's open (Toyota's 9:00 bar of 2026-12-22 was mailed seven times by v55, once a read)", async () => {
+      const sym = TOKYO.sym;
+      world.subs = [follow("userA", sym)];
+      world.yahooLag = 15 * MIN;
+      const open = TOKYO.times[T_OPEN];
+      expect(iso(open)).toBe("2026-06-17T00:00:00.000Z");
+      // the seven rows of 7203.T for its bar of 2026-12-22 00:00 UTC: when each was seen and the bar_time it carries (the
+      // last trade's time, some fifteen minutes before; the seventh the open: the bar's own row was in), from the open, ms
+      const TOYOTA = [[903_198, 3_000], [960_561, 61_000], [1_021_350, 122_000], [1_081_024, 180_000], [1_141_893, 242_000], [1_200_506, 300_000]] as const;
+      for (const [seen, trade] of TOYOTA) {
+        world.pointFor.set(sym, { at: open + trade });
+        expect(readOf(await fresh(open + seen), sym)).toMatchObject({ forming: dt(open), market_time: iso(open + trade), signals: ["stockmacd:SELL"] });
+      }
+      world.pointFor.set(sym, { at: open + 360_000, row: true });
+      expect(readOf(await fresh(open + 1_261_293), sym)).toMatchObject({ forming: dt(open), signals: ["stockmacd:SELL"] });
+      expect(world.alerts.map((r) => [r.pair, r.side, r.bar_time, r.closed_at])).toEqual([[sym, "SELL", iso(open), iso(open + TOYOTA[0][0])]]);
       expect(world.sent).toHaveLength(1);
       clean();
     });
