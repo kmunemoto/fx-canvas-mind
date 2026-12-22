@@ -15,7 +15,9 @@ at 14:30:06 and 14:31:02 UTC, its two rows of `signal_alerts` under bar_time 14:
 bar's first minutes Yahoo's answer can hold no row of the bar but its point at the last price, stamped with that trade's time; v55 took that point for a bar of its own
 (inferred from the two rows and the code: Yahoo's answers of those reads were not kept; docs §8.168). stocks-v21 groups the rows by bar_time, so each was the only row
 of "its" bar. The owner agreed on 2026-12-22 (「よいです」) to the fix (signal-alerts v56: a share's newest bar is written with its bar's own open) and to a check here that
-finds this. The pairs and gold are not concerned: the open of a bar that forms is worked out from the run's clock, by the hour (gold's by Twelve Data's own phase; read
+finds this. (Tokyo had it worse, as production's rows read later that day say: on 2026-12-22, still under v55, 7203.T's 9:00 JST bar was mailed seven times, once a read
+from 00:15 to 00:21 UTC, under seven bar_times, and 6758.T's 10:00 bar twice; docs §8.168. stocks-v22 gives such a bar one LINE, `mail_rows` 7.) The pairs and gold are
+not concerned: the open of a bar that forms is worked out from the run's clock, by the hour (gold's by Twelve Data's own phase; read
 from index.ts `fadeTouchRead`, not counted here).
 
 **What changed.** `stocks-v22` replaces `stocks-v21` on every key that stocks-v21 was sent for (from 20261221); pairs1h-v21 and gold1h-v21, every earlier key and the
