@@ -60,7 +60,7 @@ rep("LINE は足ごとに ok か check（why に理由）、seen・moments（見
     "（dup・bar_times_differ・bar_time_not_its_open がそれぞれ1）で、それと書く。"
     "interval_not_its_chart・closed_at_outside_window・entries_differ・before_touch_rule・other_stockmacd_rule_rows は、0 でなければ見つけたこととして書く")
 
-# 4. step 4: the seconds from seen to sent, read for the shares on key 20261221 (five mailed bars' rows: 2.0 to 5.7 s)
+# 4. step 4: the seconds from seen to sent, read for the shares on key 20261221 (its five v10 rows, of four bars: 2.0 to 5.7 s)
 rep("stocks-v22 は、本番が届きを見てから送るまでの秒数。数秒のはず。本番ではまだ見ていない〉",
     "stocks-v22 は、本番が届きを見てから送るまでの秒数。数秒のはず。株は日の鍵 20261221 の本番の行で 2.0〜5.7 秒だった。5ペアと金は、日の鍵 20261221 ではメールが0通で、まだ見ていない〉")
 
