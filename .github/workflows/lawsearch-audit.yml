@@ -49,9 +49,12 @@ on:
       - supabase/functions/_shared/macd-extreme.ts
       - supabase/functions/_shared/macd-level.ts
       # v40 (docs §8.155) and v41: the MACD fade's shared code and its measured numbers, imported by
-      # signal-alerts/indicators.ts and stocks.ts (macd-ride.ts, the v39 ride's, is no longer in the graphs)
+      # signal-alerts/indicators.ts and stocks.ts; v55 (docs §8.167): the touch rule, macd-fade-touch.ts, and through it
+      # macd-ride.ts, the v39 ride's, which had left the graphs with v40
       - supabase/functions/_shared/macd-fade.ts
       - supabase/functions/_shared/macd-fade-measured.ts
+      - supabase/functions/_shared/macd-fade-touch.ts
+      - supabase/functions/_shared/macd-ride.ts
       - supabase/functions/_shared/macd.ts
       - supabase/functions/_shared/market-hours.ts
       - supabase/functions/_shared/pair-names.ts

@@ -84,6 +84,7 @@ import {
   stockNameOf,
   stockNoteDue,
   stockSweepOf,
+  stockBarOpenOf,
   stockTouchAt,
   stockTouchDue,
   stockTouchOf,
@@ -643,18 +644,18 @@ describe("docs §8.140: a bar forming while the session trades is not closed (v4
     const step = stockSweepOf("AAPL", got.bars, at("2026-11-05T15:15:00Z"), undefined, now);
     expect(step.newest!.datetime).toBe("2026-11-05 15:00:00");
     expect(step.done).toBe(true);
-    // a later point that traded (not joined to the bar) does not close the bar either: its end has not come
+    // a later point that traded (parseYahooChart joins only one of volume 0) does not close the bar either: its end has
+    // not come. v56: it is that bar's too, by the bar it falls in; up to v55 it was a bar of its own, opened at 15:20:39
     const traded = stockBarsOf("AAPL", apple("2026-11-05T15:20:39Z", 5), now)!;
-    expect(traded.bars).toHaveLength(7);
-    expect(traded.bars[5].closed).toBe(false);
-    expect(traded.bars[6].closed).toBe(false);
+    expect(traded.bars).toHaveLength(6);
+    expect(traded.bars[5]).toMatchObject({ datetime: "2026-11-05 15:15:00", high: 347.5, low: 345.5, close: 346.48, closed: false });
   });
 
   it("at 15:30 UTC, once Yahoo has priced past it, judges the 15:15 bar (it was not marked judged while it formed)", () => {
     const now = at("2026-11-05T15:30:05Z");
     const got = stockBarsOf("AAPL", apple("2026-11-05T15:30:03Z"), now)!;
-    // the point at 15:30:03 opens the next bar
-    expect(got.bars.map((b) => [b.datetime, b.closed]).slice(-2)).toEqual([["2026-11-05 15:15:00", true], ["2026-11-05 15:30:03", false]]);
+    // the point at 15:30:03 opens the next bar (v56: at the bar's own open, 15:30:00; up to v55 at the point's time)
+    expect(got.bars.map((b) => [b.datetime, b.closed]).slice(-2)).toEqual([["2026-11-05 15:15:00", true], ["2026-11-05 15:30:00", false]]);
     const before = stockSweepOf("AAPL", stockBarsOf("AAPL", apple("2026-11-05T15:20:39Z"), at("2026-11-05T15:20:41Z"))!.bars, at("2026-11-05T15:15:00Z"), undefined, at("2026-11-05T15:20:41Z"));
     const step = stockSweepOf("AAPL", got.bars, at("2026-11-05T15:30:00Z"), before.newest!.open_ms, now);
     expect(step).toMatchObject({ judge: true, done: true, noSession: false });
@@ -663,10 +664,108 @@ describe("docs §8.140: a bar forming while the session trades is not closed (v4
     const early = stockBarsOf("AAPL", apple("2026-11-05T15:29:58Z", 0, 6), at("2026-11-05T15:30:01Z"))!;
     expect(early.bars[5].closed).toBe(false);
     expect(stockSweepOf("AAPL", early.bars, at("2026-11-05T15:30:00Z"), before.newest!.open_ms, at("2026-11-05T15:30:01Z")).done).toBe(false);
-    // a later point inside the bar that traded (not joined) does not close it once its end has come either: only a bar
-    // that opens at or after its end does
+    // a later point inside the bar that traded does not close it once its end has come either: only a bar that opens at
+    // or after its end does (v56: the point is the bar's; up to v55 a bar of its own, opened at 15:29:58)
     const inside = stockBarsOf("AAPL", apple("2026-11-05T15:29:58Z", 5), at("2026-11-05T15:30:05Z"))!;
-    expect(inside.bars.map((b) => [b.datetime, b.closed]).slice(-2)).toEqual([["2026-11-05 15:15:00", false], ["2026-11-05 15:29:58", false]]);
+    expect(inside.bars.map((b) => [b.datetime, b.closed]).slice(-2)).toEqual([["2026-11-05 15:00:00", true], ["2026-11-05 15:15:00", false]]);
+  });
+});
+
+// v56 (2026-12-22): the newest row of Yahoo's answer read as the bar it falls in (stocks.ts stockBarOpenOf, stockBarsOf)
+describe("v56 the newest bar opens where its bar does on the share's chart, whatever time Yahoo's last price is stamped with", () => {
+  // made-up prices about 100: a row is [its stamp (UTC), open, high, low, close, volume]
+  type YahooRow = readonly [string, number | null, number | null, number | null, number | null, number | null];
+  const answer = (sym: string, rows: ReadonlyArray<YahooRow>, market: string) => ({
+    chart: {
+      result: [{
+        meta: { symbol: sym, gmtoffset: sym.endsWith(".T") ? 32400 : -18000, regularMarketPrice: 100, regularMarketTime: at(market) / 1000 },
+        timestamp: rows.map((r) => at(r[0]) / 1000),
+        indicators: { quote: [{ open: rows.map((r) => r[1]), high: rows.map((r) => r[2]), low: rows.map((r) => r[3]), close: rows.map((r) => r[4]), volume: rows.map((r) => r[5]) }] },
+      }],
+    },
+  });
+  const FRIDAY: YahooRow[] = [
+    ["2026-12-18T19:30:00Z", 100, 101, 99, 100.5, 1000],
+    ["2026-12-18T20:30:00Z", 100.5, 101.5, 100, 101, 1000],
+  ];
+  const shape = (sym: string, rows: ReadonlyArray<YahooRow>, market: string, now: string) =>
+    stockBarsOf(sym, answer(sym, rows, market), at(now), "1h")!.bars.map((b) => [b.datetime, iso(b.open_ms), iso(b.end), b.closed, b.open, b.high, b.low, b.close]);
+  const iso = (ms: number) => new Date(ms).toISOString();
+
+  it("stockBarOpenOf: New York's hours from 9:30, with daylight saving and without; Tokyo's from 9:00, the afternoon's first bar stamped 12:00; the other charts' bars from the same opens", () => {
+    const open = (sym: string, when: string, chart?: "5min" | "15min" | "30min" | "1h") => iso(stockBarOpenOf(sym, at(when), chart)).slice(11, 19);
+    // 2026-12-21, EST (UTC-5)
+    for (const [when, want] of [["14:30:00", "14:30:00"], ["14:30:41", "14:30:00"], ["15:29:59", "14:30:00"], ["15:30:00", "15:30:00"], ["19:45:10", "19:30:00"], ["20:59:59", "20:30:00"]]) {
+      expect(open("AMZN", `2026-12-21T${when}Z`), when).toBe(want);
+    }
+    // 2026-07-15, EDT (UTC-4)
+    for (const [when, want] of [["13:30:02", "13:30:00"], ["14:29:59", "13:30:00"], ["19:30:41", "19:30:00"]]) expect(open("AAPL", `2026-07-15T${when}Z`), when).toBe(want);
+    // Tokyo (UTC+9): 9:00:05, 10:59:59, 11:29:58, 12:30:15, 13:00:00 and 15:29:59 JST
+    for (const [when, want] of [["00:00:05", "00:00:00"], ["01:59:59", "01:00:00"], ["02:29:58", "02:00:00"], ["03:30:15", "03:00:00"], ["04:00:00", "04:00:00"], ["06:29:59", "06:00:00"]]) {
+      expect(open("7974.T", `2026-12-21T${when}Z`), when).toBe(want);
+    }
+    for (const [chart, us, jp] of [["5min", "14:50:00", "03:45:00"], ["15min", "14:45:00", "03:45:00"], ["30min", "14:30:00", "03:30:00"]] as const) {
+      expect(open("AMZN", "2026-12-21T14:50:12Z", chart), chart).toBe(us);
+      expect(open("7974.T", "2026-12-21T03:49:59Z", chart), chart).toBe(jp);
+    }
+  });
+
+  it("the last price alone, 41 seconds into New York's first bar (2026-12-21, Amazon): a bar of 14:30:00 to 15:30:00 UTC, forming, at that one price; a bar with no price in its own row is the same", () => {
+    const point: YahooRow = ["2026-12-21T14:30:41Z", 103, 103, 103, 103, 0];
+    const want = [
+      ["2026-12-18 19:30:00", "2026-12-18T19:30:00.000Z", "2026-12-18T20:30:00.000Z", true, 100, 101, 99, 100.5],
+      ["2026-12-18 20:30:00", "2026-12-18T20:30:00.000Z", "2026-12-18T21:00:00.000Z", true, 100.5, 101.5, 100, 101],
+      ["2026-12-21 14:30:00", "2026-12-21T14:30:00.000Z", "2026-12-21T15:30:00.000Z", false, 103, 103, 103, 103],
+    ];
+    expect(shape("AMZN", [...FRIDAY, point], "2026-12-21T14:30:41Z", "2026-12-21T14:31:00Z")).toEqual(want);
+    expect(shape("AMZN", [...FRIDAY, ["2026-12-21T14:30:00Z", null, null, null, null, null], point], "2026-12-21T14:30:41Z", "2026-12-21T14:31:00Z")).toEqual(want);
+    // and it is the bar forming, judged against Friday's bars
+    const got = stockBarsOf("AMZN", answer("AMZN", [...FRIDAY, point], "2026-12-21T14:30:41Z"), at("2026-12-21T14:31:00Z"), "1h")!;
+    const step = stockTouchOf("AMZN", got.bars, got.marketMs, at("2026-12-21T14:31:00Z"), undefined, at("2026-12-21T14:31:00Z"));
+    expect(step.forming?.open_ms).toBe(at("2026-12-21T14:30:00Z"));
+    expect(step.closed).toHaveLength(2);
+    // a later bar's first minute: the hour's bar ends at its own end, not 41 seconds after it, and the bar before is closed
+    const hour: YahooRow = ["2026-12-21T14:30:00Z", 103, 104, 102, 103.5, 1000];
+    expect(shape("AMZN", [...FRIDAY, hour, ["2026-12-21T15:30:12Z", 105, 105, 105, 105, 0]], "2026-12-21T15:30:12Z", "2026-12-21T15:30:20Z").slice(2)).toEqual([
+      ["2026-12-21 14:30:00", "2026-12-21T14:30:00.000Z", "2026-12-21T15:30:00.000Z", true, 103, 104, 102, 103.5],
+      ["2026-12-21 15:30:00", "2026-12-21T15:30:00.000Z", "2026-12-21T16:30:00.000Z", false, 105, 105, 105, 105],
+    ]);
+  });
+
+  it("with the bar's own row there, the row and the last price are one bar: its high and low with the price in them, its close the price (a point of volume 0 joined as before v56, one with a volume too)", () => {
+    const hour: YahooRow = ["2026-12-21T14:30:00Z", 103, 104, 102, 103.5, 1000];
+    for (const volume of [0, 500, null]) {
+      // a last price above the row's high, and one below its low
+      for (const [price, high, low] of [[104.5, 104.5, 102], [101.5, 104, 101.5]]) {
+        const bars = shape("AMZN", [...FRIDAY, hour, ["2026-12-21T14:42:10Z", price, price, price, price, volume]], "2026-12-21T14:42:10Z", "2026-12-21T14:42:20Z");
+        expect(bars, `volume ${volume}, ${price}`).toHaveLength(3);
+        expect(bars[2], `volume ${volume}, ${price}`).toEqual(["2026-12-21 14:30:00", "2026-12-21T14:30:00.000Z", "2026-12-21T15:30:00.000Z", false, 103, high, low, price]);
+      }
+      // a last price stamped at the bar's very first second, beside the bar's own row, is that bar's too
+      const first: YahooRow = ["2026-12-21T14:30:00Z", 103, 103, 103, 103, 1000];
+      const opening = shape("AMZN", [...FRIDAY, first, ["2026-12-21T14:30:00Z", 103.5, 103.5, 103.5, 103.5, volume]], "2026-12-21T14:30:00Z", "2026-12-21T14:30:05Z");
+      expect(opening.slice(2), `volume ${volume}, at the open`).toEqual([["2026-12-21 14:30:00", "2026-12-21T14:30:00.000Z", "2026-12-21T15:30:00.000Z", false, 103, 103.5, 103, 103.5]]);
+    }
+  });
+
+  it("Tokyo after the lunch break: a last price at 12:30:15 JST with no row of its bar is the bar stamped 12:00, ending at 13:00, and the 11:00 bar is closed", () => {
+    const morning: YahooRow[] = [
+      ["2026-12-21T00:00:00Z", 100, 101, 99, 100, 1000],
+      ["2026-12-21T01:00:00Z", 100, 101, 99, 100, 1000],
+      ["2026-12-21T02:00:00Z", 100, 101, 99, 100, 1000],
+    ];
+    const bars = shape("7974.T", [...morning, ["2026-12-21T03:30:15Z", 102, 102, 102, 102, 0]], "2026-12-21T03:30:15Z", "2026-12-21T03:45:30Z");
+    expect(bars.slice(2)).toEqual([
+      ["2026-12-21 02:00:00", "2026-12-21T02:00:00.000Z", "2026-12-21T02:30:00.000Z", true, 100, 101, 99, 100],
+      ["2026-12-21 03:00:00", "2026-12-21T03:00:00.000Z", "2026-12-21T04:00:00.000Z", false, 102, 102, 102, 102],
+    ]);
+  });
+
+  it("only the newest row is looked at: an older row off the hours stays as Yahoo gave it, and an answer whose newest row is on its hour is read as before", () => {
+    const odd: YahooRow = ["2026-12-18T19:47:00Z", 100, 101, 99, 100, 1000];
+    const bars = shape("AMZN", [FRIDAY[0], odd, ["2026-12-18T20:30:00Z", 100, 101, 99, 100, 1000]], "2026-12-18T20:40:00Z", "2026-12-18T20:40:05Z");
+    expect(bars.map((b) => b[0])).toEqual(["2026-12-18 19:30:00", "2026-12-18 19:47:00", "2026-12-18 20:30:00"]);
+    expect(stockBarsOf("AMZN", answer("AMZN", [], "2026-12-18T20:40:00Z"), at("2026-12-18T20:40:05Z"), "1h")!.bars).toEqual([]);
   });
 });
 
@@ -2136,7 +2235,7 @@ describe("#391 the shares' run and the database", () => {
     // (v40: the MACD email, the shares' too, is the fade; v41 on 15-minute bars; v42 on any share, up to 50; v43 moved
     // the five pairs' fade to 5-minute bars, the shares' as v42)
     // (v55: every fade, the shares' too, mailed the moment the line reaches 100% during the bar, the touch rule)
-    expect(fn).toContain('const FUNCTION_VERSION = "signal-alerts-v55-2026-12-17";');
+    expect(fn).toContain('const FUNCTION_VERSION = "signal-alerts-v56-2026-12-22";');
     // v42 (research/allstocks-prod-spec.md 4.2): the '15min' rows, paged by key
     expect(fn).toContain(
       "`signal_alert_subscriptions?rule=eq.stockmacd&interval=eq.15min&select=id,user_id,pair,interval,lang,rule&order=id.asc&limit=1000${after === null ? \"\" : `&id=gt.${encodeURIComponent(after)}`}`",
@@ -3015,6 +3114,9 @@ const world = {
   // v55: shares whose forming bar Yahoo gives three times its open as its high so far and a quarter of it as its low so far
   // (its close still 0.7 above the open), for a bar whose line reaches both edges of the pane at once
   wideFor: new Set<string>(),
+  // v56: shares whose answer has no row (a "point") or a row (a "row") of the bar forming at the trade given, and after it
+  // Yahoo's point at its last price, stamped with that trade's time (ms), open = high = low = close, volume `volume`
+  pointFor: new Map<string, { at: number; row?: boolean; volume?: number | null }>(),
 };
 // (v55: the start of 2024, before every bar the scenarios read)
 const TOUCH_FROM_ALL = Date.UTC(2024, 0, 1);
@@ -3031,6 +3133,7 @@ const resetWorld = () => {
   world.plans.clear();
   world.hangFor.clear();
   world.wideFor.clear();
+  world.pointFor.clear();
   world.cutInBodyFor.clear();
   world.delayFor.clear();
 };
@@ -3096,6 +3199,16 @@ const yahooAnswer = (sym: string, interval: string | null = "15m") => {
     q.low.push(wide ? Number((open * 0.25).toFixed(2)) : Math.min(open, close));
     q.close.push(close);
     q.volume.push(1000);
+  }
+  // v56: the point at Yahoo's last price, in the place of the forming bar's row or after it (world.pointFor)
+  const point = world.pointFor.get(sym);
+  if (point && ts.length > 0) {
+    const price = q.close[q.close.length - 1];
+    if (!point.row) for (const a of [ts, q.open, q.high, q.low, q.close, q.volume]) a.pop();
+    ts.push(point.at / 1000);
+    for (const a of [q.open, q.high, q.low, q.close]) a.push(price);
+    (q.volume as Array<number | null>).push(point.volume === undefined ? 0 : point.volume);
+    return { chart: { result: [{ meta: { symbol: sym, gmtoffset: -14400, regularMarketPrice: price, regularMarketTime: Math.floor(point.at / 1000) }, timestamp: ts, indicators: { quote: [q] } }] } };
   }
   // (v44: the lunch break on the 5-minute answer, above)
   const local = (((seen + 9 * H) % (24 * H)) + 24 * H) % (24 * H);
@@ -3548,7 +3661,7 @@ describe("v41 the shares' run: the real index.ts replayed over fake tables (spec
     const w0 = after(I_BUY, 0);
     const s0 = await fresh(w0);
     expect(s0).toMatchObject({ ok: true, mode: "stocks", subscriptions: 2, sent: 1, not_allowed: 1 });
-    expect(String(s0.version)).toMatch(/^signal-alerts-v55-/);
+    expect(String(s0.version)).toMatch(/^signal-alerts-v56-/);
     // (the follower whose lookup failed got no row: said, with no name); the bar forming after it (I_BUY + 1, opened
     // at the close) judged too, no touch
     expect(readOf(s0)).toMatchObject({
@@ -4404,6 +4517,74 @@ describe("v41 the shares' run: the real index.ts replayed over fake tables (spec
     });
   });
 
+  // v56 (2026-12-22): on 2026-12-21 one bar of Amazon was mailed twice: its rows of signal_alerts say the bar opened
+  // 14:30:00 UTC (seen 14:30:01.248) and 14:30:41 UTC (seen 14:31:00.535). In a bar's first minutes Yahoo's answer can hold
+  // no row of it, only the point at its last price, stamped with that trade's time; it is read as the bar it falls in
+  describe("v56 one bar, one mail: a bar told by Yahoo's last price alone opens where the bar does", () => {
+    it("the first reads of a bar give its last trade alone (at its open, then 41 seconds into it, then with the bar's row): one mail, the row's bar_time the bar's open; nobody mailed again at the close", async () => {
+      world.subs = [follow("userA")];
+      const open = times[I_SELL];
+      // 14:30:01.248: the last trade at the open itself
+      world.pointFor.set(SYM, { at: open });
+      const s0 = await fresh(open + 1_248);
+      expect(readOf(s0)).toMatchObject({ forming: dt(open), signals: ["stockmacd:SELL"] });
+      // 14:31:00.535: the last trade 41 seconds into the bar, still no row of it
+      world.pointFor.set(SYM, { at: open + 41_000 });
+      const s1 = await fresh(open + 60_535);
+      expect(s1.sent ?? 0).toBe(0);
+      expect(readOf(s1)).toMatchObject({ forming: dt(open), market_time: iso(open + 41_000), signals: ["stockmacd:SELL"] });
+      // the bar's row in, the point after it; then the row alone; then the bar closed and caught up
+      world.pointFor.set(SYM, { at: open + 118_000, row: true });
+      expect(readOf(await fresh(open + 2 * MIN + 1_000))).toMatchObject({ forming: dt(open), signals: ["stockmacd:SELL"] });
+      world.pointFor.clear();
+      expect(readOf(await fresh(open + 3 * MIN + 1_000))).toMatchObject({ forming: dt(open), signals: ["stockmacd:SELL"] });
+      expect(readOf(await fresh(after(I_SELL, 0)))).toMatchObject({ newest: dt(open), judged: true, signals: ["stockmacd:SELL"] });
+      expect(mails()).toEqual([`userA: ${SELL_SUBJECT}`]);
+      expect(world.alerts.map((r) => [r.side, r.interval, r.bar_time, r.closed_at])).toEqual([["SELL", "1h", iso(open), iso(open + 1_248)]]);
+      clean();
+    });
+
+    it("first seen by a last price 41 seconds into the bar: the row and the mail carry the bar's own open and end", async () => {
+      world.subs = [follow("userA")];
+      const open = times[I_SELL];
+      const w = open + 60_535;
+      world.pointFor.set(SYM, { at: open + 41_000 });
+      const s0 = await fresh(w);
+      expect(readOf(s0)).toMatchObject({ forming: dt(open), signals: ["stockmacd:SELL"] });
+      expect(world.alerts.map((r) => [r.bar_time, r.closed_at, r.entry])).toEqual([[iso(open), iso(w), barOf(US_BARS, I_SELL, true).close]]);
+      expect(world.sent.map((m) => m.text)).toEqual([renderStockMail(seenSig(US_BARS, SYM, I_SELL, w, true), "ja").text]);
+      // the bar's row in: nobody mailed again
+      world.pointFor.clear();
+      expect((await fresh(open + 2 * MIN + 1_000)).sent ?? 0).toBe(0);
+      expect(world.sent).toHaveLength(1);
+      clean();
+    });
+
+    it("a New York session, each of its seven bars read at its first second and minutes with its last price alone, then with its row, then at its close, a fresh instance each time: a row's bar_time is always a bar's open, and a bar has one row a side", async () => {
+      world.subs = [follow("userA")];
+      const first = I_SELL - 4;
+      expect(dt(times[first]).slice(11)).toBe("14:30:00");
+      expect(dt(times[first + 6]).slice(0, 10)).toBe(dt(times[first]).slice(0, 10));
+      for (let k = first; k < first + 7; k++) {
+        for (const [when, point] of [[1_200, 0], [60_500, 41_000], [120_500, 101_000]] as const) {
+          world.pointFor.set(SYM, { at: times[k] + point });
+          await fresh(times[k] + when);
+        }
+        world.pointFor.set(SYM, { at: times[k] + 170_000, row: true });
+        await fresh(times[k] + 180_500);
+        world.pointFor.clear();
+        await fresh(after(k, 0));
+      }
+      const opens = new Set(times.map(iso));
+      for (const r of world.alerts) expect(opens.has(String(r.bar_time)), String(r.bar_time)).toBe(true);
+      const keys = world.alerts.map((r) => `${r.bar_time} ${r.side}`);
+      expect(new Set(keys).size).toBe(keys.length);
+      expect(world.sent).toHaveLength(keys.length);
+      expect(keys).toContain(`${iso(times[I_SELL])} SELL`);
+      clean();
+    }, 20_000);
+  });
+
   describe("the run's time budget (spec 3.3 item 10)", () => {
     // v45: Microsoft is judged on 30-minute bars and Meta and Tesla on 1-hour bars, due at other minutes; in their places
     // three US shares on the 15-minute chart that no map names (IBM, CSCO, ORCL), so the eight are due together as before
@@ -5105,7 +5286,7 @@ describe("v41 the shares' run: the real index.ts replayed over fake tables (spec
         world.subsFailAt = failAt;
         world.subsNotListAt = notListAt;
         const s = await fresh(after(I_BUY, 0));
-        expect(s, `${failAt} ${notListAt}`).toEqual({ ok: false, mode: "stocks", version: "signal-alerts-v55-2026-12-17", email_configured: true, error: "subscriptions_unread", took_ms: 0 });
+        expect(s, `${failAt} ${notListAt}`).toEqual({ ok: false, mode: "stocks", version: "signal-alerts-v56-2026-12-22", email_configured: true, error: "subscriptions_unread", took_ms: 0 });
         expect(world.yahoo).toEqual([]);
         expect(world.log.filter((x) => x.includes("signal_alert_stocks"))).toEqual([]);
         expect(world.sent).toEqual([]);

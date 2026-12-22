@@ -1378,7 +1378,7 @@ describe("#339 the 1-hour MACD cross rule (each pair's own level, 0.8 times its 
     // v55: every fade email sent the moment the line reaches 100% during the bar (the owner, 2026-12-17: 「メールの判断、
     // 足確定してからじゃなくて、足が 100% に届いた時点でメールちょうだい。…」), gold's on 1-hour bars again (「金は1時間足で
     // 判断して」), not measured first
-    expect(fn).toContain('const FUNCTION_VERSION = "signal-alerts-v55-2026-12-17";');
+    expect(fn).toContain('const FUNCTION_VERSION = "signal-alerts-v56-2026-12-22";');
   });
 
   it("indicatorSignals stays what the live chart labels: Q-Trend's and ULTRA's, not the MACD rule's", () => {

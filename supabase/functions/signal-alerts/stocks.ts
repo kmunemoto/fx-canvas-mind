@@ -448,6 +448,16 @@ export const stockBarEnd = (
   return sessionEndMs !== null && openMs < sessionEndMs && sessionEndMs < end ? sessionEndMs : end;
 };
 
+// v56 (2026-12-22): when the bar that holds `ms` opens on a share's chart, by the stamps Yahoo gives its bars: every
+// bar's length from the session's open, New York's 9:30 (on the 1-hour chart 9:30, 10:30, … 15:30) and Tokyo's 9:00
+// (9:00, 10:00, 11:00, 12:00 — the bar trading from 12:30 —, 13:00, 14:00, 15:00)
+export const stockBarOpenOf = (sym: string, ms: number, chart: StockmacdChart = stockmacdChartOf(sym)): number => {
+  const minute = Math.floor(ms / MIN) * MIN;
+  const len = BAR_MS[chart] / MIN;
+  const into = localOf(sym, minute).min - SESSIONS[stockMarketOf(sym)][0][0];
+  return minute - (((into % len) + len) % len) * MIN;
+};
+
 export interface StockBar extends Candle {
   open_ms: number;
   end: number;
@@ -466,6 +476,15 @@ const rec = (v: unknown): Record<string, unknown> | null =>
 // for 4063.T); the default is the `15m` answer (yahooChartUrl(sym, "15min")), so a caller that reads every share's
 // `15m` bars, as research/allstocks-scan/scan.ts does, gets them as 15-minute bars for 4063.T too, not as 1-hour ones.
 // v53: the run passes "1h" for every share (`60m`); the default stays the `15m` answer, for such callers
+// v56 (2026-12-22, found by the morning check of 2026-12-21): the newest bar opens where its bar does (stockBarOpenOf).
+// While a session trades Yahoo's answer ends with a point at its last price, stamped with that trade's time; it is
+// joined to the bar it falls in (parseYahooChart) when that bar's own row is there. In a bar's first minutes it can be
+// there alone, and was then taken as a bar opened at the trade's time. A mail is sent once a bar, told by the bar's
+// open, so Amazon's bar of 14:30:00 UTC, seen at 14:30:01, was mailed at 14:30:06, and, seen again at 14:31:00 as one
+// opened at 14:30:41, was mailed again at 14:31:02 (its two rows of signal_alerts; that the point was there alone is
+// inferred from them and the code: Yahoo's answers of those reads were not kept). A newest row in the same bar as the
+// row before it (one with a volume, which parseYahooChart leaves apart; none in an hourly answer on record) is that
+// bar's: its high, its low and its price, one bar. Only the newest row is looked at: the older ones are Yahoo's bars
 export const stockBarsOf = (
   sym: string,
   body: unknown,
@@ -484,8 +503,23 @@ export const stockBarsOf = (
   const session = sStart !== null && sEnd !== null && sEnd > sStart ? { start: sStart * 1000, end: sEnd * 1000 } : null;
   const d = stockDecimals(sym);
   const r = (v: number) => Number(v.toFixed(d));
-  const opens = got.bars.map((c) => barOpenMs(c.datetime));
-  const bars: StockBar[] = got.bars.map((c, k) => {
+  const rows = [...got.bars];
+  const opens = rows.map((c) => barOpenMs(c.datetime));
+  const n = rows.length - 1;
+  if (n >= 0) {
+    const last = rows[n];
+    const slot = stockBarOpenOf(sym, opens[n], chart);
+    if (n > 0 && opens[n - 1] >= slot) {
+      const own = rows[n - 1];
+      rows[n - 1] = { ...own, high: Math.max(own.high, last.high), low: Math.min(own.low, last.low), close: last.close };
+      rows.pop();
+      opens.pop();
+    } else if (slot !== opens[n]) {
+      rows[n] = { ...last, datetime: new Date(slot).toISOString().slice(0, 19).replace("T", " ") };
+      opens[n] = slot;
+    }
+  }
+  const bars: StockBar[] = rows.map((c, k) => {
     const open = opens[k];
     const sessionEnd = session && open >= session.start && open < session.end ? session.end : null;
     const end = stockBarEnd(sym, open, sessionEnd, chart);
