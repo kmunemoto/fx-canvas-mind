@@ -6,7 +6,9 @@ price, and the mail goes a second time) and as v56 (always the bar's open).
   q1  v21's query (for closed_at_outside_window) gives the share's newest 20 reads: on the records with the fault it shows no wrong open, though three are there, so it cannot
       be used for a bar mailed twice (why q2 was added: the review of 2026-12-22)
   q2  the query of the bar's first 20 minutes: on the records with the fault the 19:30 bar's wrong open, its one price and both mails' minutes; on v56's none; a bar whose
-      records are gone: no row
+      records are gone: no row; a bar whose first records are gone (the query sent at 01:32 UTC): its first row is two minutes or more after the open, which the prompt
+      tells apart from "no wrong open"; a bar that first trades 35 minutes after its open (a halt): the wrong open is not in the first 20 minutes, and is in the query
+      with the 60 minutes the prompt says to write then
   both: one SELECT, no price in the answer, no word that writes or touches a person's data
 usage: python3 -I records22.py [--db NAME]      (MC_PSQL as the other benches'; --db default mc22q; it makes the schema net there: a scratch database only). Exit 1 on any FAIL.
 """
@@ -26,7 +28,7 @@ UTC = dt.timezone.utc
 lines = open(os.path.join(HERE, "..", "routine", "prompt-v22.txt"), encoding="utf-8").read().split("\n")
 after = lambda head: lines[next(i for i, ln in enumerate(lines) if ln.startswith(head)) + 1]
 Q1 = after("株（stocks-v22）の closed_at_outside_window の行は、次の形で見る")
-Q2 = after("株（stocks-v22）の dup・bar_times_differ・bar_time_not_its_open の行は、")
+Q2 = after("株（stocks-v22）の dup・bar_times_differ・bar_time_not_its_open の行（v56 が判定した足だけ）は、上の問い合わせではなく、")
 PRICE = 123.45
 bad = 0
 
@@ -44,8 +46,8 @@ def psql(sql):
     return [ln.split("|") for ln in r.stdout.strip().split("\n") if ln]
 
 
-def records(fault):
-    """one record a minute; the bars open at 18:30, 19:30 and 20:30 (the last one 30 minutes long)"""
+def records(fault, late=False):
+    """one record a minute; the bars open at 18:30, 19:30 and 20:30 (the last one 30 minutes long); late: the 19:30 bar's first trade is at 20:05:12"""
     out, t = [], dt.datetime(2026, 12, 22, 18, 20, tzinfo=UTC)
     while t < dt.datetime(2026, 12, 22, 21, 30, tzinfo=UTC):
         bar = t.replace(minute=30) if t.minute >= 30 else t.replace(minute=30) - dt.timedelta(hours=1)
@@ -54,6 +56,11 @@ def records(fault):
         last = bar + dt.timedelta(seconds=max(0, since - 18)) if since else bar
         alone = since <= 60  # the bar's own row not in Yahoo's answer yet: told by the last price alone
         first = last if alone and fault else bar
+        if late and bar.hour == 19:
+            trade = bar + dt.timedelta(seconds=2112)
+            last = trade if t > trade else bar - dt.timedelta(seconds=5)
+            alone, live = t <= trade + dt.timedelta(minutes=2), t > trade  # no trade in the bar yet: Yahoo's last price is the bar before's, nothing forms
+            first = trade if alone and fault else bar
         hi = PRICE if alone else PRICE + 1
         reads = [{"pair": p, "bars": 600, "newest": "2026-12-22 17:30:00", "market_time": last.strftime("%Y-%m-%dT%H:%M:%S.000Z"),
                   "forming": first.strftime("%Y-%m-%d %H:%M:%S") if live else None, "signals": ["stockmacd:SELL"] if live else [],
@@ -89,6 +96,16 @@ for fault in (True, False):
         and [r[3] for r in b[:3]] == ["t", "t", "f"], f"{b[0][0]} to {b[-1][0]}; wrong opens: {odd(b)}")
     say(f"no price in the answers {word}", not any(str(PRICE) in x or str(PRICE + 1) in x for r in a + b for x in r))
     say(f"q2 on a bar whose records are gone ({word})", psql(fill(Q2, "2026-12-22 14:30")) == [])
+    psql("delete from net._http_response where created < '2026-12-22 19:32:00+00'")
+    c = psql(fill(Q2, "2026-12-22 19:30"))
+    say(f"q2 on a bar whose first records are gone ({word}): its first row two minutes or more after the open", bool(c) and c[0][0] == "12-22 19:32:04" and not odd(c), f"{len(c)} rows from {c[0][0]}")
+load(records(True, late=True))
+wide = Q2.replace("'20 minutes'", "'60 minutes'")
+assert wide != Q2 and wide.endswith(" limit 20")
+wide = wide[: -len("20")] + "60"
+a, b = psql(fill(Q2, "2026-12-22 19:30")), psql(fill(wide, "2026-12-22 19:30"))
+say("q2 on a bar first traded 35 minutes after its open: nothing in the first 20 minutes, its wrong open in the hour", a == [] and len(odd(b)) == 2 and {r[2] for r in odd(b)} == {"2026-12-22 20:05:12"},
+    f"{len(a)} rows; {len(b)} rows, wrong opens {[(r[0], r[2]) for r in odd(b)]}")
 psql("drop schema net cascade")
 print("records22: " + ("all passed" if not bad else f"{bad} FAILED"))
 sys.exit(1 if bad else 0)
