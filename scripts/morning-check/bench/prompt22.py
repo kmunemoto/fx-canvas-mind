@@ -6,8 +6,8 @@
      show() reads this folder's files instead of `git show origin/main:...`, the same bytes once this folder is on main: every other name gives what prompt-v21 gives
      (VERSION, SQL, MD5, CHARS, or refused alike), stocks-v22 is sent on exactly the keys prompt-v21 sends stocks-v21 (from 20261221 on), and stocks-v21 is no name of
      prompt-v22;
-  4. no line of prompt-v21 is lost: two lines are added, named here by their first words, and every other line is prompt-v21's with the name written anew, but for the
-     six lines with new words (the list of rules, v21's rule, the shares' reading, step 5's query and what follows it, the report's shares' line).
+  4. no line of prompt-v21 is lost: five lines are added, named here by their first words and their place, and every other line is prompt-v21's with the name written
+     anew, but for the five lines with new words (the list of rules, v21's rule, the shares' reading, the seconds from seen to sent, the report's shares' line).
 usage: python3 -I prompt22.py [--all]       Exit 1 on any difference.
 """
 import datetime as dt
@@ -101,16 +101,21 @@ for k in DAYS:
 say("3. step 2 (1) on every key: the other names as prompt-v21, stocks-v22 where prompt-v21 sends stocks-v21", not diff and sent21 == sent22 == [k for k in DAYS if k >= dt.date(2026, 12, 21)], f"{keys} keys, stocks-v22 sent on {len(sent22)} from {sent22[0]}" + (f"; {diff[:3]}" if diff else ""))
 c, o = run(l22, "stocks-v21", "1797886800000", "1797973200000")
 say("3. stocks-v21 is refused", c != 0 and "引数は文の名前" in o)
-# the two lines added, by their first words; the rest of prompt-v22 is prompt-v21 line for line, with the name written anew, but for the lines with new words
-ADDED = ("・v22（株の1本の足に2通出た誤りの直し。signal-alerts v56。", "日の鍵 20261222（v56 の最初の日。")
-WORDS = [3, 4, 94, 242, 244, 256]
+# the lines added, by their first words, with the first words of the line that must stand right above each; the rest of prompt-v22 is prompt-v21 line for line, with the name
+# written anew, but for the lines with new words
+ADDED = [("・v22（株の1本の足に2通出た誤りの直し。signal-alerts v56。", "・v21（足の途中で判定。"),
+         ("株（stocks-v22）の dup・bar_times_differ・bar_time_not_its_open の行は、上の問い合わせではなく、", "forming はその読み込みで途中だった足の始まり、market_time は"),
+         ("with r as materialized (select created, content from net._http_response where content like '%\"mode\":\"stocks\"%' and created >= 'BAR+00'::timestamptz", "株（stocks-v22）の dup・"),
+         ("forming が足の始まり（東証は毎正時、米国は毎時30分）でない読み込みがあれば、", "with r as materialized"),
+         ("日の鍵 20261222（v56 の最初の日。", "日の鍵 20261221（v21 の最初の日。")]
+WORDS = [3, 4, 94, 228, 256]
 x, y = [ln.replace("stocks-v21", "stocks-v22").replace("stocks.sql v21", "stocks.sql v22") for ln in t21.split("\n")], t22.split("\n")
-at = [[i for i, ln in enumerate(y) if ln.startswith(a)] for a in ADDED]
-say("4. the two lines added, once each: the v22 rule below v21's, the first day's line above the fixed sentences", [len(a) for a in at] == [1, 1] and y[at[0][0] - 1].startswith("・v21（足の途中で判定。")
-    and y[at[1][0] + 1].startswith("送るはずの文を送らなかった日（日の鍵 20261221 から。"))
+at = [[i for i, ln in enumerate(y) if ln.startswith(a)] for a, _ in ADDED]
+say(f"4. the {len(ADDED)} lines added, once each, each in its place", all(len(a) == 1 for a in at) and all(y[a[0] - 1].startswith(b) for a, (_, b) in zip(at, ADDED)),
+    ", ".join(str(a[0] + 1) if a else "-" for a in at))
 z = [ln for i, ln in enumerate(y) if [i] not in at]
 diff = [i + 1 for i in range(len(x)) if i >= len(z) or x[i] != z[i]]
-say("4. every other line is prompt-v21's with the name written anew, but for the lines with new words", len(z) == len(x) and diff == WORDS, f"{len(x)} lines, new words on {diff}")
+say("4. every other line is prompt-v21's with the name written anew, but for the lines with new words", len(z) == len(x) and diff == WORDS, f"{len(x) - 1} lines, new words on {diff}")
 
 
 def within(a, b):

@@ -19,8 +19,9 @@ pp as (
 tc as (select {{TOUCH_FROM_MS}}::bigint as from_ms, 2700 as fresh_s),
 -- v22: the rows of the shares' id (any interval: a row not on '1h' is told), bar in the range; no user_id / event_id is read. bt = the row's bar_time, ot = the open of
 -- the bar it falls in on the share's 1-hour chart (stocks.ts stockBarOpenOf: Tokyo's bars open on the hour, New York's at half past it, in UTC too: both markets are a
--- whole number of hours from UTC, daylight saving or not). Production writes the bar's open there; until signal-alerts v56 it wrote the time of Yahoo's last price when
--- that was all it had of the bar, and mailed the bar again (AMZN, 2026-12-21: 14:30:00 and 14:30:41 UTC)
+-- whole number of hours from UTC, daylight saving or not). Production writes the bar's open there; until signal-alerts v56 it could write the time of Yahoo's last price
+-- when that was all it had of the bar, and mail the bar again (AMZN, 2026-12-21: 14:30:00 and 14:30:41 UTC; inferred from the two rows and the code, Yahoo's answers of
+-- those reads were not kept)
 rw as (
   select z.pair, z.side, z.bt, z.bt - case when z.pair like '%.T' then z.bt % 3600000 else (z.bt - 1800000) % 3600000 end as ot, z.iv, z.entry, z.stop, z.target, z.status, z.closed_at, z.lag_s
   from (

@@ -2,8 +2,9 @@
 -- rule is and what this check cannot tell), for the same days (from key 20261221: TOUCH_FROM_MS = 1797800400000, 2026-12-20 21:00 UTC). It replaces stocks-v21.
 -- What is new: the rows are taken bar by bar, by the open of the bar their bar_time falls in on the share's 1-hour chart (Tokyo's bars open on the hour, New York's at
 -- half past it), not by bar_time itself, so two mails for one bar are told whatever bar_time they carry. On 2026-12-21 AMZN's bar of 14:30 UTC was mailed twice
--- (bar_time 14:30:00 and 14:30:41: signal-alerts v55 took Yahoo's last price, stamped with the trade's time, for a bar of its own) and stocks-v21 called both rows
--- ok, each the only row of its bar_time. signal-alerts v56 (2026-12-22) writes the bar's open. Told now: bar_time_not_its_open (a row whose bar_time is not its bar's
+-- (bar_time 14:30:00 and 14:30:41: signal-alerts v55 took Yahoo's last price, stamped with the trade's time, for a bar of its own; inferred from the two rows and the
+-- code, Yahoo's answers of those reads were not kept) and stocks-v21 called both rows ok, each the only row of its bar_time. signal-alerts v56 (2026-12-22) writes the
+-- bar's open. Told now: bar_time_not_its_open (a row whose bar_time is not its bar's
 -- open), bar_times_differ (one bar's rows with more than one bar_time), and dup, other_side and entries_differ by the bar.
 -- Built by src/build22.sh (src/assemble.py, then src/mk22.py's checks: no edit). Written from stocks-v21's part.
 -- Read-only: reads no user_id, event_id or e-mail address, never touches cron.job or the vault, makes no network call. Nothing of the touch rule has been measured.
@@ -28,8 +29,9 @@ pp as (
 tc as (select 1797800400000::bigint as from_ms, 2700 as fresh_s),
 -- v22: the rows of the shares' id (any interval: a row not on '1h' is told), bar in the range; no user_id / event_id is read. bt = the row's bar_time, ot = the open of
 -- the bar it falls in on the share's 1-hour chart (stocks.ts stockBarOpenOf: Tokyo's bars open on the hour, New York's at half past it, in UTC too: both markets are a
--- whole number of hours from UTC, daylight saving or not). Production writes the bar's open there; until signal-alerts v56 it wrote the time of Yahoo's last price when
--- that was all it had of the bar, and mailed the bar again (AMZN, 2026-12-21: 14:30:00 and 14:30:41 UTC)
+-- whole number of hours from UTC, daylight saving or not). Production writes the bar's open there; until signal-alerts v56 it could write the time of Yahoo's last price
+-- when that was all it had of the bar, and mail the bar again (AMZN, 2026-12-21: 14:30:00 and 14:30:41 UTC; inferred from the two rows and the code, Yahoo's answers of
+-- those reads were not kept)
 rw as (
   select z.pair, z.side, z.bt, z.bt - case when z.pair like '%.T' then z.bt % 3600000 else (z.bt - 1800000) % 3600000 end as ot, z.iv, z.entry, z.stop, z.target, z.status, z.closed_at, z.lag_s
   from (

@@ -12,13 +12,17 @@ share's 1-hour chart (Tokyo's bars open on the hour, New York's at half past it)
   t13  Tokyo: 12:30:15 JST is the bar stamped 12:00, 11:29:50 and 11:30:00 JST the 11:00 bar (30 minutes), 10:00:07 the 10:00 bar
   t14  one bar, both sides, under two bar_times: other_side (stocks-v21: not told)
   t15  the bar's length from its open: New York's 15:30 bar under bar_time 15:31:02: its end + 2700 s in the window, + 2701 s outside; on an early close day the 12:30 bar's
-       under 12:30:41 the same
+       under 12:31:05 the same
   t16  daylight saving (2027-03-15, key 20270315): New York's bars open at half past the UTC hour too: 13:30:05 is the 13:30 bar, 19:30:09 the 30-minute 15:30 bar
+  t17  a mail that did not go out (failed, pending, not_configured, skipped), a row without an entry or a closed_at, one with a stop or a target: told as by stocks-v21
   r00  rows made at random (ROUNDS days, --seed): the bars of a day of six shares, one to four rows a bar, each bar_time the bar's open or a time inside the bar, seen in
-       the bar, after it or outside the window, either side, one price or two: stocks-v22 on the rows gives, LINE by LINE and SUMMARY by SUMMARY, what stocks-v21 gives on
+       the bar, after it or outside the window (or without a closed_at), either side, one price or two (or none), sent or not, some with a stop or a target:
+       stocks-v22 on the rows gives, LINE by LINE and SUMMARY by SUMMARY, what stocks-v21 gives on
        the same rows with every bar_time moved to its bar's open (worked out here from the market's own clock, not by the statement's arithmetic), its own fields aside,
        and those are the counts made here
-  teeth: Tokyo's and New York's opens swapped, the exact bar_time in place of the bar's open (t10's rows read OK again)
+  teeth: Tokyo's and New York's opens swapped, the exact bar_time in place of the bar's open (t10's rows read OK again), the half-hour bars' lengths by bar_time (t15's
+       rows read inside the window); on r00's rows: half-hour bars, New York on the hour, two bar_times taken for one, an unsent row left out, not_sent never told, a row
+       without an entry not told, a stop alone not told
 Made-up prices only. usage: python3 -I scen22stocks.py [--db NAME] [--sql FILE] [--old FILE] [--seed N] [--rounds N]
 (MC_PSQL as the other benches'; --db default mc22s, a database with schema-v11.sql's tables; --sql default ../stocks-v22.min.sql, --old ../stocks-v21.min.sql). Exit 1 on
 any FAIL.
@@ -55,11 +59,14 @@ NEWKEYS = {"bar_times_differ", "bar_time_not_its_open", "bar_time_not_its_open_r
 fails, passes = [], 0
 
 
-def row(pair, bar, seen_ms, side="SELL", entry=100.5, who="u1", rule=ID, iv="1h"):
-    """bar: the row's bar_time (ms); seen_ms: closed_at minus it"""
-    c = bar + seen_ms
-    return (f"insert into public.signal_alerts (kind, pair, interval, bar_time, closed_at, side, entry, rule, status, created_at, sent_at, who) values ('signal', '{pair}', "
-            f"'{iv}', '{iso(bar)}', '{iso(c)}', '{side}', {entry}, '{rule}', 'sent', '{iso(c + 500)}', '{iso(c + 2000)}', '{who}')")
+def row(pair, bar, seen_ms, side="SELL", entry=100.5, who="u1", rule=ID, iv="1h", status="sent", stop=None, target=None):
+    """bar: the row's bar_time (ms); seen_ms: closed_at minus it (None: no closed_at); a row that is not 'sent' has no sent_at"""
+    c = bar + (seen_ms or 0)
+    q = lambda x: "null" if x is None else str(x)
+    t = lambda x, ok: f"'{iso(x)}'" if ok else "null"
+    return (f"insert into public.signal_alerts (kind, pair, interval, bar_time, closed_at, side, entry, stop, target, rule, status, created_at, sent_at, who) values ('signal', "
+            f"'{pair}', '{iv}', '{iso(bar)}', {t(c, seen_ms is not None)}, '{side}', {q(entry)}, {q(stop)}, {q(target)}, '{rule}', '{status}', '{iso(c + 500)}', "
+            f"{t(c + 2000, status == 'sent')}, '{who}')")
 
 
 def both(pair, bar, seen_ms, **kw):
@@ -177,7 +184,7 @@ v, j, sd = one(lines, "AMZN", N0930)
 ol, os_, _ = answer(OLD, K21, SIDES)
 check("t14 one bar, both sides, under two bar_times", "other_side" in (j.get("why") or "") and sd == "BUY,SELL" and summ["AMZN"][1]["other_side"] == 1 and os_["AMZN"][1]["other_side"] == 0,
       f"{v} {j.get('why')}; stocks-v21 other_side {os_['AMZN'][1]['other_side']}")
-for nm, pair, key, bar, bt in (("New York's 15:30 bar", "AMZN", K21, N1530, N1530 + 62 * S), ("the 12:30 bar on 2026-12-24", "AMZN", K24, E1230, E1230 + 41 * S)):
+for nm, pair, key, bar, bt in (("New York's 15:30 bar", "AMZN", K21, N1530, N1530 + 62 * S), ("the 12:30 bar on 2026-12-24", "AMZN", K24, E1230, E1230 + 65 * S)):
     for past, out in ((2700, False), (2701, True)):
         lines, _, _ = answer(NEW, key, [row(pair, bt, bar + (1800 + past) * S - bt)])
         v, j, _ = one(lines, pair, bar)
@@ -187,8 +194,16 @@ lines, _, _ = answer(NEW, KDS, [row("AMZN", ms(2027, 3, 15, 13, 30, 5), 60 * S),
 a, b = one(lines, "AMZN", ms(2027, 3, 15, 13, 30)), one(lines, "AMZN", ms(2027, 3, 15, 19, 30))
 check("t16 daylight saving, New York's 9:30 and 15:30 bars", len(lines) == 2 and a[1].get("why") == b[1].get("why") == "bar_time_not_its_open", f"{a[1].get('why')}, {b[1].get('why')}")
 
+for st in ("failed", "pending", "not_configured", "skipped"):
+    as_v21(f"t17 a mail that did not go out ({st})", K21, [row("META", N1230, 600 * S, who="u1"), row("META", N1230, 600 * S, who="u2", status=st)],
+           lambda a: told("not_sent")(a) and a[1]["META"][1]["not_sent_rows"] == 1 and a[1]["META"][0] == "CHECK")
+as_v21("t17 a row without an entry", K21, [row("META", N1230, 600 * S, entry=None)], told("entries_differ"))
+as_v21("t17 a row without a closed_at", K21, [row("META", N1230, None)], told("closed_at_outside_window"))
+as_v21("t17 a stop alone", K21, [row("META", N1230, 600 * S, stop=101.5)], told("stop_or_target"))
+as_v21("t17 a target alone", K21, [row("META", N1230, 600 * S, target=99.5)], told("stop_or_target"))
+
 # ---- r00: rows at random, against stocks-v21 on the same rows with every bar_time at its bar's open ----
-SEED, ROUNDS = int(opt("--seed", "7")), int(opt("--rounds", "60"))
+SEED, ROUNDS, TEETH = int(opt("--seed", "7")), int(opt("--rounds", "60")), 12
 TK, NY = zoneinfo.ZoneInfo("Asia/Tokyo"), zoneinfo.ZoneInfo("America/New_York")
 OWN = ("bar_times_differ", "bar_time_not_its_open")
 
@@ -234,7 +249,7 @@ def rounds(text, seed, n):
     rnd = random.Random(seed)
     bad = bars = offs = splits = 0
     for _ in range(n):
-        d = dt.date(2026, 12, 21) + dt.timedelta(days=rnd.randrange(0, 110))
+        d = dt.date(2026, 12, 24) if rnd.random() < 0.1 else dt.date(2026, 12, 21) + dt.timedelta(days=rnd.randrange(0, 110))
         while d.weekday() > 4:
             d += dt.timedelta(days=1)
         start = int(dt.datetime(d.year, d.month, d.day, 21, tzinfo=UTC).timestamp() * 1000) - 86400000
@@ -246,9 +261,11 @@ def rounds(text, seed, n):
                     bt = o if rnd.random() < 0.6 else o + rnd.randrange(1, ln * 1000)
                     end = ln * 1000
                     seen = o + rnd.choice([rnd.randrange(0, end), end + rnd.randrange(0, 2700001), end + 2700000, end + 2700001 + rnd.randrange(0, 900000), -rnd.randrange(1, 5000)])
-                    kw = dict(side=rnd.choice(["SELL", "SELL", "SELL", "BUY"]), entry=rnd.choice([100.5, 100.5, 100.9]), who=rnd.choice(["u1", "u2"]))
-                    raw.append(row(p, bt, seen - bt, **kw))
-                    moved.append(row(p, o, seen - o, **kw))
+                    kw = dict(side=rnd.choice(["SELL", "SELL", "SELL", "BUY"]), entry=rnd.choice([100.5] * 12 + [100.9] * 6 + [None]), who=rnd.choice(["u1", "u2"]),
+                              status=rnd.choice(["sent"] * 12 + ["failed", "pending", "not_configured", "skipped"]), stop=rnd.choice([None] * 19 + [101.5]), target=rnd.choice([None] * 19 + [99.5]))
+                    known = rnd.random() < 0.95
+                    raw.append(row(p, bt, seen - bt if known else None, **kw))
+                    moved.append(row(p, o, seen - o if known else None, **kw))
                     times.add(bt)
                     off += bt != o
                 want[(p, fmt(o))] = (len(times) > 1, off)
@@ -263,10 +280,14 @@ bad, bars, offs, splits = rounds(NEW, SEED, ROUNDS)
 check(f"r00 {ROUNDS} days of rows at random (seed {SEED})", bad == 0 and offs > 0 and splits > 0,
       f"{bars} bars, {offs} rows not at their bar's open, {splits} bars with two or more bar_times: {bad} days differ")
 for nm, a, b in (("Tokyo's bars taken as half hours", "then z.bt % 3600000", "then z.bt % 1800000"), ("New York's bars on the hour", "(z.bt - 1800000) % 3600000", "z.bt % 3600000"),
-                 ("one bar_time more than there is taken as one", "b.n_times > 1 then", "b.n_times > 2 then")):
+                 ("two bar_times taken for one", "b.n_times > 1 then", "b.n_times > 2 then"),
+                 ("an unsent row left out", f"where a.kind = 'signal' and a.rule = '{ID}'", f"where a.kind = 'signal' and a.status = 'sent' and a.rule = '{ID}'"),
+                 ("not_sent never told", "case when b.n_rows > b.n_sent then 'not_sent' end", "case when b.n_rows > b.n_sent + 99 then 'not_sent' end"),
+                 ("a row without an entry not told", "count(*) filter (where r.entry is null) as n_entry_null", "0::bigint as n_entry_null"),
+                 ("a stop alone not told", "r.stop is not null or r.target is not null", "r.stop is not null and r.target is not null")):
     assert NEW.count(a) == 1, a
-    b0 = rounds(NEW.replace(a, b), SEED, 12)[0]
-    check(f"r00 teeth: {nm}", b0 > 0, f"{b0} of 12 days differ")
+    b0 = rounds(NEW.replace(a, b), SEED, TEETH)[0]
+    check(f"r00 teeth: {nm}", b0 > 0, f"{b0} of {TEETH} days differ")
 
 # ---- teeth: changed copies must fail ----
 swap = NEW.replace("z.pair like '%.T' then z.bt % 3600000", "z.pair not like '%.T' then z.bt % 3600000")
@@ -276,5 +297,11 @@ lines, _, _ = answer(swap, K21, T00)
 check("teeth: the two markets' opens swapped", not all(v == "ok" for x in lines.values() for v, _, _ in x), f"{sorted((k[0], v) for k, x in lines.items() for v, _, _ in x)}")
 lines, summ, _ = answer(exact, K21, [row("AMZN", N0930, 1248), row("AMZN", A41, 19535)])
 check("teeth: the exact bar_time in place of the bar's open", summ["AMZN"][0] == "OK" and len(lines[("AMZN", fmt(N0930))]) == 2, f"{summ['AMZN'][0]}, {len(lines[('AMZN', fmt(N0930))])} lines")
+for nm, a, key, bar, bt in (("New York's 15:30 bar", "= '15:30' then 1800", K21, N1530, N1530 + 62 * S), ("the 12:30 bar on an early close day", "= '12:30' then 1800", K24, E1230, E1230 + 65 * S)):
+    old = f"to_char(r.o at time zone 'America/New_York', 'HH24:MI') {a}"
+    assert NEW.count(old) == 1, old
+    lines, _, _ = answer(NEW.replace(old, old.replace("r.o at", "to_timestamp(r.bt / 1000.0) at")), key, [row("AMZN", bt, bar + 4501 * S - bt)])
+    v, j, _ = one(lines, "AMZN", bar)
+    check(f"teeth: {nm}'s length by bar_time", "closed_at_outside_window" not in (j.get("why") or "") and v == "check", f"{v} {j.get('why')}")
 print(f"scen22stocks: {passes} of {passes + len(fails)} passed" + (f"; FAILED: {', '.join(fails)}" if fails else ""))
 sys.exit(1 if fails else 0)
