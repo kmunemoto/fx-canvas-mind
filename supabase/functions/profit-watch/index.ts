@@ -10,7 +10,7 @@
 // - 値段: Swissquote の公開価格（キー不要。live-chart・signal-alerts と同じ出どころ）。
 //   買いは bid、売りは ask で評価（決済するときの値段）。金は取れなければ gold_tick_bars の最新。
 // - 円換算: 決済通貨が JPY ならそのまま、USD などは その通貨/JPY の仲値。
-// - 通知: 同じポジションには、含み益が閾値を下回るまで 1 通だけ（profit_watch_alerts）。
+// - 通知: 1つのポジションに 1 通だけ（profit_watch_alerts。v2 案。v1 は下回るたびに解除していた）。
 // - 手数料・スワップは入れない。楽天証券の画面の評価損益とは少しずれることがある。
 //
 // 呼び方: pg_cron が毎分 {"mode":"watch"} で、x-sweep-token 付きで呼ぶ。
@@ -22,7 +22,7 @@ type Quote = { bid: number; ask: number; mid: number; ts: number; source: string
 const THRESHOLD_DEFAULT = 5000;
 const RESEND_URL = "https://api.resend.com/emails";
 const DEFAULT_FROM = "Sextant <alerts@fx-tactical.jp>";
-const FUNCTION_VERSION = "profit-watch v1 (2026-12-19)";
+const FUNCTION_VERSION = "profit-watch v2 (one mail per position)";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -200,13 +200,9 @@ Deno.serve(async (req: Request) => {
     const armed = armedRes.ok ? ((await armedRes.json().catch(() => [])) as unknown[]) : [];
     const alreadyNotified = Array.isArray(armed) && armed.length > 0;
 
+    // v2（案）: 1つのポジションに1通だけ。下回っても解除しない（12-21 に同じ建玉へ3時間で14通届いたため）。
+    // 送れなかったとき（failed）だけ、解除して次の回にもう一度試す。
     if (pnl < threshold) {
-      if (alreadyNotified) {
-        await rest(`profit_watch_alerts?position_key=eq.${encodeURIComponent(key)}&rearmed_at=is.null`, {
-          method: "PATCH", body: JSON.stringify({ rearmed_at: new Date(nowMs).toISOString() }),
-        });
-        row.rearmed = true;
-      }
       results.push(row);
       continue;
     }
@@ -256,7 +252,8 @@ Deno.serve(async (req: Request) => {
       evaluated.length > 1 ? `見張り中のポジション全体の含み益: ${yen(total)}` : "",
       "",
       "値段は Swissquote の公開価格で計算しています。楽天証券の画面の評価損益とは少しずれることがあります。手数料・スワップは入っていません。",
-      "同じポジションについては、含み益がいったん下回ってからまた超えたときに、もう一度お知らせします。",
+      "このポジションについての通知は、これ1通だけです。",
+      "ポジションの一覧は約定メールから1時間ごとに書き直しているので、決済した直後にこの通知が届くことがあります。",
       "",
       "FX Tactical Analyzer（含み益の見張り）",
     ].filter((l, i, a) => !(l === "" && a[i - 1] === ""));
