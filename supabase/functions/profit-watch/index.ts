@@ -3,10 +3,11 @@
 //
 // 2026-12-16 のオーナーの依頼: 「利益が5000以上になったら、教えて、通知ちょうだい」。v1 は別の Claude が作り、
 // 2026-12-19 に本番へ入れた（5,000円以上で 1 通）。2026-12-24 のオーナーの依頼: 「利益をやっぱり5000円刻みで
-// メールで報告するようにして。」 → v2（5,000円・10,000円・15,000円…に届くたびに 1 通。決まりは logic.ts の moveOf）。
-// v2 から、コードはこの repo に置く（docs/OPERATIONS.md §6.1.0）。
+// メールで報告するようにして。」 → v3（5,000円・10,000円・15,000円…に届くたびに 1 通。決まりは logic.ts の moveOf）。
+// v2 は、出していない別の案（1 つのポジションに 1 通だけ）の名前なので、飛ばした。
+// v3 から、コードはこの repo に置く（docs/OPERATIONS.md §6.1.0・§8.170）。
 //
-// - ポジション: 約定メールを読む1時間ごとの見張りが replace_watched_positions で丸ごと書き直す。
+// - ポジション: この repo の外の予定が、1時間ごとに表を丸ごと書き直す。
 // - 値段: Swissquote の公開価格（キー不要。live-chart・signal-alerts と同じ出どころ）。
 //   買いは bid、売りは ask で評価（決済するときの値段）。金は取れなければ gold_tick_bars の最新。
 // - 円換算: 決済通貨が JPY ならそのまま、USD などは その通貨/JPY の仲値。
@@ -34,7 +35,7 @@ import {
 
 const RESEND_URL = "https://api.resend.com/emails";
 const DEFAULT_FROM = "Sextant <alerts@fx-tactical.jp>";
-const FUNCTION_VERSION = "profit-watch v2 (2026-12-24)";
+const FUNCTION_VERSION = "profit-watch v3 (2026-12-24)";
 // Resend は 1 秒に 2 回まで
 const SEND_GAP_MS = 600;
 
@@ -222,8 +223,17 @@ const watch = async (supabaseUrl: string, serviceRoleKey: string, dryRun: boolea
     }
     const total = totalOf(String(p.user_id));
     const mail = renderProfitMail({
-      position: p, level: move.level, pnl, price, toYen: e.toYen, nowMs, total: total.n > 1 ? { pnl: total.pnl, without: total.without } : null,
+      position: p, level: move.level, pnl, price, midPrice: e.quote.source === "gold_tick_bars", toYen: e.toYen, nowMs,
+      total: total.n > 1 ? { pnl: total.pnl, without: total.without } : null,
     });
+    const patchRow = async (id: string, b: Json) => {
+      const res = await rest(`profit_watch_alerts?id=eq.${id}`, { method: "PATCH", body: JSON.stringify(b) });
+      await res.body?.cancel();
+    };
+    // 送れなかったときは、前の段に戻す（次の回にもう一度試す）。ほかの回がもう次の行を開いていれば、一意索引が断る
+    const reopen = async () => {
+      if (open) await patchRow(open.id, { rearmed_at: null });
+    };
     // 記録を先に取る。前の段の行を閉じられた回だけが進む（同時に動いた回との二重送信を防ぐ）。
     // 前の段が無いときは、下の追加が一意索引で 1 回だけ通る
     if (open) {
@@ -231,39 +241,34 @@ const watch = async (supabaseUrl: string, serviceRoleKey: string, dryRun: boolea
         method: "PATCH",
         headers: { Prefer: "return=representation" },
         body: JSON.stringify({ rearmed_at: nowIso }),
-      });
-      const got = res.ok ? await res.json().catch(() => null) : null;
+      }).catch(() => null);
+      const got = res?.ok ? await res.json().catch(() => null) : null;
       if (!Array.isArray(got) || got.length === 0) {
         row.skipped = "claim_failed";
+        // 答えが届かなかった（閉じたかどうか分からない）ときだけ、開き直す。0 行なら、ほかの回が閉じた
+        if (!Array.isArray(got)) await reopen();
         return;
       }
     }
-    // 送れなかったときは、前の段に戻す（次の回にもう一度試す）
-    const reopen = async () => {
-      if (!open) return;
-      const res = await rest(`profit_watch_alerts?id=eq.${open.id}`, { method: "PATCH", body: JSON.stringify({ rearmed_at: null }) });
-      await res.body?.cancel();
-    };
+    // id はこちらで決める（追加できたのに答えだけ届かなかった行を、下で閉じられるように）
+    const alertId = crypto.randomUUID();
+    const patch = (b: Json) => patchRow(alertId, b);
     const claimRes = await rest("profit_watch_alerts?select=id", {
       method: "POST",
       headers: { Prefer: "return=representation" },
       body: JSON.stringify({
-        user_id: p.user_id, position_key: key, pair: p.pair, direction: p.direction, quantity: num(p.quantity),
+        id: alertId, user_id: p.user_id, position_key: key, pair: p.pair, direction: p.direction, quantity: num(p.quantity),
         entry_price: num(p.entry_price), price, usdjpy: e.toYen, pnl_yen: Math.round(pnl), threshold_yen: move.level * STEP_YEN,
       }),
-    });
-    const claimed = claimRes.ok ? await claimRes.json().catch(() => null) : null;
-    const alertId = Array.isArray(claimed) && isRecord(claimed[0]) ? String(claimed[0].id) : null;
-    if (!alertId) {
-      if (!claimRes.bodyUsed) await claimRes.body?.cancel();
-      await reopen();
+    }).catch(() => null);
+    const claimed = claimRes?.ok ? await claimRes.json().catch(() => null) : null;
+    if (!Array.isArray(claimed) || claimed.length !== 1) {
       row.skipped = "claim_failed";
+      if (claimRes && !claimRes.bodyUsed) await claimRes.body?.cancel();
+      await patch({ status: "failed", rearmed_at: nowIso, error: "claim_failed" }).catch(() => {});
+      await reopen();
       return;
     }
-    const patch = async (b: Json) => {
-      const res = await rest(`profit_watch_alerts?id=eq.${alertId}`, { method: "PATCH", body: JSON.stringify(b) });
-      await res.body?.cancel();
-    };
     if (!resendKey || !to) {
       await patch({ status: "skipped", error: !resendKey ? "no_resend_key" : "no_email" });
       row.mail = "skipped";

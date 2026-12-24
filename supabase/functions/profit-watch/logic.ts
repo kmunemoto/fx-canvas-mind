@@ -1,7 +1,8 @@
 // profit-watch の決まりと文（外への通信は index.ts）。
 //
-// v1（2026-12-19、別の Claude が作って本番に入れたもの）は「含み益が 5,000円 以上になったら 1 通」。
-// v2 は 5,000円刻み（2026-12-24 のオーナーの依頼: 「利益をやっぱり5000円刻みでメールで報告するようにして。」）:
+// v1（2026-12-19、別の Claude が作って本番に入れたもの）は「含み益が 5,000円 以上になったら 1 通。下回ってまた
+// 超えたら、もう 1 通」で、2026-12-21 には 5,000円 のまわりの上下で、同じポジションに 3 時間で 14 通出た。
+// v3 は 5,000円刻み（2026-12-24 のオーナーの依頼: 「利益をやっぱり5000円刻みでメールで報告するようにして。」）:
 // - ポジションごとに、含み益が 5,000円・10,000円・15,000円…に届くたびに 1 通。
 //   1 回の計算で何段も上がったら、いちばん上の段の 1 通だけ。
 // - 同じ金額をもう一度知らせるのは、含み益がそこから 5,000円 より多く減って、また届いたときだけ
@@ -98,31 +99,31 @@ export const renderProfitMail = (o: {
   level: number;
   pnl: number;
   price: number;
+  /** price が仲値（金の、毎分の記録の値）のとき true。ふだんは決済するときの値段 */
+  midPrice?: boolean;
   /** 円換算に使った 決済通貨/JPY の仲値（決済通貨が JPY なら null） */
   toYen: number | null;
   nowMs: number;
   /** 見張り中のポジション全体（この人の分）。1 つだけなら null */
   total: { pnl: number; without: number } | null;
 }): { subject: string; text: string } => {
-  const { position: p, level, pnl, price, toYen, nowMs, total } = o;
+  const { position: p, level, pnl, price, midPrice, toYen, nowMs, total } = o;
   const label = positionLabel(p);
   const amount = yenPlain(level * STEP_YEN);
-  const again = level === 1
-    ? "含み益がいったんマイナスになってから"
-    : `含み益がいったん ${yenPlain((level - 1) * STEP_YEN)} を下回ってから`;
   const lines = [
     `${label} の含み益が ${amount} 以上になりました（${yenPlain(STEP_YEN)}ごとのお知らせ）。`,
     "",
     `含み益: ${yen(pnl)}`,
     `建値: ${num(p.entry_price)}（${jst(Date.parse(String(p.opened_at)))}）`,
-    `今の値段: ${price}（${p.direction === "BUY" ? "売りの値段 bid" : "買いの値段 ask"}）`,
+    `今の値段: ${price}（${midPrice ? "売りと買いの真ん中の値段" : p.direction === "BUY" ? "売りの値段 bid" : "買いの値段 ask"}）`,
     ...(toYen === null ? [] : [`円換算: ${String(p.pair).toUpperCase().split("/")[1]}/JPY ${toYen.toFixed(3)}`]),
     `時刻: ${jst(nowMs)}`,
-    ...(total ? [`見張り中のポジション全体の含み益: ${yen(total.pnl)}${total.without > 0 ? `（値段が取れなかった ${total.without}件は入っていません）` : ""}`] : []),
+    ...(total ? [`見張り中のポジション全体の含み損益: ${yen(total.pnl)}${total.without > 0 ? `（値段が取れなかった ${total.without}件は入っていません）` : ""}`] : []),
     "",
-    `次は、含み益が ${yenPlain((level + 1) * STEP_YEN)} に届いたときにお知らせします。`,
-    `${amount} のお知らせをもう一度お送りするのは、${again}、また届いたときだけです。`,
+    `さらに増えて ${yenPlain((level + 1) * STEP_YEN)} に届いたら、またお知らせします。減ったときはお知らせしません。`,
+    `同じ金額をもう一度お知らせするのは、含み益がその金額から ${yenPlain(STEP_YEN)} より多く減って、また届いたときだけです。`,
     "",
+    "ポジションの一覧は、1時間ごとに読み直しています。決済してから1時間ほどは、もう決済したポジションのお知らせが届くことがあります。",
     "値段は Swissquote の公開価格で計算しています。楽天証券の画面の評価損益とは少しずれることがあります。手数料・スワップは入っていません。",
     "",
     "FX Tactical Analyzer（含み益の見張り）",

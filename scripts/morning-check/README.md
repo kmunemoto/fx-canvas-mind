@@ -44,7 +44,7 @@ repository's, and that part is not read.
 **Files.** `pairs1h-v21.fn.sql`, `gold1h-v21.fn.sql`, `stocks-v22.fn.sql`, `morning-v23.fn.sql` (the functions' sources, byte for byte what `prosrc` must be); built by
 `bash src/build23.sh` (`src/mk23.py`, `src/morning-v23.part`), which also writes the three migrations `supabase/migrations/20261224120{0,1,2}00_morning_check_v23_*.sql`:
 each creates its function(s), takes the rights away and compares md5 and length with the files'; a difference raises an exception and undoes the file. The Routine's
-prompt: `routine/prompt-v23.txt`, made by `src/mkprompt23.py` from `src/prompt-v23.part`; it reads keys from 20261222 on and has only what they need (24,097 characters;
+prompt: `routine/prompt-v23.txt`, made by `src/mkprompt23.py` from `src/prompt-v23.part`; it reads keys from 20261222 on and has only what they need (24,556 characters, md5 5990510f463a5dae8b3f44f8276e7a7a;
 prompt-v22, with every older day's reading, 94,427). The `.min.sql` files stay, for any database without the functions and as what the bench compares with.
 
 **A new version of a statement** needs a new function (its name has the version), a new `mc.morning` and a new prompt, put in by a migration like these. To take v23's
@@ -61,6 +61,10 @@ functions away: `drop function mc.morning(text[]), mc.pairs1h_v21(bigint, bigint
   them with the 1-hour chart written in).
 - a review (workflow: three lenses, a skeptic each): no fault in the functions or the migrations, also run on a private PostgreSQL 17.6 (production's version) as a user
   that is not a superuser; the faults they found in the prompt's words are corrected in it.
+- a rehearsal (workflow, 2026-12-24, after the install): two readers who knew nothing but the prompt wrote the report, one from production's answer of key 20261222 (the
+  shares' prices made up), one from a made-up Tuesday (keys 20261228 and 20261225, 67 rows, many odd on purpose). Both reports were right (every mail, bar and count told as
+  the answer has them). The sentences they stumbled on were made clearer (nine places: where a bar mailed twice is written, what a share's OK and CHECK mean, winter time,
+  the number of lines, minutes after the close, Friday's gold and shares on a Tuesday, ...); the prompt was built and checked again (`bench/prompt23.py`, all passed).
 
 **Install** (the main session, 2026-12-24, by the connector's `apply_migration`, a call each, the owner's approval each): `morning_check_v23_morning` 10:29:08 UTC,
 `morning_check_v23_pairs` 11:29:37, `morning_check_v23_gold` 12:25:53 (its first call was lost, "Bad Gateway": no such migration in the list, no error in the database's

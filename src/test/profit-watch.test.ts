@@ -66,7 +66,7 @@ describe("the rule: a mail for every 5,000 yen", () => {
 
 describe("the mail", () => {
   const fx = { broker: "rakuten_fx", symbol: "豪ドル/ドル", pair: "AUD/USD", direction: "SELL", quantity: 20000, entry_price: 0.66, opened_at: "2026-12-23T01:15:00Z" };
-  it("says the step, the profit, the prices, the next step and when the same step is told again", () => {
+  it("says the step, the profit, the prices, what is told next and what is not", () => {
     const m = renderProfitMail({ position: fx, level: 2, pnl: 10_250.4, price: 0.6566, toYen: 150.1234, nowMs: T0, total: { pnl: -1200, without: 0 } });
     expect(m.subject).toBe("【含み益10,000円以上】豪ドル/ドル 売り20,000通貨 +10,250円");
     expect(m.text).toBe([
@@ -77,28 +77,28 @@ describe("the mail", () => {
       "今の値段: 0.6566（買いの値段 ask）",
       "円換算: USD/JPY 150.123",
       "時刻: 2026/12/24 12:00",
-      "見張り中のポジション全体の含み益: −1,200円",
+      "見張り中のポジション全体の含み損益: −1,200円",
       "",
-      "次は、含み益が 15,000円 に届いたときにお知らせします。",
-      "10,000円 のお知らせをもう一度お送りするのは、含み益がいったん 5,000円 を下回ってから、また届いたときだけです。",
+      "さらに増えて 15,000円 に届いたら、またお知らせします。減ったときはお知らせしません。",
+      "同じ金額をもう一度お知らせするのは、含み益がその金額から 5,000円 より多く減って、また届いたときだけです。",
       "",
+      "ポジションの一覧は、1時間ごとに読み直しています。決済してから1時間ほどは、もう決済したポジションのお知らせが届くことがあります。",
       "値段は Swissquote の公開価格で計算しています。楽天証券の画面の評価損益とは少しずれることがあります。手数料・スワップは入っていません。",
       "",
       "FX Tactical Analyzer（含み益の見張り）",
     ].join("\n"));
   });
-  it("says of the first step that a loss comes before it is told again, and leaves out what there is not", () => {
+  it("leaves out what there is not (one position, a yen pair)", () => {
     const m = renderProfitMail({ position: { broker: "rakuten_cfd", symbol: "金", pair: "XAU/JPY", direction: "BUY", quantity: 2, entry_price: 1, opened_at: "2026-12-23T01:15:00Z" }, level: 1, pnl: 5000, price: 2, toYen: null, nowMs: T0, total: null });
     expect(m.subject).toBe("【含み益5,000円以上】金 買い2枚 +5,000円");
     expect(m.text).toContain("今の値段: 2（売りの値段 bid）");
-    expect(m.text).toContain("次は、含み益が 10,000円 に届いたときにお知らせします。");
-    expect(m.text).toContain("5,000円 のお知らせをもう一度お送りするのは、含み益がいったんマイナスになってから、また届いたときだけです。");
+    expect(m.text).toContain("さらに増えて 10,000円 に届いたら、またお知らせします。");
     expect(m.text).not.toContain("円換算");
     expect(m.text).not.toContain("全体");
   });
   it("says how many positions the total lacks", () => {
     const m = renderProfitMail({ position: fx, level: 1, pnl: 5000, price: 1, toYen: null, nowMs: T0, total: { pnl: 7000, without: 1 } });
-    expect(m.text).toContain("見張り中のポジション全体の含み益: +7,000円（値段が取れなかった 1件は入っていません）");
+    expect(m.text).toContain("見張り中のポジション全体の含み損益: +7,000円（値段が取れなかった 1件は入っていません）");
   });
 });
 
@@ -115,9 +115,11 @@ interface World {
   sendAnswers: number[];
   // "GET alerts", "POST alerts", "PATCH alerts", "auth", "positions": answer 500 when in here
   fail: Set<string>;
+  // the next request of the alerts table that goes wrong once: "POST before" (500, nothing done), "POST after" (done, but
+  // the answer is a 500), "POST throw" (no connection), "PATCH ..." the same
+  once: string[];
   resendKey: string;
   calls: string[];
-  nextId: number;
 }
 let world: World;
 let clock = T0;
@@ -133,9 +135,9 @@ const freshWorld = (): World => ({
   mails: [],
   sendAnswers: [],
   fail: new Set(),
+  once: [],
   resendKey: "re_test",
   calls: [],
-  nextId: 1,
 });
 // EUR's profit in yen: 10,000 units, 1 yen of price = 10,000 yen; the ask 0.4 sen above
 const profit = (yen: number, spread = 0.004) => {
@@ -148,8 +150,15 @@ const boom = () => json({ code: "XX000", message: "made up" }, 500);
 
 // PostgREST of the two tables, as strict as the real ones where the function leans on them: one open row a position
 // (the partial unique index), the statuses the check allows, no filter it does not know
+const ALERT_COLUMNS = ["id", "user_id", "position_key", "pair", "direction", "quantity", "entry_price", "price", "usdjpy", "pnl_yen", "threshold_yen", "status", "mail_id", "error", "created_at", "rearmed_at"];
 const alertsTable = (q: URLSearchParams, init: RequestInit): Response => {
   const method = init.method ?? "GET";
+  if (world.once[0]?.startsWith(`${method} `)) {
+    const how = (world.once.shift() as string).split(" ")[1];
+    if (how === "throw") throw new TypeError("connection reset");
+    if (how === "after") alertsTable(q, init);
+    return boom();
+  }
   const prefer = new Headers(init.headers).get("Prefer");
   if (world.fail.has(`${method} alerts`)) return boom();
   const tests: ((r: Row) => boolean)[] = [];
@@ -169,7 +178,9 @@ const alertsTable = (q: URLSearchParams, init: RequestInit): Response => {
   if (method === "POST") {
     for (const c of ["user_id", "position_key", "pair", "direction", "quantity", "entry_price", "price", "pnl_yen", "threshold_yen"]) if (body[c] === null || body[c] === undefined) return json({ code: "23502", message: c }, 400);
     if (openTwice(body.position_key, null)) return json({ code: "23505" }, 409);
-    const row: Row = { id: `alert-${world.nextId++}`, status: "pending", mail_id: null, error: null, created_at: new Date(clock).toISOString(), rearmed_at: null, ...body };
+    for (const c of Object.keys(body)) if (!ALERT_COLUMNS.includes(c)) return json({ code: "PGRST204", message: c }, 400);
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(String(body.id))) return json({ code: "22P02" }, 400);
+    const row: Row = { status: "pending", mail_id: null, error: null, created_at: new Date(clock).toISOString(), rearmed_at: null, ...body };
     world.alerts.push(row);
     return prefer === "return=representation" ? json([pick(row)], 201) : json(null, 201);
   }
@@ -254,7 +265,7 @@ describe("the function, minute by minute (the real index.ts over fake tables, pr
     expect(res.status).toBe(200);
     const text = await res.text();
     // the answer (kept some hours in the database) has no address, no follower and no row id
-    for (const no of ["example.test", OWNER, "alert-", "mail-"]) expect(text, no).not.toContain(no);
+    for (const no of ["example.test", OWNER, "mail-", ...world.alerts.map((r) => String(r.id))]) expect(text, no).not.toContain(no);
     // one open row a position at most
     const open = world.alerts.filter((r) => r.rearmed_at === null).map((r) => r.position_key);
     expect(new Set(open).size).toBe(open.length);
@@ -290,8 +301,7 @@ describe("the function, minute by minute (the real index.ts over fake tables, pr
 
   it("mails the highest step alone when several are passed within a minute", async () => {
     expect(await walk(2000, 23_400, 24_000, 25_000)).toEqual([[], ["20,000"], [], ["25,000"]]);
-    expect(world.mails[0].text).toContain("次は、含み益が 25,000円 に届いたときにお知らせします。");
-    expect(world.mails[0].text).toContain("20,000円 のお知らせをもう一度お送りするのは、含み益がいったん 15,000円 を下回ってから、また届いたときだけです。");
+    expect(world.mails[0].text).toContain("さらに増えて 25,000円 に届いたら、またお知らせします。");
   });
 
   it("does not mail a step again for ups and downs around it", async () => {
@@ -383,7 +393,8 @@ describe("the function, minute by minute (the real index.ts over fake tables, pr
     const a = await run();
     expect(a.results.map((r) => [r.symbol, r.pnl_yen, r.price, r.to_yen, r.step, r.mail])).toEqual([["ユーロ/円", -3000, 159.7, null, -1, undefined], ["豪ドル/ドル", 11_100, 0.6563, 150, 2, "sent"], ["金", 5400, 4012, 150, 1, "sent"]]);
     expect(world.mails.map((m) => m.subject)).toEqual(["【含み益10,000円以上】豪ドル/ドル 売り20,000通貨 +11,100円", "【含み益5,000円以上】金 買い3枚 +5,400円"]);
-    expect(world.mails[1].text).toContain("見張り中のポジション全体の含み益: +13,500円\n");
+    expect(world.mails[1].text).toContain("見張り中のポジション全体の含み損益: +13,500円\n");
+    expect(world.mails.map((m) => m.text.match(/今の値段: .*/)?.[0])).toEqual(["今の値段: 0.6563（買いの値段 ask）", "今の値段: 4012（売りの値段 bid）"]);
     expect(world.mails[1].text).toContain("円換算: USD/JPY 150.000");
     // the prices asked for: each pair and the yen of its currency, once
     expect(world.calls.filter((c) => c.includes("swissquote")).map((c) => c.split("/instrument/")[1]).sort()).toEqual(["AUD/USD", "EUR/JPY", "USD/JPY", "XAU/USD"]);
@@ -398,7 +409,8 @@ describe("the function, minute by minute (the real index.ts over fake tables, pr
       { key: KEY, pair: "EUR/JPY", error: "no_price" },
       expect.objectContaining({ pair: "XAU/USD", price: 4020, price_source: "gold_tick_bars", pnl_yen: 9000, step: 1, mail: "sent", told_yen: 5000 }),
     ]);
-    expect(world.mails[0].text).toContain("見張り中のポジション全体の含み益: +9,000円（値段が取れなかった 1件は入っていません）");
+    expect(world.mails[0].text).toContain("見張り中のポジション全体の含み損益: +9,000円（値段が取れなかった 1件は入っていません）");
+    expect(world.mails[0].text).toContain("今の値段: 4020（売りと買いの真ん中の値段）");
   });
 
   it("only looks in the mode check: no mail, nothing written, what it would do", async () => {
@@ -440,6 +452,28 @@ describe("the function, minute by minute (the real index.ts over fake tables, pr
     expect(await walk(10_000)).toEqual([["10,000"]]);
   });
 
+  it("neither loses a step nor tells one twice when a request of the claim goes wrong once, whether it was done or not", async () => {
+    for (const how of ["PATCH before", "PATCH after", "PATCH throw", "POST before", "POST after", "POST throw"]) {
+      for (const next of [10_100, 9_800]) {
+        world = freshWorld();
+        seen = 0;
+        await walk(5000);
+        world.once = [how];
+        expect(await walk(10_050), how).toEqual([[]]);
+        expect(world.once, how).toEqual([]);
+        // the next minute: the step still reached is told; slipped back under it, nothing (5,000 is not told again)
+        expect(await walk(next), `${how}, then ${next}`).toEqual([next >= 10_000 ? ["10,000"] : []]);
+        expect(await walk(10_200, 15_000), how).toEqual([next >= 10_000 ? [] : ["10,000"], ["15,000"]]);
+      }
+      // the first step of a position, no row before it
+      if (how.startsWith("PATCH")) continue;
+      world = freshWorld();
+      seen = 0;
+      world.once = [how];
+      expect(await walk(5000, 5000, 10_000), how).toEqual([[], ["5,000"], ["10,000"]]);
+    }
+  });
+
   it("notes a step without an address or without the mail key, and does not try it every minute", async () => {
     world.emails[OWNER] = null;
     expect(await walk(5000, 5000)).toEqual([[], []]);
@@ -452,7 +486,7 @@ describe("the function, minute by minute (the real index.ts over fake tables, pr
 
   it("answers for no positions, and sends at most two mails a second", async () => {
     world.positions = [];
-    expect(await run()).toEqual({ ok: true, version: "profit-watch v2 (2026-12-24)", step_yen: 5000, positions: 0 });
+    expect(await run()).toEqual({ ok: true, version: "profit-watch v3 (2026-12-24)", step_yen: 5000, positions: 0 });
     world.positions = [0, 1, 2].map((i) => ({ id: `p${i}`, ...EUR, opened_at: `2026-12-23T0${i + 1}:00:00Z` }));
     profit(5000);
     const at = clock = T0 + 5 * MIN;
