@@ -2976,9 +2976,11 @@ describe("v42 the migration file (supabase/migrations/20261122010000_stockmacd_a
     expect(mig).toBe(spec.slice(from, spec.indexOf("```\n", from)));
     const names = readdirSync("supabase/migrations").filter((f) => f.endsWith(".sql")).sort();
     // (v43's index of the kept 5-minute files is the one file after it; v48's interval check, gold's '30min', the next;
-    // v55's table of the forming bars' states, public.macd_fade_state, the last)
+    // v55's table of the forming bars' states, public.macd_fade_state, the next; the morning check v23's three, read-only
+    // functions of the schema mc, the last)
     const at = names.indexOf("20261122010000_stockmacd_any_share.sql");
-    expect(names.slice(at + 1)).toEqual(["20261128130000_gmo_kline_index.sql", "20261202090000_gold_macd_30min.sql", "20261217120000_macd_fade_state.sql"]);
+    expect(names.slice(at + 1)).toEqual(["20261128130000_gmo_kline_index.sql", "20261202090000_gold_macd_30min.sql", "20261217120000_macd_fade_state.sql",
+      "20261224120000_morning_check_v23_pairs.sql", "20261224120100_morning_check_v23_gold.sql", "20261224120200_morning_check_v23_morning.sql"]);
     expect(names[at - 1]).toBe("20261113140000_morning_check_v9_fix.sql");
   });
 

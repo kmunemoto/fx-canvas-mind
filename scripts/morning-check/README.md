@@ -8,6 +8,71 @@ Everything here is **read-only**. Each statement is ONE `WITH ... SELECT` for `m
 
 **What it checks:** that the e-mails of the rule went out exactly where the rule says they must: v3 = rule `macdx_12_26_9_w600_1h_k0.8mv_v3` (signal-alerts v26 for the five pairs, v27 for gold); v4 = rule `macdx_12_26_9_w600_1h_z90of120_v4` (signal-alerts v28, all six); v6 = rule `macdx_12_26_9_w600_1h_z95of120_v6` (signal-alerts v30, all six). **What it does NOT measure:** win rate, profit or loss per trade, or whether anybody read a mail. `sent_at` is the moment the mail service accepted the message, not the arrival in an inbox.
 
+## v23. The same statements as read-only functions, called with one line (written and put into production 2026-12-24)
+
+**Why.** Every call of the Supabase connector's `execute_sql` waits for the owner's approval. A morning took four (pairs1h-v21, gold1h-v21, stocks-v22 and the query of
+the other mails), each sent after the answer of the one before: the checks fired at 9:16 JST were told at about 18:35 on 2026-12-23 and at about 16:20 on 2026-12-24. And
+the statements, 87,000 characters, were typed into the calls every morning. The owner agreed on 2026-12-24 (「よいです」) to keep them in the database as a read-only
+function: one short call, one approval a day. (v9 had this form too: v9.7.)
+
+**The call**: the GMO day keys, Tuesday's two together.
+
+```sql
+select * from mc.morning('20261224');
+select * from mc.morning('20261228', '20261225');
+```
+
+**The functions** (schema `mc`, which the API does not serve; `language sql` or `plpgsql`, `stable`, the caller's rights, `search_path` empty; nobody but the owner,
+`postgres`, may use them): `mc.pairs1h_v21(START_MS, END_MS)`, `mc.gold1h_v21(START_MS, END_MS)`, `mc.stocks_v22(START_MS, END_MS)` are the `.min.sql` statements with two
+replacements (`src/mk23.py`, each there exactly once): the two markers are the parameters, and RUN's `sql_md5` / `sql_chars` are read from the function's own source as
+the database holds it (`pg_proc.prosrc`), with `via`. `mc.morning(variadic keys)` calls the three for each key and adds the day's MACD mails by pair, chart and rule id.
+What is judged, and how the answers are read, is v21's and v22's.
+
+**The answer**: key, part, n, row_type, instrument, bar_open_utc, side, verdict, data.
+- first a row `MORNING` (version, the keys, the database's clock, md5 and length of `mc.morning`), last a row `END` (`complete` or `errors`; `rows_before`, the number of
+  rows before it; a cut answer has no END or a wrong count);
+- per key the parts `pairs1h-v21`, `gold1h-v21` and `stocks-v22`: the statements' own rows in their order (n counts them); a part that fails gives one row `ERROR`
+  (sqlstate, message) and the others are answered all the same (but not when the whole statement is cancelled, for instance by a time limit: that fails the call without
+  a row; the calls of 2026-12-23 and 2026-12-24 took 1.12 + 0.83 + 0.03 s and 1.14 + 0.82 + 0.12 s);
+- per key the part `mails`: one row `MAILS` per pair, chart and rule id with a MACD mail that day (`in_check`: one the three parts read; `outside`: any other), which is
+  prompt-v22's query (d);
+- a key that is not a day from 20261222 on: one row `REFUSED` (the days before are read with `routine/prompt-v22.txt`, by the statements).
+
+**Check every answer**: the four md5 and lengths must be the `.fn.sql` files' (they are in the prompt). If one differs, the function in the database is not the
+repository's, and that part is not read.
+
+**Files.** `pairs1h-v21.fn.sql`, `gold1h-v21.fn.sql`, `stocks-v22.fn.sql`, `morning-v23.fn.sql` (the functions' sources, byte for byte what `prosrc` must be); built by
+`bash src/build23.sh` (`src/mk23.py`, `src/morning-v23.part`), which also writes the three migrations `supabase/migrations/20261224120{0,1,2}00_morning_check_v23_*.sql`:
+each creates its function(s), takes the rights away and compares md5 and length with the files'; a difference raises an exception and undoes the file. The Routine's
+prompt: `routine/prompt-v23.txt`, made by `src/mkprompt23.py` from `src/prompt-v23.part`; it reads keys from 20261222 on and has only what they need (24,556 characters, md5 5990510f463a5dae8b3f44f8276e7a7a;
+prompt-v22, with every older day's reading, 94,427). The `.min.sql` files stay, for any database without the functions and as what the bench compares with.
+
+**A new version of a statement** needs a new function (its name has the version), a new `mc.morning` and a new prompt, put in by a migration like these. To take v23's
+functions away: `drop function mc.morning(text[]), mc.pairs1h_v21(bigint, bigint), mc.gold1h_v21(bigint, bigint), mc.stocks_v22(bigint, bigint);`.
+
+**Tests** (2026-12-24, 10:03 to 10:06 UTC, `bash bench/run23.sh 7 5`, a scratch PostgreSQL 16.15, made-up prices and rows): all passed.
+- the committed `.fn.sql` files and migrations are what `src/build23.sh` makes, byte for byte.
+- `bench/fn23.py cmp`: `mc.morning(KEY)` against the three statements and prompt-v22's query (d), on every key from 20261222 to 20270227 but Sundays (59 keys, two seeds:
+  118 days, 3,230 rows, 1,037 LINEs, 201 mails of other rule ids): no difference, but for the RUN rows' `sql_md5`, `sql_chars`, `via`, `elapsed_s` and `db_now_utc`.
+- `bench/fn23.py scen` (34 checks): two keys in one call; nine keys that are no day of v23's refused (before 20261222, a month or a day 00, letters, ...), the others of the
+  call answered; a part that fails gives its ERROR row, the others answer, END says `errors`; it runs in a read-only transaction; `anon`, `authenticated` and `service_role`
+  may not use it; a migration with one character changed stops and leaves nothing behind; a changed function is seen by `cmp`.
+- `bench/prompt23.py` (11 checks): step 1 of the prompt gives prompt-v22's days on 102 dates, the md5 and lengths in it are the files', step 5's queries are prompt-v22's (one of
+  them with the 1-hour chart written in).
+- a review (workflow: three lenses, a skeptic each): no fault in the functions or the migrations, also run on a private PostgreSQL 17.6 (production's version) as a user
+  that is not a superuser; the faults they found in the prompt's words are corrected in it.
+- a rehearsal (workflow, 2026-12-24, after the install): two readers who knew nothing but the prompt wrote the report, one from production's answer of key 20261222 (the
+  shares' prices made up), one from a made-up Tuesday (keys 20261228 and 20261225, 67 rows, many odd on purpose). Both reports were right (every mail, bar and count told as
+  the answer has them). The sentences they stumbled on were made clearer (nine places: where a bar mailed twice is written, what a share's OK and CHECK mean, winter time,
+  the number of lines, minutes after the close, Friday's gold and shares on a Tuesday, ...); the prompt was built and checked again (`bench/prompt23.py`, all passed).
+
+**Install** (the main session, 2026-12-24, by the connector's `apply_migration`, a call each, the owner's approval each): `morning_check_v23_morning` 10:29:08 UTC,
+`morning_check_v23_pairs` 11:29:37, `morning_check_v23_gold` 12:25:53 (its first call was lost, "Bad Gateway": no such migration in the list, no error in the database's
+log, so it was sent again). The order does not matter: `mc.morning` looks the others up when it runs. Read back at 12:26:05 UTC with
+`select * from mc.morning('20261223', '20261222')`: 33 rows, END `complete`, `rows_before` 32, 3.01 s, the four md5 and lengths as above, and the two days' answers those
+the statements had given on 2026-12-23 and 2026-12-24 (by the counts and verdicts noted then: the five pairs and gold OK, 24 bars each, no signal and no mail; key 20261222
+6758.T 3 mails, 7203.T 7, 7267.T 1, AMZN 1, five LINEs with the two known bars `check`; key 20261223 no share's row). Supabase's security advisor has nothing on `mc`.
+
 ## v22. The shares' rows taken bar by bar: two mails for one bar told (written 2026-12-22, with signal-alerts v56)
 
 **Why.** The morning check of key 20261221 (read on 2026-12-22) had two LINEs of AMZN at 14:30 UTC, both `ok`: the bar of 2026-12-21 14:30 UTC had been mailed twice,
