@@ -8,7 +8,7 @@ Everything here is **read-only**. Each statement is ONE `WITH ... SELECT` for `m
 
 **What it checks:** that the e-mails of the rule went out exactly where the rule says they must: v3 = rule `macdx_12_26_9_w600_1h_k0.8mv_v3` (signal-alerts v26 for the five pairs, v27 for gold); v4 = rule `macdx_12_26_9_w600_1h_z90of120_v4` (signal-alerts v28, all six); v6 = rule `macdx_12_26_9_w600_1h_z95of120_v6` (signal-alerts v30, all six). **What it does NOT measure:** win rate, profit or loss per trade, or whether anybody read a mail. `sent_at` is the moment the mail service accepted the message, not the arrival in an inbox.
 
-## v23. The same statements as read-only functions, called with one line (written 2026-12-24)
+## v23. The same statements as read-only functions, called with one line (written and put into production 2026-12-24)
 
 **Why.** Every call of the Supabase connector's `execute_sql` waits for the owner's approval. A morning took four (pairs1h-v21, gold1h-v21, stocks-v22 and the query of
 the other mails), each sent after the answer of the one before: the checks fired at 9:16 JST were told at about 18:35 on 2026-12-23 and at about 16:20 on 2026-12-24. And
@@ -49,6 +49,25 @@ prompt-v22, with every older day's reading, 94,427). The `.min.sql` files stay, 
 
 **A new version of a statement** needs a new function (its name has the version), a new `mc.morning` and a new prompt, put in by a migration like these. To take v23's
 functions away: `drop function mc.morning(text[]), mc.pairs1h_v21(bigint, bigint), mc.gold1h_v21(bigint, bigint), mc.stocks_v22(bigint, bigint);`.
+
+**Tests** (2026-12-24, 10:03 to 10:06 UTC, `bash bench/run23.sh 7 5`, a scratch PostgreSQL 16.15, made-up prices and rows): all passed.
+- the committed `.fn.sql` files and migrations are what `src/build23.sh` makes, byte for byte.
+- `bench/fn23.py cmp`: `mc.morning(KEY)` against the three statements and prompt-v22's query (d), on every key from 20261222 to 20270227 but Sundays (59 keys, two seeds:
+  118 days, 3,230 rows, 1,037 LINEs, 201 mails of other rule ids): no difference, but for the RUN rows' `sql_md5`, `sql_chars`, `via`, `elapsed_s` and `db_now_utc`.
+- `bench/fn23.py scen` (34 checks): two keys in one call; nine keys that are no day of v23's refused (before 20261222, a month or a day 00, letters, ...), the others of the
+  call answered; a part that fails gives its ERROR row, the others answer, END says `errors`; it runs in a read-only transaction; `anon`, `authenticated` and `service_role`
+  may not use it; a migration with one character changed stops and leaves nothing behind; a changed function is seen by `cmp`.
+- `bench/prompt23.py` (11 checks): step 1 of the prompt gives prompt-v22's days on 102 dates, the md5 and lengths in it are the files', step 5's queries are prompt-v22's (one of
+  them with the 1-hour chart written in).
+- a review (workflow: three lenses, a skeptic each): no fault in the functions or the migrations, also run on a private PostgreSQL 17.6 (production's version) as a user
+  that is not a superuser; the faults they found in the prompt's words are corrected in it.
+
+**Install** (the main session, 2026-12-24, by the connector's `apply_migration`, a call each, the owner's approval each): `morning_check_v23_morning` 10:29:08 UTC,
+`morning_check_v23_pairs` 11:29:37, `morning_check_v23_gold` 12:25:53 (its first call was lost, "Bad Gateway": no such migration in the list, no error in the database's
+log, so it was sent again). The order does not matter: `mc.morning` looks the others up when it runs. Read back at 12:26:05 UTC with
+`select * from mc.morning('20261223', '20261222')`: 33 rows, END `complete`, `rows_before` 32, 3.01 s, the four md5 and lengths as above, and the two days' answers those
+the statements had given on 2026-12-23 and 2026-12-24 (by the counts and verdicts noted then: the five pairs and gold OK, 24 bars each, no signal and no mail; key 20261222
+6758.T 3 mails, 7203.T 7, 7267.T 1, AMZN 1, five LINEs with the two known bars `check`; key 20261223 no share's row). Supabase's security advisor has nothing on `mc`.
 
 ## v22. The shares' rows taken bar by bar: two mails for one bar told (written 2026-12-22, with signal-alerts v56)
 

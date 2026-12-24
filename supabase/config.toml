@@ -64,3 +64,8 @@ verify_jwt = false
 # #113: the live chart. It checks the user's token itself, as signal-alerts does.
 [functions.live-chart]
 verify_jwt = false
+
+# 含み益のお知らせ（5,000円刻み）。本文で sweep token を確かめる（pg_cron が毎分呼び、JWT は送らない）。
+# 自動で出す一覧には入れていない。deploy-functions.yml を、名前（profit-watch）を指して動かして出す。
+[functions.profit-watch]
+verify_jwt = false
