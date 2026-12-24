@@ -72,6 +72,8 @@ log, so it was sent again). The order does not matter: `mc.morning` looks the ot
 `select * from mc.morning('20261223', '20261222')`: 33 rows, END `complete`, `rows_before` 32, 3.01 s, the four md5 and lengths as above, and the two days' answers those
 the statements had given on 2026-12-23 and 2026-12-24 (by the counts and verdicts noted then: the five pairs and gold OK, 24 bars each, no signal and no mail; key 20261222
 6758.T 3 mails, 7203.T 7, 7267.T 1, AMZN 1, five LINEs with the two known bars `check`; key 20261223 no share's row). Supabase's security advisor has nothing on `mc`.
+The Routine's short prompt has read `routine/prompt-v23.txt` with its md5 since 13:15:37 UTC (after PR #337, main b34cd96; the stored text is the text sent, compared by
+program): the first run with it is 2026-12-25 00:16 UTC, key 20261224.
 
 ## v22. The shares' rows taken bar by bar: two mails for one bar told (written 2026-12-22, with signal-alerts v56)
 
