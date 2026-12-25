@@ -2,32 +2,42 @@
 """The owner's picture (2026-12-25): buy a share 20% under its 25-day average, sell when it is back at the average, "if it goes wrong, sell at once".
 Does it work? Counted on Yahoo's daily bars, 2000-01-01 to 2026-12-24. Research only: nothing of the app is changed by it.
 
-RULE, written before any number was seen. SMA = the mean of the last 25 closes, the day's own included; d = close / SMA - 1.
+RULE, written before any number was seen (late and wait were added later, as they say). SMA = the mean of the last 25 closes, the day's own included; d = close / SMA - 1.
  close  judged at the day's close, done at the next day's open: buy after the first close with d <= -20% (the close before it: d > -20%); sell after the first close >= SMA.
  touch  done at the price itself: buy when the day's low reaches the price x at which d would be -20% (x = 0.8 S / 24.2, S = the 24 closes before the day; the close
         before has d > -20%), at x or at a lower open; sell from the next day on when the high reaches the average (y = S / 24), at y or at a higher open.
  late   (added after the second run) the same signals as close, but filled a whole session later, at the close of the day after: is the gain only in an open nobody could get?
         the sale is judged from the day after the buy. No stop.
+ wait   (added after the third run) the owner never sells at a loss, but close does, when the average comes down to the price before the price is back: some 3 trades in 10. So: the
+        buys of close; sold at the next open after a close that is at the average or over it AND at the price paid or over it, if that open is at the price paid or over it too;
+        else held on. No stop. Every sale is a gain by construction, on any series: what this row says is what is still open, how deep it went, and how long it took.
  stops  none; or 5, 10, 20% under the price paid: when a day's low reaches it, at the stop or at a lower open (a day that reaches both the stop and the average: the stop).
- A position still held at the end is valued at the last close and counted apart. No costs, no tax, no dividends.
+ A share is held once at a time: a signal that comes while it is held buys nothing. A position still held at the end is valued at the last close and counted apart.
+ No costs, no tax, no dividends.
 UNIVERSES  A: the 22 shares the app lists (today's big companies: chosen with hindsight). B: Tokyo codes drawn at random (seed 25), those Yahoo has as shares.
- Both hold only shares listed today: companies that failed are missing, which flatters a rule that buys falls.
+ C (added after the third run: the eight US shares of A are too few to say anything): US tickers of three letters drawn at random (seed 26), those Yahoo has as shares.
+ All hold only shares listed today: companies that failed are missing, which flatters a rule that buys falls, and wait most of all.
 ODD DATA  a close more than 45% under or 80% over the close before it (a split not adjusted, a wrong row): a trade whose bars, from 25 before the buy to the sale, hold one is left
- out and counted.
+ out and counted. A real crash of that size goes out with them (the one in A was one, seen on another source's bars; the US has no daily limits, so C may hold more), so since
+ the fourth run the numbers with these trades in, as they stand, are printed too.
 COMPARISON  each closed trade against the mean over all days of the same share's change over the same number of days, open to open (what holding it at any time gave), stretches
- that hold an odd day left out (the first run, 51756650106, had them in: B's comparison was too high, some +5% for 18 days).
+ that hold an odd day left out (the first run, 51756650106, had them in: B's comparison was too high, some +5% for 18 days). Not for wait, which picks its own day to sell.
 Added after the first run, whose trades came out better than chance, to doubt them: SHUFFLED, the same shares with their days (each day's moves from the close before) put in a
  random order, odd days out: same moves, same drift, no memory; what the rule makes of them is what it makes of nothing. SIGNS (added after the second run), the same
- shares with each day's moves mirrored or not by the toss of a coin (a move x of the close before becomes 2 - x, the high and the low change places), the days in their real
- order: calm and wild weeks stay where they were, only the direction is chance, and a day's mean move is 0; days with a high of 1.9 times the close before or more left out.
- TURNOVER, the median of close x volume over the 25 days
- before the buy. MONTHS, the mean of each month's trades, months counted alike.
+ shares with each day's moves mirrored or not by the toss of a coin (a move x of the close before becomes 2 - x, the high and the low change place), the days in their real
+ order: calm and wild weeks stay where they were, only the direction is chance, and a day's mean move is 0; days with a high of 1.9 times the close before or more, or (since the
+ fourth run) a close more than 45% over it, left out: mirrored, they would be odd days, and only their losing trades would go. TURNOVER, the median of close x volume over the
+ 25 days before the buy. MONTHS, the mean of each month's trades, months counted alike.
 OTHER DROPS (chosen before their numbers were seen; they decide nothing): the shares at -10, -15, -25, -30% (is -20% a lucky number?), and the app's six currency pairs and gold at -5%,
- because -20% was met there once in some 20 years (second run); -5% is this file's choice, not the picture's. Rule close, no stop. FX and gold: buying only, no swap, no spread.
+ because -20% was met there once in some 20 years (second run); -5% is this file's choice, not the picture's. Rules close and wait, no stop. FX and gold: buying only, no swap,
+ no spread.
+FILLS (added after the third run)  trades bought or sold on a day without volume; on a day of one single price on the wrong side (locked at the limit: up when buying, down when selling);
+ at an open more than 45% under or 80% over the close before: how many, and the numbers without them.
+"Lowest on the way" is the lowest low while held (the sale's price too, never above 0), the open trades' too; beside it the same with closes only, which one wrong low cannot make.
 Every "reaches" and "back at" is taken with a billionth to spare (1e-9), so that rounding decides nothing.
 Printed: counts and percentages over all shares of a universe, never a price, a symbol or a share's own result. ma25dev-check.ts, written apart, must give the same trades.
 
-usage: python3 -I ma25dev.py trades DIR OUT.json [DROP]   every trade (not to be printed or kept); with a DROP (5, 10, ...) only the rule close without a stop
+usage: python3 -I ma25dev.py trades DIR OUT.json [DROP]   every trade (not to be printed or kept); with a DROP (5, 10, ...) only the rules close and wait, without a stop
        python3 -I ma25dev.py report NAME=FILE.json ...                the tables
        python3 -I ma25dev.py shuffle DIR OUT_DIR TIMES SEED           shuffled files in Yahoo's form
        python3 -I ma25dev.py signs DIR OUT_DIR TIMES SEED             the same with the signs tossed
@@ -47,7 +57,8 @@ import sys
 END = dt.date(2026, 12, 24)
 STOPS = (None, 5, 10, 20)
 UP, DN = 1 + 1e-9, 1 - 1e-9
-VARIANTS = [(m, s) for m in ("close", "touch") for s in STOPS] + [("late", None)]
+VARIANTS = [(m, s) for m in ("close", "touch") for s in STOPS] + [("late", None), ("wait", None)]
+PLAIN = [("close", None), ("wait", None)]  # with another drop
 
 
 def bars_of(j):
@@ -61,7 +72,8 @@ def bars_of(j):
         if any(x is None or not (x > 0) for x in v):
             continue
         o, h, l, c = v
-        d = dt.datetime.fromtimestamp(t + off, dt.timezone.utc).date()
+        # an hour more: Yahoo gives today's offset for every day, and a summer midnight in London or New York would fall on the day before
+        d = dt.datetime.fromtimestamp(t + off + 3600, dt.timezone.utc).date()
         if d <= END:
             out[d] = (d, o, max(o, h, l, c), min(o, h, l, c), c, (q.get("volume") or {i: 0})[i] or 0)
     return [out[d] for d in sorted(out)]
@@ -88,7 +100,8 @@ def trades(bars, mode, stop, drop=20):
             if order == "sell":
                 if late:
                     pos[2] = min(pos[2], l[t])
-                close_at(t, c[t] if late else o[t])
+                if mode != "wait" or o[t] >= pos[1] * DN:
+                    close_at(t, c[t] if late else o[t])
             elif order == "buy":
                 paid = c[t] if late else o[t]
                 pos, bought = [t, paid, paid], late
@@ -99,7 +112,7 @@ def trades(bars, mode, stop, drop=20):
                     close_at(t, min(o[t], cut))
                 else:
                     pos[2] = min(pos[2], l[t])
-                    if c[t] >= sma[t] * DN:
+                    if c[t] >= sma[t] * DN and (mode != "wait" or c[t] >= pos[1] * DN):
                         order = "sell"
             if not pos and c[t - 1] > f * sma[t - 1] * UP and c[t] <= f * sma[t] * UP:
                 order = "buy"
@@ -132,26 +145,28 @@ def odd_days(bars):
 
 
 def study(bars, drop=None):
-    o = [b[1] for b in bars]
+    """a row for every trade: mode, stop, day bought, day sold, paid, sold at, gain, days, lowest, still open, odd data ("" or the first odd day's kind and time), the comparison,
+    turnover, lowest by closes, marks (q: a day without volume, s: one single price on the wrong side, w: an odd open; on the day bought or sold)"""
+    _, o, h, l, c, v = ([b[k] for b in bars] for k in range(6))
     odd = odd_days(bars)
     upto = [0] * (len(bars) + 1)  # odd days before index i
     for i in range(len(bars)):
         upto[i + 1] = upto[i] + (i in odd)
-    rows, at = [], []
-    for mode, stop in VARIANTS if drop is None else [("close", None)]:
+    rows, base = [], {}
+    for mode, stop in VARIANTS if drop is None else PLAIN:
         for b, s, paid, sold, low, is_open in trades(bars, mode, stop, drop or 20):
-            bad = any(b - 25 <= i <= s for i in odd)
-            days = s - b
-            rows.append([mode, stop or 0, str(bars[b][0]), str(bars[s][0]), paid, sold, sold / paid - 1, days, low, is_open, bad])
-            at.append(b)
-    base = {}
-    for r, b0 in zip(rows, at):
-        k = r[7]
-        if k not in base:
-            w = [o[i + k] / o[i] - 1 for i in range(len(o) - k) if upto[i + k + 1] == upto[i]] if 0 < k < len(o) else []
-            base[k] = sum(w) / len(w) if w else 0.0
-        r.append(base[k])
-        r.append(st.median(x[4] * x[5] for x in bars[b0 - 25:b0]))
+            bad = next((f"{'fall' if c[i] < c[i - 1] else 'rise'} {'before' if i < b else 'held'}" for i in odd if b - 25 <= i <= s), "")
+            k = s - b
+            if k not in base:
+                w = [o[i + k] / o[i] - 1 for i in range(len(o) - k) if upto[i + k + 1] == upto[i]] if 0 < k < len(o) else []
+                base[k] = sum(w) / len(w) if w else 0.0
+            closes = c[b + (mode == "late"):s + 1 if is_open else s]
+            lowc = min([paid] + closes + ([] if is_open else [sold])) / paid - 1
+            ends = [(b, 1)] if is_open else [(b, 1), (s, -1)]
+            marks = ("q" if any(not v[i] for i, _ in ends) else "") + ("s" if any(h[i] == l[i] and side * (o[i] - c[i - 1]) > 0 for i, side in ends) else "") + \
+                    ("w" if any(not 0.55 <= o[i] / c[i - 1] <= 1.8 for i, _ in ends) else "")
+            rows.append([mode, stop or 0, str(bars[b][0]), str(bars[s][0]), paid, sold, sold / paid - 1, k, low, is_open, bad, base[k],
+                         st.median(x[4] * x[5] for x in bars[b - 25:b]), lowc, marks])
     return rows
 
 
@@ -174,68 +189,89 @@ pc = lambda x: f"{100 * x:+.1f}%"
 qt = lambda v, p: sorted(v)[min(len(v) - 1, max(0, math.ceil(p * len(v)) - 1))]
 
 
+HEAD = ("timing | stop | sold | won | win rate | a trade, mean [95% by month] | median | won, mean | lost, mean | worst, best | lowest on the way (the open ones too): median, worst 10%, worst; "
+        "worst by closes | days to the sale: median, mean, 90%, longest | still open | all, the open ones at the last close: won, a trade | against holding at any time [95%] | odd data left out")
+
+
+def cells(label, a):
+    """one row of the table: the trades a, of one timing and stop"""
+    ok = [r for r in a if not r[10]]
+    d, op = [r for r in ok if not r[9]], [r for r in ok if r[9]]
+    if not d:
+        return f"| {label} | 0 |"
+    ret, key, ex, days = [r[6] for r in d], [r[2][:7] for r in d], [r[6] - r[11] for r in d], [r[7] for r in d]
+    win, los, every, low = [x for x in ret if x > 0], [x for x in ret if x <= 0], [r[6] for r in ok], [r[8] for r in ok]
+    (lo, hi), (elo, ehi) = cluster_ci(ret, key), cluster_ci(ex, key)
+    held = [r[7] for r in op]
+    still = f"{len(op)}" + (f" (now {pc(st.mean([r[6] for r in op]))}, the worst {pc(min(r[6] for r in op))}, under water {sum(r[6] < 0 for r in op)}; held {st.median(held):.0f} days, the longest {max(held)})" if op else "")
+    return (f"| {label} | {len(d)} | {len(win)} | {100 * len(win) / len(d):.1f}% | {pc(st.mean(ret))} [{pc(lo)}, {pc(hi)}] | {pc(st.median(ret))} | {pc(st.mean(win)) if win else '-'} | "
+            f"{pc(st.mean(los)) if los else '-'} | {pc(min(ret))}, {pc(max(ret))} | {pc(st.median(low))}, {pc(qt(low, 0.1))}, {pc(min(low))}; {pc(min(r[13] for r in ok))} | "
+            f"{st.median(days):.0f}, {st.mean(days):.0f}, {qt(days, 0.9)}, {max(days)} | {still} | {100 * sum(x > 0 for x in every) / len(every):.1f}%, {pc(st.mean(every))} | "
+            f"{'-' if a[0][0] == 'wait' else f'{pc(st.mean(ex))} [{pc(elo)}, {pc(ehi)}]'} | {len(a) - len(ok)} |")
+
+
+won = lambda v: f"{len(v)} trades, won {sum(x > 0 for x in v)} ({100 * sum(x > 0 for x in v) / len(v):.0f}%), a trade {pc(st.mean(v))}, median {pc(st.median(v))}" if v else "0 trades"
+
+
+def groups(name):
+    """the parts of a universe that get a row of their own: name, which share (by its id), which trade"""
+    tokyo, gold, any_ = lambda i: i.split("_")[0].endswith(".T"), lambda i: i.startswith("GC=F"), lambda r: True
+    if name.startswith("FX"):
+        return [("the six pairs", lambda i: not gold(i), any_), ("gold", gold, any_)]
+    if name.startswith(("A,", "shuffled A")):
+        return [("the US ones", lambda i: not tokyo(i), any_), ("the Tokyo ones", tokyo, any_)]
+    if name.startswith("B,"):
+        return [("under 10 million yen a day", None, lambda r: r[12] < 1e7), ("10 to 100 million yen", None, lambda r: 1e7 <= r[12] < 1e8), ("100 million yen or more", None, lambda r: r[12] >= 1e8)]
+    if name.startswith("C,"):
+        return [("under 1 million dollars a day", None, lambda r: r[12] < 1e6), ("1 to 10 million dollars", None, lambda r: 1e6 <= r[12] < 1e7), ("10 million dollars or more", None, lambda r: r[12] >= 1e7)]
+    return []
+
+
 def table(name, u):
-    rows = [r for s in u["shares"] for r in s["rows"]]
+    of = lambda mode, stop, share=None, trade=None: [r for s in u["shares"] if share is None or share(s["id"]) for r in s["rows"] if r[0] == mode and r[1] == (stop or 0) and (trade is None or trade(r))]
     if u.get("drop"):
         name += f", at -{u['drop']:g}%"
     years = sum(s["bars"] for s in u["shares"]) / 245
-    print(f"\n## {name}: {len(u['shares'])} shares, {years:.0f} share-years of daily bars ({u['note']})")
-    print("| timing | stop | trades | won | win rate | a trade, mean [95% by month] | median | won, mean | lost, mean | worst | lowest on the way: median, worst 10%, worst | days: median, 90%, longest | still open (mean now) | against holding at any time [95%] | odd data left out |")
-    print("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
-    for mode, stop in VARIANTS:
-        a = [r for r in rows if r[0] == mode and r[1] == (stop or 0)]
+    print(f"\n## {name}: {len(u['shares'])} shares, {years:.0f} share-years of daily bars ({u['note']}; {sum(s['last'] < '2026-12-01' for s in u['shares'])} whose last bar is before December 2026)")
+    print(f"| {HEAD} |\n|{'---|' * (HEAD.count('|') + 1)}")
+    for mode, stop in PLAIN if u.get("drop") else VARIANTS:
+        print(cells(f"{mode} | {'none' if stop is None else f'-{stop}%'}", of(mode, stop)))
+    for mode, _ in PLAIN:
+        for w, share, trade in groups(name):
+            print(cells(f"{mode}, {w} | none", of(mode, None, share, trade)))
+    for mode in ("close", "touch", "late", "wait") if not u.get("drop") else ("close", "wait") if name.startswith("FX") else ():
+        a = of(mode, None)
         ok = [r for r in a if not r[10]]
-        d, op = [r for r in ok if not r[9]], [r for r in ok if r[9]]
+        d = [r for r in ok if not r[9]]
         if not d:
-            if not u.get("drop"):
-                print(f"| {mode} | {stop} | 0 |")
             continue
-        ret, key = [r[6] for r in d], [r[2][:7] for r in d]
-        win, los = [x for x in ret if x > 0], [x for x in ret if x <= 0]
-        lo, hi = cluster_ci(ret, key)
-        ex = [r[6] - r[11] for r in d]
-        elo, ehi = cluster_ci(ex, key)
-        low, days = [r[8] for r in d], [r[7] for r in d]
-        print(f"| {mode} | {'none' if stop is None else f'-{stop}%'} | {len(d)} | {len(win)} | {100 * len(win) / len(d):.1f}% | {pc(st.mean(ret))} [{pc(lo)}, {pc(hi)}] | {pc(st.median(ret))} | "
-              f"{pc(st.mean(win)) if win else '-'} | {pc(st.mean(los)) if los else '-'} | {pc(min(ret))} | {pc(st.median(low))}, {pc(qt(low, 0.1))}, {pc(min(low))} | "
-              f"{st.median(days):.0f}, {qt(days, 0.9)}, {max(days)} | {len(op)} ({pc(st.mean([r[6] for r in op])) if op else '-'}) | {pc(st.mean(ex))} [{pc(elo)}, {pc(ehi)}] | {len(a) - len(ok)} |")
-    for mode in ("close", "touch", "late") if not u.get("drop") else ("close",) if name.startswith("FX") else ():
-        d = [r for r in rows if r[0] == mode and r[1] == 0 and not r[9] and not r[10]]
         months = collections.Counter(r[2][:7] for r in d)
         top = sum(n for _, n in months.most_common(5))
         have = sum(1 for s in u["shares"] if any(r[0] == mode and r[1] == 0 and not r[10] for r in s["rows"]))
         recent = sum(1 for s in u["shares"] if any(r[0] == mode and r[1] == 0 and not r[10] and r[2] >= "2021-12-25" for r in s["rows"]))
-        print(f"{mode}, no stop: {len(d) / years:.2f} trades a share a year; shares with one ever {have} of {len(u['shares'])}, in the last five years {recent}; "
+        print(f"\n{mode}, no stop: {len(ok) / years:.2f} trades a share a year; shares with one ever {have} of {len(u['shares'])}, in the last five years {recent}; "
               f"the five busiest months hold {top} of {len(d)} trades ({', '.join(m for m, _ in months.most_common(5))}), {len(months)} months in all")
-        for a, b in (("2000", "2007"), ("2008", "2009"), ("2010", "2019"), ("2020", "2020"), ("2021", "2026")):
-            x = [r[6] for r in d if a <= r[2][:4] <= b]
-            if x:
-                print(f"   bought {a}-{b}: {len(x)} trades, won {100 * sum(v > 0 for v in x) / len(x):.0f}%, a trade {pc(st.mean(x))}, median {pc(st.median(x))}")
-        for a, b in ((0, 10), (11, 20), (21, 30), (31, 60), (61, 10**6)):
-            x = [r[6] for r in d if a <= r[7] <= b]
-            if x:
-                print(f"   back at the average within {a}-{b if b < 10**6 else 'more'} days: {len(x)} trades, won {100 * sum(v > 0 for v in x) / len(x):.0f}%, a trade {pc(st.mean(x))}")
-        x = [r[6] for r in d]
-        if x:
-            q = [sum(v <= -k / 100 for v in x) for k in (10, 20, 30, 50)]
-            m = collections.defaultdict(list)
-            for r in d:
-                m[r[2][:7]].append(r[6])
-            mm = [st.mean(v) for v in m.values()]
-            print(f"   by month bought: {len(mm)} months, {sum(v > 0 for v in mm)} with a gain on average, the mean of the months {pc(st.mean(mm))}, their median {pc(st.median(mm))}")
-            if name.startswith("B,"):
-                for a, b, w in ((0, 1e7, "under 10 million yen a day"), (1e7, 1e8, "10 to 100 million"), (1e8, 1e18, "100 million or more")):
-                    v = [r for r in d if a <= r[12] < b]
-                    if v:
-                        print(f"   turnover {w}: {len(v)} trades, won {100 * sum(r[6] > 0 for r in v) / len(v):.0f}%, a trade {pc(st.mean([r[6] for r in v]))}, median {pc(st.median([r[6] for r in v]))}, "
-                              f"against holding at any time {pc(st.mean([r[6] - r[11] for r in v]))}")
-            else:
-                tokyo, gold = lambda i: i.split("_")[0].endswith(".T"), lambda i: i.startswith("GC=F")
-                for w, f in (("the six pairs", lambda i: not gold(i)), ("gold", gold)) if name.startswith("FX") else (("US", lambda i: not tokyo(i)), ("Tokyo", tokyo)):
-                    v = [r[6] for s in u["shares"] if f(s["id"]) for r in s["rows"] if r[0] == mode and r[1] == 0 and not r[9] and not r[10]]
-                    if v:
-                        print(f"   {w}: {len(v)} trades, won {100 * sum(x > 0 for x in v) / len(v):.0f}%, a trade {pc(st.mean(v))}, median {pc(st.median(v))}")
-            print(f"   lost 10% or more: {q[0]} of {len(x)}, 20%: {q[1]}, 30%: {q[2]}, 50%: {q[3]}; won 10% or more: {sum(v >= 0.1 for v in x)}, 20%: {sum(v >= 0.2 for v in x)}")
+        for x, y in (("2000", "2007"), ("2008", "2009"), ("2010", "2019"), ("2020", "2020"), ("2021", "2026")):
+            v, n = [r[6] for r in d if x <= r[2][:4] <= y], [r[6] for r in ok if r[9] and x <= r[2][:4] <= y]
+            print(f"   bought {x}-{y}: {won(v)}" + (f"; still open {len(n)}, now {pc(st.mean(n))}" if n else ""))
+        for x, y in ((0, 10), (11, 20), (21, 30), (31, 60), (21, 10**6), (61, 10**6), (246, 10**6), (736, 10**6), (1226, 10**6)) if mode == "wait" else ((0, 10), (11, 20), (21, 30), (31, 60), (61, 10**6), (21, 10**6)):
+            v, n = [r[6] for r in d if x <= r[7] <= y], sum(r[9] and x <= r[7] <= y for r in ok)
+            if v or n:
+                print(f"   days to the sale {x}-{y if y < 10**6 else 'more'}: {won(v)}" + (f"; and {n} still open after as many days" if n else ""))
+        m = collections.defaultdict(list)
+        for r in d:
+            m[r[2][:7]].append(r[6])
+        mm, x = [st.mean(v) for v in m.values()], [r[6] for r in d]
+        print(f"   by month bought: {len(mm)} months, {sum(v > 0 for v in mm)} with a gain on average, the mean of the months {pc(st.mean(mm))}, their median {pc(st.median(mm))}")
+        print(f"   lost 10% or more: {sum(v <= -0.1 for v in x)} of {len(x)}, 20%: {sum(v <= -0.2 for v in x)}, 30%: {sum(v <= -0.3 for v in x)}, 50%: {sum(v <= -0.5 for v in x)}; "
+              f"won 10% or more: {sum(v >= 0.1 for v in x)}, 20%: {sum(v >= 0.2 for v in x)}, 50%: {sum(v >= 0.5 for v in x)}, 100%: {sum(v >= 1 for v in x)}")
+        if mode in ("close", "wait"):
+            bad, both, still = collections.Counter(r[10] for r in a if r[10]), [r[6] for r in a if not r[9]], [r[6] for r in a if r[9]]
+            print(f"   left out for odd data: {sum(bad.values())} (the first odd day: {', '.join(f'{k} {n}' for k, n in sorted(bad.items())) or '-'}); with them in as they stand: {won(both)}, "
+                  f"each gain cut at +100% {pc(st.mean([min(v, 1) for v in both]))}" + (f"; still open {len(still)}, now {pc(st.mean(still))}" if still else ""))
+            for k, w in (("q", "on a day without volume"), ("s", "on a day of one single price on the wrong side"), ("w", "at an open more than 45% under or 80% over the close before")):
+                n = sum(k in r[14] for r in d)
+                print(f"   bought or sold {w}: {n}" + (f"; without them {won([r[6] for r in d if k not in r[14]])}" if n else ""))
 
 
 def fx(d):
@@ -308,10 +344,28 @@ def selftest():
     # late: bought at the close of day 41 (90); judged from day 42 on, whose close 99 is over 98.72: sold at the close of day 43 (97); the lowest on the way is day 42's 89
     t = trades(b, "late", None)
     assert len(t) == 1 and near(t[0], (41, 43, 90.0, 97.0, 89.0 / 90.0 - 1, False)), t
+    # wait: bought at 74; the closes stay at 70 until the average is there too: close sells at the open of day 66 at a loss, wait does not; day 71 closes at 76, over both, but day 72 opens
+    # at 73, under the price paid: held on; day 72 closes at 77: sold at the open of day 73. Without the last three days it is still held, at 70
+    tail = [(95.0, 95.0, 75.0, 75.0), (74.0, 74.0, 69.0, 70.0)] + [(70.0, 71.0, 69.0, 70.0)] * 29
+    b8 = mk(tail + [(71.0, 76.0, 71.0, 76.0), (73.0, 77.5, 72.0, 77.0), (78.0, 79.0, 77.0, 78.0)])
+    assert near(trades(b8, "close", None)[0], (41, 66, 74.0, 70.0, 69.0 / 74.0 - 1, False)), trades(b8, "close", None)
+    t = trades(b8, "wait", None)
+    assert len(t) == 1 and near(t[0], (41, 73, 74.0, 78.0, 69.0 / 74.0 - 1, False)), t
+    t = trades(mk(tail), "wait", None)
+    assert len(t) == 1 and near(t[0], (41, 70, 74.0, 70.0, 69.0 / 74.0 - 1, True)), t
     m = mirrored((1.0, 1.02, 0.95, 0.96, 7))
     assert all(abs(x - y) < 1e-12 for x, y in zip(m, (1.0, 1.05, 0.98, 1.04, 7))), m
     r = study(bars_of(as_yahoo(b)))
-    assert len(r) == 9 and all(len(x) == 13 for x in r) and r[0][12] == 100000.0, r[0]
+    assert len(r) == len(VARIANTS) == 10 and all(len(x) == 15 for x in r) and r[0][12] == 100000.0 and r[0][13] == 0 and all(x[10] == x[14] == "" for x in r), r[0]
+    assert [fair((1.0, h, 0.9, c)) for h, c in ((1.5, 1.45), (1.5, 1.46), (1.9, 1.2))] == [True, False, False]
+    # the lowest by closes: 70 under a price paid of 74; an odd day before the buy or while held; a buy at one price over the close before, without volume; an open of half the close before
+    r = study(bars_of(as_yahoo(b8)))
+    assert abs(r[0][13] - (70 / 74 - 1)) < 1e-9 and r[0][8] < r[0][13], r[0]
+    kind = lambda tail: [(x[0], x[10], x[14]) for x in study(bars_of(as_yahoo(mk(tail)))) if x[:2] in (["close", 0], ["wait", 0])]
+    assert kind([(95.0, 95.0, 50.0, 50.0), (50.0, 51.0, 49.0, 50.0)]) == [("close", "fall before", ""), ("wait", "fall before", "")]
+    assert kind([(95.0, 95.0, 79.0, 79.0), (78.0, 160.0, 78.0, 150.0), (150.0, 150.0, 149.0, 150.0)]) == [("close", "rise held", ""), ("wait", "rise held", "")]
+    assert kind([(95.0, 95.0, 79.0, 79.0), (85.0, 85.0, 85.0, 85.0, 0)])[0][2] == "qs" and kind([(95.0, 95.0, 79.0, 79.0), (40.0, 80.0, 40.0, 78.0)])[0][2] == "w"
+    assert kind([(95.0, 95.0, 79.0, 79.0), (78.0, 78.0, 78.0, 78.0)])[0][2] == ""  # one price, but down: a buyer gets it
     # an odd day (a split not adjusted) is in no stretch of the comparison: flat before and after, so 0
     b6 = bars_of(as_yahoo(mk([(95.0, 95.0, 79.0, 79.0), (78.0, 91.0, 77.0, 90.0), (90.0, 99.5, 89.0, 99.0), (97.0, 98.0, 96.0, 97.0)] + [(97.0, 97.0, 97.0, 97.0)] * 30 + [(970.0, 970.0, 970.0, 970.0)] * 60)))
     assert odd_days(b6) == [74] and abs(study(b6)[0][11]) < 0.02, study(b6)[0]
@@ -320,12 +374,20 @@ def selftest():
     q = j["chart"]["result"][0]["indicators"]["quote"][0]
     q["close"][3] = None
     assert len(bars_of(j)) == len(b) - 1
+    j = as_yahoo([(dt.date(2024, 7, 1), 1.0, 1.0, 1.0, 1.0)], 0)
+    j["chart"]["result"][0]["timestamp"][0] += 23 * 3600  # midnight in London on 2 July, read in winter
+    assert bars_of(j)[0][0] == dt.date(2024, 7, 2)
     print("self-test: all right")
 
 
 def mirrored(m):
     """a day's moves (open, high, low, close over the close before; volume) turned over: up as much as it was down"""
     return (2 - m[0], 2 - m[2], 2 - m[1], 2 - m[3], m[4])
+
+
+def fair(m):
+    """may this day be tossed? mirrored, it must neither reach 0 nor be an odd day"""
+    return m[1] < 1.9 and m[3] <= 1.45
 
 
 def shuffle(d, out, times, seed, signs=False):
@@ -340,7 +402,7 @@ def shuffle(d, out, times, seed, signs=False):
         odd = set(odd_days(bars))
         moves = [tuple(bars[i][k] / bars[i - 1][4] for k in (1, 2, 3, 4)) + (bars[i][5],) for i in range(1, len(bars)) if i not in odd]
         if signs:
-            moves = [m for m in moves if m[1] < 1.9]
+            moves = [m for m in moves if fair(m)]
         for t in range(times):
             if signs:
                 order = [mirrored(m) if rnd.random() < 0.5 else m for m in moves]
@@ -357,16 +419,19 @@ def shuffle(d, out, times, seed, signs=False):
 
 
 def walks(d, n, seed):
+    """made-up shares for the check: crashes, days of one price, days without volume, a jump to half or double that no split explains"""
     rnd = random.Random(seed)
     os.makedirs(d, exist_ok=True)
     for k in range(n):
         p, rows, vol = 1000.0, [], rnd.choice((0.015, 0.025, 0.04))
         for i, day in enumerate(days_from(dt.date(2018, 1, 1), 1500)):
             crash = rnd.random() < 0.004
-            op = p * math.exp(rnd.gauss(0, vol / 3))
+            op = p * math.exp(rnd.gauss(0, vol / 3)) * (rnd.choice((0.5, 2)) if rnd.random() < 0.0007 else 1)
             cl = op * math.exp(rnd.gauss(0, vol) - (rnd.uniform(0.1, 0.3) if crash else 0))
             hi, lo = max(op, cl) * math.exp(abs(rnd.gauss(0, vol / 3))), min(op, cl) * math.exp(-abs(rnd.gauss(0, vol / 3)))
-            rows.append((day, op, hi, lo, cl))
+            if rnd.random() < 0.02:
+                op = hi = lo = cl
+            rows.append((day, op, hi, lo, cl, 0 if rnd.random() < 0.02 else rnd.randint(1, 10**6)))
             p = cl
         json.dump(as_yahoo(rows), open(os.path.join(d, f"W{k:03d}.json"), "w"))
 

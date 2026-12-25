@@ -1,7 +1,7 @@
 # The owner's picture (2026-12-25): buy a share 20% under its 25-day average, sell when it is back at the average. Counted
-# on Yahoo's daily bars from 2000 on: the 22 shares the app lists, and Tokyo shares drawn at random. The rule, the two
-# universes and what is printed are in research/ma25dev.py; research/ma25dev-check.ts, written apart, must find every
-# trade the same before a number is printed.
+# on Yahoo's daily bars from 2000 on: the 22 shares the app lists, Tokyo shares drawn at random, and US shares drawn at
+# random. The rule, the universes and what is printed are in research/ma25dev.py; research/ma25dev-check.ts, written
+# apart, must find every trade the same before a number is printed.
 #
 # Read-only: public files fetched, counts and percentages printed (no price, no symbol of a result: this repository and
 # its logs are public, and Yahoo's data must not be passed on). Nothing is kept: no artifact, no cache, no secret.
@@ -38,30 +38,29 @@ jobs:
           python3 -I research/ma25dev.py trades $D/w $D/w.json
           deno run --allow-read research/ma25dev-check.ts $D/w $D/w.json
       - name: Yahoo's daily bars
-        run: python3 -I research/ma25dev-fetch.py $D/a $D/b 1000 $D/fx
+        run: python3 -I research/ma25dev-fetch.py $D/a $D/b 1000 $D/fx $D/c 1500
       - name: Every trade, by both programs
         run: |
           set -euo pipefail
-          python3 -I research/ma25dev.py shuffle $D/a $D/sa 10 11
-          python3 -I research/ma25dev.py shuffle $D/b $D/sb 2 12
-          python3 -I research/ma25dev.py signs $D/a $D/ga 10 13
-          python3 -I research/ma25dev.py signs $D/b $D/gb 2 14
-          for x in a b sa sb ga gb; do
-            python3 -I research/ma25dev.py trades $D/$x $D/$x.json
-            deno run --allow-read research/ma25dev-check.ts $D/$x $D/$x.json
-          done
-          python3 -I research/ma25dev.py shuffle $D/fx $D/sfx 30 15
-          python3 -I research/ma25dev.py signs $D/fx $D/gfx 30 16
-          for x in "a 10" "a 15" "a 25" "a 30" "b 10" "b 15" "b 25" "b 30" "sb 10" "sb 15" "sb 25" "sb 30" "fx 5" "sfx 5" "gfx 5"; do
-            set -- $x
-            python3 -I research/ma25dev.py trades $D/$1 $D/$1-$2.json $2
-            deno run --allow-read research/ma25dev-check.ts $D/$1 $D/$1-$2.json $2
-          done
+          # the made-up series: KIND FROM TO TIMES SEED
+          printf '%s\n' "shuffle b sb 2 12" "signs b gb 2 14" "shuffle a sa 10 11" "signs a ga 10 13" "shuffle c sc 2 17" "signs c gc 2 18" "shuffle fx sfx 30 15" "signs fx gfx 30 16" |
+            xargs -P 4 -L 1 bash -c 'python3 -I research/ma25dev.py $1 $D/$2 $D/$3 $4 $5' _
+          # SERIES [DROP]: the trades, then the second program on them
+          both() {
+            local out="$D/$1${2:+-$2}.json" r c
+            r=$(python3 -I research/ma25dev.py trades "$D/$1" "$out" ${2:-}) || { echo "$1 ${2:-}: the first program failed"; return 1; }
+            c=$(deno run --allow-read research/ma25dev-check.ts "$D/$1" "$out" ${2:-}) || { echo "$1 ${2:-}: $r; NOT THE SAME: $c"; return 1; }
+            echo "$1 ${2:-}: $r; $c"
+          }
+          export -f both
+          printf '%s\n' gb sb b gc sc c ga sa a "sb 10" "b 10" "sb 15" "b 15" "sb 25" "b 25" "sb 30" "b 30" "a 10" "a 15" "a 25" "a 30" "sfx 5" "gfx 5" "fx 5" |
+            xargs -P 4 -L 1 bash -c 'both "$@"' _
       - name: The numbers
         run: |
           set -euo pipefail
-          python3 -I research/ma25dev.py report "A, the 22 shares the app lists=$D/a.json" "B, Tokyo shares at random=$D/b.json" \
-            "shuffled A=$D/sa.json" "shuffled B=$D/sb.json" "A, the signs tossed=$D/ga.json" "Random Tokyo shares, the signs tossed=$D/gb.json" | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 -I research/ma25dev.py report "A, the 22 shares the app lists=$D/a.json" "B, Tokyo shares at random=$D/b.json" "C, US shares at random=$D/c.json" \
+            "shuffled A=$D/sa.json" "shuffled B=$D/sb.json" "shuffled C=$D/sc.json" \
+            "A, the signs tossed=$D/ga.json" "Random Tokyo shares, the signs tossed=$D/gb.json" "Random US shares, the signs tossed=$D/gc.json" | tee -a "$GITHUB_STEP_SUMMARY"
           python3 -I research/ma25dev.py fx $D/fx | tee -a "$GITHUB_STEP_SUMMARY"
           python3 -I research/ma25dev.py report "FX and gold=$D/fx-5.json" "FX and gold shuffled=$D/sfx-5.json" "FX and gold, the signs tossed=$D/gfx-5.json" \
             "A, the 22 shares the app lists=$D/a-10.json" "A, the 22 shares the app lists=$D/a-15.json" "A, the 22 shares the app lists=$D/a-25.json" "A, the 22 shares the app lists=$D/a-30.json" \

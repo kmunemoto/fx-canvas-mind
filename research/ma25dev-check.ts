@@ -14,7 +14,8 @@ const read = (path: string): Bar[] => {
   (r.timestamp ?? []).forEach((t: number, i: number) => {
     const four = [open[i], high[i], low[i], close[i]];
     if (!four.every((x) => typeof x === "number" && x > 0)) return;
-    const d = new Date((t + (r.meta.gmtoffset ?? 0)) * 1000).toISOString().slice(0, 10);
+    // Yahoo's offset is today's: an hour more keeps a midnight of the other half of the year on its own day
+    const d = new Date((t + (r.meta.gmtoffset ?? 0) + 3600) * 1000).toISOString().slice(0, 10);
     if (d > END) return;
     byDay.set(d, { d, o: four[0], h: Math.max(...four), l: Math.min(...four), c: four[3], v: volume?.[i] ?? 0 });
   });
@@ -27,7 +28,9 @@ const sum = (bars: Bar[], from: number, to: number) => {
   return s;
 };
 
-export const count = (bars: Bar[], mode: "close" | "touch" | "late", stop: number, drop = 20): Trade[] => {
+type Mode = "close" | "touch" | "late" | "wait";
+
+export const count = (bars: Bar[], mode: Mode, stop: number, drop = 20): Trade[] => {
   const line = (100 - drop) / 100; // the close against the average at which a buy is due
   const touch = mode === "touch", late = mode === "late";
   const n = bars.length;
@@ -59,6 +62,7 @@ export const count = (bars: Bar[], mode: "close" | "touch" | "late", stop: numbe
       paid = late ? bars[from].c : bars[from].o;
     }
     const cut = stop > 0 ? (paid * (100 - stop)) / 100 : -1;
+    const least = mode === "wait" ? paid * (1 - A_BIT) : 0; // what a close and the next open must both give before it is sold
     // the way out: the day and the price, looked for from the day bought on
     let out = n, sold = bars[n - 1].c, last = n - 1;
     for (let u = from; u < n; u++) {
@@ -76,7 +80,7 @@ export const count = (bars: Bar[], mode: "close" | "touch" | "late", stop: numbe
           last = u - 1;
           break;
         }
-      } else if (!(late && u === from) && bars[u].c >= mean25[u] * (1 - A_BIT) && u + 1 < n) {
+      } else if (!(late && u === from) && bars[u].c >= mean25[u] * (1 - A_BIT) && u + 1 < n && Math.min(bars[u].c, bars[u + 1].o) >= least) {
         out = u + 1;
         sold = late ? bars[out].c : bars[out].o;
         last = late ? out : u;
@@ -118,29 +122,43 @@ if (import.meta.main) {
       const q = bars[i].c / bars[i - 1].c;
       if (q < 0.55 || q > 1.8) odd.push(i);
     }
+    // the mean change over so many days, of all stretches without an odd day
+    const usual = new Map<number, number>();
+    const anyTime = (days: number) => {
+      let base = usual.get(days);
+      if (base === undefined) {
+        const v: number[] = [];
+        for (let i = 0; days > 0 && i + days < bars.length; i++) if (!odd.some((x) => x >= i && x <= i + days)) v.push(bars[i + days].o / bars[i].o - 1);
+        base = v.length ? v.reduce((x, y) => x + y, 0) / v.length : 0;
+        usual.set(days, base);
+      }
+      return base;
+    };
+    const oddOpen = (i: number) => bars[i].o < 0.55 * bars[i - 1].c || bars[i].o > 1.8 * bars[i - 1].c;
+    const onePrice = (i: number) => bars[i].h === bars[i].l;
     let k = 0;
-    for (const mode of only ? (["close"] as const) : (["close", "touch", "late"] as const)) {
-      for (const stop of only || mode === "late" ? [0] : [0, 5, 10, 20]) {
-        for (const m of count(bars, mode, stop, only ? Number(only) : 20)) {
-          const r = t.rows[k++];
-          trades++;
-          const days = m.s - m.b;
-          let base = 0;
-          if (days > 0) {
-            let stretches = 0;
-            for (let i = 0; i + days < bars.length; i++) {
-              if (odd.some((x) => x >= i && x <= i + days)) continue;
-              base += bars[i + days].o / bars[i].o - 1;
-              stretches++;
-            }
-            if (stretches > 0) base /= stretches;
-          }
-          const left = odd.some((i) => i >= m.b - 25 && i <= m.s);
-          const turn = bars.slice(m.b - 25, m.b).map((x) => x.c * x.v).sort((x, y) => x - y)[12];
-          const ok = r !== undefined && r[0] === mode && r[1] === stop && r[2] === bars[m.b].d && r[3] === bars[m.s].d && same(r[4] as number, m.paid) && same(r[5] as number, m.sold) &&
-            same(r[6] as number, m.sold / m.paid - 1) && r[7] === days && same(r[8] as number, m.low) && r[9] === m.open && r[10] === left && same(r[11] as number, base) && same(r[12] as number, turn);
-          if (!ok) wrong++;
-        }
+    const all: [Mode, number][] = only
+      ? [["close", 0], ["wait", 0]]
+      : [["close", 0], ["close", 5], ["close", 10], ["close", 20], ["touch", 0], ["touch", 5], ["touch", 10], ["touch", 20], ["late", 0], ["wait", 0]];
+    for (const [mode, stop] of all) {
+      for (const m of count(bars, mode, stop, only ? Number(only) : 20)) {
+        const r = t.rows[k++];
+        trades++;
+        const days = m.s - m.b;
+        const first = odd.find((i) => i >= m.b - 25 && i <= m.s);
+        const why = first === undefined ? "" : `${bars[first].c > bars[first - 1].c ? "rise" : "fall"} ${first >= m.b ? "held" : "before"}`;
+        const turn = bars.slice(m.b - 25, m.b).map((x) => x.c * x.v).sort((x, y) => x - y)[12];
+        // the closes while it was held: a buy at the close (late) has none on its first day, and on the day sold only the sale's own price counts
+        let lowClose = Math.min(m.paid, m.open ? bars[m.s].c : m.sold);
+        for (let i = mode === "late" ? m.b + 1 : m.b; i < m.s; i++) lowClose = Math.min(lowClose, bars[i].c);
+        let marks = "";
+        if (bars[m.b].v === 0 || (!m.open && bars[m.s].v === 0)) marks += "q";
+        if ((onePrice(m.b) && bars[m.b].o > bars[m.b - 1].c) || (!m.open && onePrice(m.s) && bars[m.s].o < bars[m.s - 1].c)) marks += "s";
+        if (oddOpen(m.b) || (!m.open && oddOpen(m.s))) marks += "w";
+        const ok = r !== undefined && r.length === 15 && r[0] === mode && r[1] === stop && r[2] === bars[m.b].d && r[3] === bars[m.s].d && same(r[4] as number, m.paid) &&
+          same(r[5] as number, m.sold) && same(r[6] as number, m.sold / m.paid - 1) && r[7] === days && same(r[8] as number, m.low) && r[9] === m.open && r[10] === why &&
+          same(r[11] as number, anyTime(days)) && same(r[12] as number, turn) && same(r[13] as number, lowClose / m.paid - 1) && r[14] === marks;
+        if (!ok) wrong++;
       }
     }
     if (k !== t.rows.length) wrong++;
