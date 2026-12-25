@@ -2,6 +2,8 @@ import type { Dict } from "./ja";
 
 // signal-alerts v43: the charts a share's stock MACD email is judged on, as their bar word
 const STOCK_CHART_WORD_EN: Record<string, string> = { "5min": "5-minute", "15min": "15-minute", "30min": "30-minute", "1h": "1-hour" };
+// at the start of a sentence
+const upper = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
 // Typed as Dict, so a key added to ja.ts fails the build here until it is
 // translated. Add a new locale by copying this file and changing the values —
@@ -413,8 +415,8 @@ export const en: Dict = {
     // chart (src/lib/dev25.ts; every number comes ready to print)
     dev25: {
       line: "Buy line",
-      legend: (line: string, state: "gap" | "under" | "signal" | null, gap: string) =>
-        `Buy line ${line}${state === "gap" ? ` (${gap}% below)` : state === "under" ? " (price is under it)" : state === "signal" ? " (buy signal)" : ""}`,
+      legend: (line: string, state: "gap" | "under" | "signal" | "then" | null, what: string) =>
+        `Buy line ${line}${state === "gap" ? ` (${what}% below)` : state === "under" ? " (price is under it)" : state === "signal" ? " (buy signal)" : state === "then" ? ` (as of ${what})` : ""}`,
       meanName: "25-day average",
       mean: (mean: string) => `25-day average ${mean}`,
       paid: (paid: string) => `Price paid (count) ${paid}`,
@@ -453,29 +455,30 @@ export const en: Dict = {
       deepest: (deep: string | null) => (deep === null ? "never under the price paid" : `deepest unrealised loss on the way ${deep}%`),
       says: {
         short: (n: number) => `Only ${n} daily bar${n === 1 ? "" : "s"} so far, too few to judge (judging starts at the 26th).`,
-        none: (line: string, avg: string, now: string, gap: string) => `No signal now. The buy line is ¥${line} (20% under the 25-day average, ¥${avg}), ${gap}% below the price now, ¥${now}.`,
+        none: (when: string | null, line: string, avg: string, now: string, gap: string) =>
+          `No signal ${when === null ? "now" : `at ${when}`}. The buy line is ¥${line} (20% under the 25-day average, ¥${avg}), ${gap}% below ${when ?? "the price now"}, ¥${now}.`,
         today: (d: string) => `${d} is judged once Tokyo's closing price (15:30) has come (about 15:50 JST, or about 16:30 when there is no trade at the close; it does not wait for the "next bar close" above).`,
-        maybeBuy: (now: string, line: string, d: string) =>
-          `The price now, ¥${now}, is at or under the buy line, ¥${line}. If the close of ${d} is too, it is a buy signal. It is judged after the session ends (about 15:50 JST, or about 16:30 when there is no trade at the close).`,
-        waiting: (now: string, line: string) =>
-          `The price now, ¥${now}, is at or under the buy line, ¥${line}, but that is not a buy signal: one comes only on the day the close goes from over the line to at or under it.`,
-        bought: (d: string, close: string, avg: string, under: string) =>
-          `A buy signal came at the close of ${d}: ¥${close}, ${under}% under the 25-day average, ¥${avg}. This count buys at the next trading day's open. It is not advice to buy.`,
+        maybeBuy: (when: string | null, now: string, line: string, d: string) =>
+          `${when === null ? "The price now" : upper(when)}, ¥${now}, is at or under the buy line, ¥${line}. If the close of ${d} is too, it is a buy signal. It is judged after the session ends (about 15:50 JST, or about 16:30 when there is no trade at the close).`,
+        waiting: (when: string | null, now: string, line: string) =>
+          `${when === null ? "The price now" : upper(when)}, ¥${now}, is at or under the buy line, ¥${line}, but that is not a buy signal: one comes only on the day the close goes from over the line to at or under it.`,
+        bought: (d: string, close: string, avg: string, under: string, next: string | null) =>
+          `A buy signal came at the close of ${d}: ¥${close}, ${under}% under the 25-day average, ¥${avg}. This count buys at ${next === null ? "the next trading day's open" : `the open of ${next}`}. It is not advice to buy.`,
         boughtOdd: (d: string, jump: string) =>
           `The close of ${d} is at or under the buy line, but on one of the 25 days it is worked out from (${jump}) the price jumped. It may be a share split not adjusted for, so do not take it for a buy signal.`,
         // (after the sentence before it, on its line)
         fell: (move: string) => ` The price moved ${move}% from the day before. It can be a share split not adjusted for: check for news of one.`,
-        held: (d: string, paid: string, since: string, now: string, sign: "loss" | "gain" | "even", pl: string, deepest: string) =>
-          `Held in this count (bought at the open of ${d}, ¥${paid}; ${since}). Now ¥${now}, ${sign === "loss" ? "an unrealised loss of" : sign === "gain" ? "an unrealised gain of" : "even at"} ${pl}%; ${deepest}.`,
-        heldLoss: (avg: string) => `The sell signal comes on a day whose close is at or over both the 25-day average (now ¥${avg}) and the price paid. That day may never come.`,
-        heldGain: (avg: string) => `It is at or over the price paid but still under the 25-day average (now ¥${avg}), so there is no sell signal.`,
-        heldBack: (avg: string) =>
-          `The price is back at the 25-day average (now ¥${avg}) but under the price paid: still a loss. There is no sell signal until a close is at or over the price paid. That day may never come.`,
-        maybeSell: (now: string, avg: string, d: string) =>
-          `The price now, ¥${now}, is at or over both the 25-day average (now ¥${avg}) and the price paid. If the close of ${d} is too, it is a sell signal. It is judged after the session ends (about 15:50 JST, or about 16:30 when there is no trade at the close).`,
-        heldUnder: (line: string) => `The price is at or under the buy line (¥${line}), but this count already holds the share, so nothing is added.`,
-        selling: (d: string, close: string, avg: string, paid: string) =>
-          `A sell signal came at the close of ${d}: ¥${close}, at or over both the 25-day average, ¥${avg}, and the price paid in this count, ¥${paid}. This count sells at the next trading day's open; if that open is under the price paid, it holds on.`,
+        held: (when: string | null, d: string, paid: string, since: string, now: string, sign: "loss" | "gain" | "even", pl: string, deepest: string) =>
+          `Held in this count (bought at the open of ${d}, ¥${paid}; ${since}). ${when === null ? "Now" : `At ${when},`} ¥${now}, ${sign === "loss" ? "an unrealised loss of" : sign === "gain" ? "an unrealised gain of" : "even at"} ${pl}%; ${deepest}.`,
+        heldLoss: (when: string | null, avg: string) => `The sell signal comes on a day whose close is at or over both the 25-day average (${when === null ? "now" : "then"} ¥${avg}) and the price paid. That day may never come.`,
+        heldGain: (when: string | null, avg: string) => `It is at or over the price paid but still under the 25-day average (${when === null ? "now" : "then"} ¥${avg}), so there is no sell signal.`,
+        heldBack: (when: string | null, avg: string) =>
+          `The price is back at the 25-day average (${when === null ? "now" : "then"} ¥${avg}) but under the price paid: still a loss. There is no sell signal until a close is at or over the price paid. That day may never come.`,
+        maybeSell: (when: string | null, now: string, avg: string, d: string) =>
+          `${when === null ? "The price now" : upper(when)}, ¥${now}, is at or over both the 25-day average (${when === null ? "now" : "then"} ¥${avg}) and the price paid. If the close of ${d} is too, it is a sell signal. It is judged after the session ends (about 15:50 JST, or about 16:30 when there is no trade at the close).`,
+        heldUnder: (when: string | null, line: string) => `${when === null ? "The price" : upper(when)} is at or under the buy line (¥${line}), but this count already holds the share, so nothing is added.`,
+        selling: (d: string, close: string, avg: string, paid: string, next: string | null) =>
+          `A sell signal came at the close of ${d}: ¥${close}, at or over both the 25-day average, ¥${avg}, and the price paid in this count, ¥${paid}. This count sells at ${next === null ? "the next trading day's open" : `the open of ${next}`}; if that open is under the price paid, it holds on.`,
         soldToday: (d: string, price: string, pl: string, days: number) => `Sold in this count at the open of ${d}, ¥${price} (${pl}%, ${days} trading day${days === 1 ? "" : "s"}).`,
         keptToday: (sig: string, d: string, open: string) => `A sell signal came on ${sig}, but the open of ${d}, ¥${open}, was under the price paid, so it was not sold.`,
         odd: (jump: string | null) =>
@@ -483,7 +486,8 @@ export const en: Dict = {
       },
       heldOdd: (jump: string) => ` * This trade contains a day on which the price jumped (${jump}). It may be a share split not adjusted for.`,
       opening: "Today's open is provisional (it can be corrected later).",
-      missing: (d: string) => `The daily bar of ${d} is not complete yet. It is counted once it is.`,
+      missing: (d: string, when: string | null) =>
+        `The daily bar of ${d} is not complete yet. ${when === null ? "It is counted once it is." : `Until it is, this is the count up to ${when} (the price now is not in it yet).`}`,
       unsure: (d: string) => `The 15:30 price of ${d} could not be confirmed, so the day was judged by the clock at 16:30, with the last price that had come. Its close may still change.`,
 
       listTitle: (from: string, to: string, whole: boolean) => `${whole ? "Signals of the last ten years" : "Past signals"} (daily bars, ${from} to ${to})`,
@@ -492,9 +496,9 @@ export const en: Dict = {
       cut: (from: string) => `Only the daily bars from ${from} on could be read. Whether anything bought before that is still unsold is not known.`,
       buyRow: (sig: string, d: string, paid: string) => `Buy signal ${sig} → open of ${d} ¥${paid}`,
       sellRow: (sig: string, d: string, price: string) => `Sell signal ${sig} → open of ${d} ¥${price}`,
-      heldRow: (now: string) => `Still held (now ¥${now})`,
+      heldRow: (when: string | null, now: string) => `Still held (${when ?? "now"} ¥${now})`,
       sum: (pl: string, days: number, deepest: string) => `${pl}% · ${days} trading day${days === 1 ? "" : "s"} · ${deepest}`,
-      heldSum: (pl: string, since: string, deepest: string) => `${pl}% now · ${since} · ${deepest}`,
+      heldSum: (when: string | null, pl: string, since: string, deepest: string) => `${pl}% ${when === null ? "now" : `at ${when}`} · ${since} · ${deepest}`,
       older: "Bought more than ten years ago.",
       backRow: (d: string, close: string, pl: string) => `Back at the 25-day average on ${d}, still a loss (close ¥${close}, ${pl}%)`,
       passedRow: (days: string[]) => `${days.length} signal${days.length === 1 ? "" : "s"} while held (${days.join(", ")}), not bought`,
@@ -504,9 +508,9 @@ export const en: Dict = {
       thinRow: "* On the day it was bought or sold there was no volume, or one single price all day. It may not have been possible to buy (or sell) at that price.",
       more: (n: number) => `Show the other ${n}`,
       less: "Show the newest three only",
-      totals: (n: number, sold: number, held: number, mean: string, deep: string, longest: number, passed: number): string[] => [
+      totals: (when: string | null, n: number, sold: number, held: number, mean: string, deep: string, longest: number, passed: number): string[] => [
         `${n} in all (${sold} sold · ${held} still held)`,
-        `${mean}% a trade${held > 0 ? " (those still held at the price now)" : ""}`,
+        `${mean}% a trade${held > 0 ? ` (those still held at ${when ?? "the price now"})` : ""}`,
         `Deepest unrealised loss on the way ${deep}%`,
         `Longest held ${longest} trading day${longest === 1 ? "" : "s"}${held > 0 ? " (those still held included)" : ""}`,
         ...(passed > 0 ? [`${passed} signal${passed === 1 ? "" : "s"} while held, not bought`] : []),
@@ -514,14 +518,15 @@ export const en: Dict = {
       totalsNote: "No costs, tax or dividends. Too few trades to be a guide to what comes. ",
       thinTotals: (n: number, all: number) => `Of the ${all} above, ${n} may not have been possible to buy or sell (those marked *).`,
       // (`alone`: there are no others, so no figures above it)
-      oddTotals: (n: number, sold: number, held: number, now: string | null, alone: boolean) => {
-        const what = `contain${n === 1 ? "s" : ""} a day on which the price jumped (${sold} sold · ${held} still held${now === null ? "" : `, now ${now}%`})`;
+      oddTotals: (when: string | null, n: number, sold: number, held: number, now: string | null, alone: boolean) => {
+        const what = `contain${n === 1 ? "s" : ""} a day on which the price jumped (${sold} sold · ${held} still held${now === null ? "" : `, ${when === null ? "now" : `at ${when}`} ${now}%`})`;
         return alone
           ? `Only ${n}, and ${n === 1 ? "it" : "each"} ${n === 1 ? what : what.replace("contain", "contains")}. It may be a share split not adjusted for, so no totals are given.`
           : `${n} more ${what}. ${n === 1 ? "It is" : "They are"} not in the figures above.`;
       },
       // the day's own signal is no trade before the next open
-      pending: (d: string) => `That of ${d} is counted as bought at the next trading day's open, and is listed here after that.`,
+      pending: (d: string, next: string | null) =>
+        `That of ${d} is counted as bought at ${next === null ? "the next trading day's open, and is listed here after that" : `the open of ${next}, and is listed here once that day's bar is complete`}.`,
       noneYet: (from: string, to: string, other: boolean) =>
         `No ${other ? "other " : ""}buy signal from ${from} to ${to}. On 420 Tokyo shares it came about once in three years a share.`,
       studyTitle: "Does this method work? (a count on 420 Tokyo shares)",

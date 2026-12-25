@@ -52,34 +52,38 @@ const Dev25Panel = ({ dev25, candles, pricedAt }: Props) => {
   const deepest = (x: Dev25Result) => w.deepest(signed(x.deepest) === "0.0" ? null : signed(x.deepest));
   const [price, line, avg] = [yen(now.price), now.line === null ? "—" : yenLine(now.line), now.mean === null ? "—" : yenMean(now.mean, now.price)];
   const order = r.order;
+  // what the numbers are of, where it is not the price now; and the day that
+  // carries the order out, where it is there and only its bar is not whole
+  const when = now.behind ? w.priceOf(dayOf(now.day), now.judged) : null;
+  const next = order !== null && r.missing !== null && r.missing > order.signal.day ? dayOf(r.missing) : null;
   const say = (k: Dev25Say): string => {
     const s = w.says;
     switch (k) {
       case "short": return s.short(r.days);
-      case "none": return s.none(line, avg, price, now.gap === null ? "—" : gapOf(now.gap));
+      case "none": return s.none(when, line, avg, price, now.gap === null ? "—" : gapOf(now.gap));
       case "today": return s.today(dayOf(now.day));
-      case "maybeBuy": return s.maybeBuy(price, line, dayOf(now.day));
-      case "waiting": return s.waiting(price, line);
+      case "maybeBuy": return s.maybeBuy(when, price, line, dayOf(now.day));
+      case "waiting": return s.waiting(when, price, line);
       case "bought": {
         if (!order) return "";
         const d = dayOf(order.signal.day);
         const fell = order.move <= FELL ? s.fell(signed(order.move)) : "";
         return r.order_odd !== null
           ? s.boughtOdd(d, longDay(r.order_odd))
-          : `${s.bought(d, yen(order.signal.close), yenMean(order.signal.mean, order.signal.close), underOf(order.signal))}${fell}`;
+          : `${s.bought(d, yen(order.signal.close), yenMean(order.signal.mean, order.signal.close), underOf(order.signal), next)}${fell}`;
       }
-      case "selling": return order ? s.selling(dayOf(order.signal.day), yen(order.signal.close), yenMean(order.signal.mean, order.signal.close), held ? yen(held.trade.paid) : "—") : "";
+      case "selling": return order ? s.selling(dayOf(order.signal.day), yen(order.signal.close), yenMean(order.signal.mean, order.signal.close), held ? yen(held.trade.paid) : "—", next) : "";
       case "held": {
         if (!held) return "";
         const pl = signed(held.gain);
         const t = held.trade;
-        return `${s.held(dayOf(t.bought), yen(t.paid), w.heldFor(t.days), price, pl === "0.0" ? "even" : held.gain < 0 ? "loss" : "gain", pl, deepest(held))}${t.odd === null ? "" : w.heldOdd(longDay(t.odd))}`;
+        return `${s.held(when, dayOf(t.bought), yen(t.paid), w.heldFor(t.days), price, pl === "0.0" ? "even" : held.gain < 0 ? "loss" : "gain", pl, deepest(held))}${t.odd === null ? "" : w.heldOdd(longDay(t.odd))}`;
       }
-      case "heldLoss": return s.heldLoss(avg);
-      case "heldGain": return s.heldGain(avg);
-      case "heldBack": return s.heldBack(avg);
-      case "maybeSell": return s.maybeSell(price, avg, dayOf(now.day));
-      case "heldUnder": return s.heldUnder(line);
+      case "heldLoss": return s.heldLoss(when, avg);
+      case "heldGain": return s.heldGain(when, avg);
+      case "heldBack": return s.heldBack(when, avg);
+      case "maybeSell": return s.maybeSell(when, price, avg, dayOf(now.day));
+      case "heldUnder": return s.heldUnder(when, line);
       case "soldToday": return newest?.trade.sold ? s.soldToday(dayOf(newest.trade.sold), yen(newest.price), signed(newest.gain), newest.trade.days) : "";
       case "keptToday": {
         const x = held?.trade.refused[held.trade.refused.length - 1];
@@ -106,9 +110,9 @@ const Dev25Panel = ({ dev25, candles, pricedAt }: Props) => {
     <section className="rounded-lg border border-border p-2 space-y-1.5" data-testid="live-dev25">
       <p className="text-[10px] text-muted-foreground">{w.title}</p>
       <div className="space-y-0.5 text-xs" data-testid="live-dev25-now">
+        {r.missing !== null && <p data-testid="live-dev25-missing">{w.missing(dayOf(r.missing), when)}</p>}
         {says.map((k) => <p key={k} data-testid={`live-dev25-say-${k}`}>{say(k)}</p>)}
         {today && <p>{w.opening}</p>}
-        {r.missing !== null && <p>{w.missing(dayOf(r.missing))}</p>}
         {!r.sure && r.to !== null && <p>{w.unsure(dayOf(r.to))}</p>}
       </div>
       <p className="text-[10px] text-muted-foreground" data-testid="live-dev25-asof">{w.asOf(priceSaid, r.to === null ? null : dayOf(r.to))}</p>
@@ -118,16 +122,16 @@ const Dev25Panel = ({ dev25, candles, pricedAt }: Props) => {
         <h4 className="pt-1 text-[11px] font-semibold text-foreground">{w.listTitle(longDay(from), longDay(to), r.from <= r.list_from)}</h4>
       )}
       {r.cut && <p className="text-[11px] text-warning" data-testid="live-dev25-cut">{w.cut(longDay(r.from))}</p>}
-      {order?.side === "buy" && <p className="text-xs" data-testid="live-dev25-pending">{w.pending(longDay(order.signal.day))}</p>}
+      {order?.side === "buy" && <p className="text-xs" data-testid="live-dev25-pending">{w.pending(longDay(order.signal.day), next === null || r.missing === null ? null : longDay(r.missing))}</p>}
       {rows.length === 0 ? (
         r.days >= DEV25.days && <p className="text-xs" data-testid="live-dev25-none">{w.noneYet(longDay(from), longDay(to), order?.side === "buy")}</p>
       ) : (
         <>
           <div className="space-y-0.5 text-xs" data-testid="live-dev25-totals">
             {totals.mean !== null && totals.deepest !== null && totals.longest !== null &&
-              w.totals(totals.sold + totals.held, totals.sold, totals.held, signed(totals.mean), signed(totals.deepest), totals.longest, totals.passed).map((s) => <p key={s}>{s}</p>)}
+              w.totals(when, totals.sold + totals.held, totals.sold, totals.held, signed(totals.mean), signed(totals.deepest), totals.longest, totals.passed).map((s) => <p key={s}>{s}</p>)}
             {totals.thin > 0 && <p>{w.thinTotals(totals.thin, totals.sold + totals.held)}</p>}
-            {oddOnes > 0 && <p>{w.oddTotals(oddOnes, totals.odd.sold, totals.odd.held, totals.odd.now === null ? null : signed(totals.odd.now), totals.mean === null)}</p>}
+            {oddOnes > 0 && <p>{w.oddTotals(when, oddOnes, totals.odd.sold, totals.odd.held, totals.odd.now === null ? null : signed(totals.odd.now), totals.mean === null)}</p>}
           </div>
           <p className="text-[10px] text-muted-foreground" data-testid="live-dev25-listnote">{w.totalsNote}{w.listNote}</p>
           <ul className="divide-y divide-border rounded-lg border border-border" data-testid="live-dev25-list">
@@ -136,8 +140,8 @@ const Dev25Panel = ({ dev25, candles, pricedAt }: Props) => {
               return (
                 <li key={t.bought} className="space-y-0.5 px-2 py-1 text-[11px]" data-testid="live-dev25-row" data-held={x.held ? "true" : "false"}>
                   <p>{w.buyRow(longDay(t.signal.day), longDay(t.bought), yen(t.paid))}</p>
-                  <p>{t.sale !== null && t.sold !== null ? w.sellRow(longDay(t.sale.day), longDay(t.sold), yen(x.price)) : w.heldRow(yen(x.price))}</p>
-                  <p className="font-semibold">{x.held ? w.heldSum(signed(x.gain), w.heldFor(t.days), deepest(x)) : w.sum(signed(x.gain), t.days, deepest(x))}</p>
+                  <p>{t.sale !== null && t.sold !== null ? w.sellRow(longDay(t.sale.day), longDay(t.sold), yen(x.price)) : w.heldRow(when, yen(x.price))}</p>
+                  <p className="font-semibold">{x.held ? w.heldSum(when, signed(x.gain), w.heldFor(t.days), deepest(x)) : w.sum(signed(x.gain), t.days, deepest(x))}</p>
                   {x.older && <p className="text-muted-foreground">{w.older}</p>}
                   {t.back && <p className="text-muted-foreground">{w.backRow(longDay(t.back.day), yen(t.back.close), signed(t.back.close / t.paid - 1))}</p>}
                   {t.refused.map((f) => <p key={f.day} className="text-muted-foreground">{w.refusedRow(longDay(f.signal.day), longDay(f.day), yen(f.open))}</p>)}

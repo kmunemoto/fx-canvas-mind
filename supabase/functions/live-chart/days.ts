@@ -45,8 +45,9 @@ const dayAt = (s: unknown, offsetMs: number): string | null => {
 // (Yahoo's rows are in single precision, 150.10000610351562 where meta says
 // 150.1: a price put into a row is made so too, or it would be under the same
 // price paid on another day. And on the morning of a share split the rows may
-// be divided already while the last price is not: one far off its day's own
-// prices is of another size, and is not taken for that day's close.)
+// be divided already while the last price is not: one off its day's own prices
+// by more than a hundredth is of another size, and is not taken for that day's
+// close.)
 const parts = (body: unknown) => {
   const chart = rec(rec(body)?.chart);
   const r = first(chart?.result);
@@ -67,7 +68,7 @@ export const newestWhole = (body: unknown, nowMs: number, oneDay: unknown = null
   const day = b.day;
   const o = parts(oneDay);
   let lacking = false;
-  const fits = (p: number, lows: number[], highs: number[]) => p >= 0.9 * Math.min(...lows) && p <= 1.1 * Math.max(...highs);
+  const fits = (p: number, lows: number[], highs: number[]) => p >= 0.99 * Math.min(...lows) && p <= 1.01 * Math.max(...highs);
   // (high and low hold the close it is given)
   const closing = (v: (number | null)[], close: number) => [v[0], Math.max(v[1] ?? close, close), Math.min(v[2] ?? close, close), close, v[4]];
   const same = (x: (number | null)[], y: (number | null)[]) => x.every((v, i) => v === y[i]);
@@ -88,14 +89,20 @@ export const newestWhole = (body: unknown, nowMs: number, oneDay: unknown = null
       rows = [...rest.slice(0, place), { s: own.length ? own[0].s : b.meta.regularMarketTime, day, v }, ...rest.slice(place)];
     }
   }
-  // the trading day before it
+  // the trading day before it. (The close named for it was right for 60 shares
+  // of 60, but at an hour when the close of the day before THAT was the last one
+  // there was: whether Yahoo names the right day's while this one's is out has
+  // not been seen. So the same number as the close before it is not taken: a
+  // share that did not move waits too.)
   const past = rows.filter((x) => x.day !== null && x.day < day && x.v.some((y) => y !== null));
   const before = past[past.length - 1];
   if (before && before.v[0] !== null && before.v[3] === null) {
-    const said = o && o.day === day ? num(o.meta.chartPreviousClose) : null;
+    const named = o && o.day === day ? num(o.meta.chartPreviousClose) : null;
+    const said = named === null ? null : Math.fround(named);
     const seen = before.v.slice(0, 3).filter((v): v is number => v !== null);
-    if (said === null || !fits(said, seen, seen)) lacking = true;
-    else rows = rows.map((x) => (x === before ? { ...x, v: closing(x.v, Math.fround(said)) } : x));
+    const older = past.map((x) => x.v[3]).filter((v): v is number => v !== null);
+    if (said === null || !fits(said, seen, seen) || said === older[older.length - 1]) lacking = true;
+    else rows = rows.map((x) => (x === before ? { ...x, v: closing(x.v, said) } : x));
   }
   if (rows === b.rows) return { body, lacking };
   const quote = { ...b.q, ...Object.fromEntries(PRICES.map((k, i) => [k, rows.map((x) => x.v[i])])) };

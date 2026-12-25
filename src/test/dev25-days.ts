@@ -17,16 +17,20 @@ export const made = (specs: Spec[]): Dev25Day[] => {
 };
 export const flat = (n: number, c = 100): Spec[] => Array(n).fill(c);
 
-// a walk of made-up prices from a seed (mulberry32), with a fall now and then so that signals come
-export const walk = (seed: number, n: number): Dev25Day[] => {
+// numbers from 0 to 1 from a seed (mulberry32)
+export const dice = (seed: number) => {
   let a = seed >>> 0;
-  const rnd = () => {
+  return () => {
     a = (a + 0x6d2b79f5) >>> 0;
     let t = a;
     t = Math.imul(t ^ (t >>> 15), t | 1);
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+};
+// a walk of made-up prices from a seed, with a fall now and then so that signals come
+export const walk = (seed: number, n: number): Dev25Day[] => {
+  const rnd = dice(seed);
   const specs: Spec[] = [];
   let c = 500 + rnd() * 3000;
   for (let i = 0; i < n; i++) {

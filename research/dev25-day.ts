@@ -1,8 +1,10 @@
 // docs/OPERATIONS.md §8.172: a Tokyo day as the app reads it, looked at from before the open until after the close (research/
 // dev25-look.ts is the night after). At each time, for some known shares and some drawn at random: of when is Yahoo's last
-// price, what has the row of today in the long answer and in the one-day answer, has the day before its close, what does the
-// function make of it (live-chart/days.ts newestWhole) and what does the method say of today (_shared/dev25.ts), and is the
-// open still the one first seen? For the known shares also: has the newest week and month its close?
+// price, what has the row of today in the long answer and in the one-day answer, of which day is the newest row before it and
+// has it a close, whose close does the one-day answer name as the one before (the function trusts it only where it is not the
+// last whole one's, days.ts), what does the function make of it (live-chart/days.ts newestWhole) and what does the method say
+// of today (_shared/dev25.ts), and is the open still the one first seen? For the known shares also: has the newest week and
+// month its close?
 // Prints counts and clock times only: no price, and no share's own result (this repository and its logs are public).
 // usage: deno run --allow-net=query1.finance.yahoo.com research/dev25-day.ts SHARES TIMES
 //   TIMES  when to look, in Japan, parted by commas (2026-12-28T09:05,2026-12-28T09:16), "now" for now; one gone by is left out
@@ -17,7 +19,7 @@ const seeded = (seed: number) => () => (seed = (seed * 1103515245 + 12345) % 214
 const rnd = seeded(2512);
 const codes = [...new Set([...LISTED, ...Array.from({ length: most * 5 }, () => `${1300 + Math.floor(rnd() * 8700)}.T`)])];
 const sleep = (ms: number) => new Promise((f) => setTimeout(f, Math.max(0, ms)));
-const clock = (ms: number) => new Date(ms + 9 * 3_600_000).toISOString().slice(11, 16);
+const clock = (ms: number) => (Math.abs(ms) < 4e12 ? new Date(ms + 9 * 3_600_000).toISOString().slice(11, 16) : "an odd time");
 const ask = async (url: string): Promise<unknown | "404"> => {
   for (let k = 0; k < 3; k++) {
     try {
@@ -32,6 +34,7 @@ const ask = async (url: string): Promise<unknown | "404"> => {
 };
 let shares: string[] | null = null;
 const first = new Map<string, number>(); // the open of today as first seen
+const closed = new Map<string, { day: string; price: number }>(); // the last price, as last seen before today's first
 for (const [n, at] of times.entries()) {
   if (at < Date.now() - 60_000 && n < times.length - 1) continue;
   await sleep(at - Date.now());
@@ -64,8 +67,22 @@ for (const [n, at] of times.entries()) {
     count("the row of today, long answer", kind(raw.rows.filter((r) => r.day === today)));
     const alone = yahooDays(day1);
     count("the newest row, one-day answer", alone && alone.rows.length ? `${rel(alone.rows[alone.rows.length - 1].day)}: ${kind(alone.rows.slice(-1))}` : "none");
-    const before = raw.rows.filter((r) => r.day < today).slice(-3);
+    const past = raw.rows.filter((r) => r.day < today && [r.open, r.high, r.low, r.close, r.volume].some((v) => v !== null));
+    const before = past.slice(-3);
     count("the three days before, long answer", before.every((r) => r.close !== null) ? "all have a close" : `no close ${before.filter((r) => r.close === null).map((r) => rel(r.day)).join(", ")}`);
+    const newest = past[past.length - 1];
+    if (p.price !== null && p.at !== null && tokyoDay(p.at) < today) closed.set(symbol, { day: tokyoDay(p.at), price: p.price });
+    const was = closed.get(symbol);
+    count("the newest row before today, long answer", `${rel(newest?.day ?? null)}${newest ? `, ${newest.close === null ? "no" : "with its"} close` : ""}${!was || !newest ? "" : was.day === newest.day ? "" : `, though the last price before today was of ${rel(was.day)}`}`);
+    // (only once today has a price does the one-day answer name the day before's)
+    if (p.at !== null && tokyoDay(p.at) === today) {
+      const named = Number((day1 as { chart?: { result?: { meta?: { chartPreviousClose?: unknown } }[] } } | null)?.chart?.result?.[0]?.meta?.chartPreviousClose ?? NaN);
+      const whole = past.filter((r) => r.close !== null).pop()?.close ?? NaN;
+      const [right, last] = [was !== undefined && Math.fround(named) === Math.fround(was.price), Math.fround(named) === Math.fround(whole)];
+      count("the close before, as the one-day answer names it", Number.isNaN(named) ? "none"
+        : !was ? `the last price before today was not seen; ${last ? "the last whole close there is" : "not the last whole close there is"}`
+        : right && last ? "the last price before today, and the last whole close there is" : right ? "the last price before today, whose close is not there" : last ? "the last whole close there is, not the last price before today" : "another");
+    }
     // as the function does it
     const once = newestWhole(long, nowMs);
     const whole = once.lacking ? newestWhole(long, nowMs, day1) : once;
@@ -92,7 +109,10 @@ for (const [n, at] of times.entries()) {
     }
   };
   await Promise.all(Array.from({ length: 6 }, async () => {
-    for (let s = queue.shift(); s !== undefined && (shares !== null || looked.length < most); s = queue.shift()) await one(s);
+    for (let s = queue.shift(); s !== undefined && (shares !== null || looked.length < most); s = queue.shift()) {
+      // (one answer that cannot be read is counted: the times after it are looked at all the same)
+      await one(s).catch((e) => count("not read", e instanceof Error ? e.name : "an error"));
+    }
   }));
   shares ??= looked;
   console.log(`==== ${today} ${clock(began)} in Japan: ${looked.length} shares`);

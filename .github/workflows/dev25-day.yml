@@ -1,8 +1,9 @@
 name: Research dev25-day
 
 # docs/OPERATIONS.md §8.172: one Tokyo day as the app reads Yahoo's daily bars, from before the open until the night after
-# (research/dev25-day.ts). Counts and clock times only: no price, and no share's own result. The day is the one in Japan when
-# the first job starts, so start it before 08:50 there; a job waits for its times, and the next one starts when it is done.
+# (research/dev25-day.ts). Counts and clock times only: no price, and no share's own result. Start it between 07:00 and 08:50
+# in Japan, on the day itself: a job may run for 350 minutes, and the first one's last look is at 12:40. A job waits for its
+# times; the next one starts when it is done, also where it has failed.
 on:
   workflow_dispatch:
   push:
@@ -18,21 +19,21 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[look at the day]')
     runs-on: ubuntu-latest
     timeout-minutes: 350
-    outputs:
-      day: ${{ steps.day.outputs.day }}
     steps:
       - uses: actions/checkout@v4
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.9.6
-      - id: day
-        run: echo "day=$(TZ=Asia/Tokyo date +%F)" >> "$GITHUB_OUTPUT"
       - name: From before the open to the afternoon's start
         run: |
-          d=${{ steps.day.outputs.day }}
+          d=$(TZ=Asia/Tokyo date +%F)
           deno run --allow-net=query1.finance.yahoo.com research/dev25-day.ts 40 "$(for t in 08:50 09:01 09:05 09:14 09:17 09:25 09:40 11:40 12:40; do printf '%sT%s,' "$d" "$t"; done | sed 's/,$//')"
+      - name: (where a step has failed, the next job is not to start hours before its times)
+        if: ${{ !cancelled() }}
+        run: while [ "$(TZ=Asia/Tokyo date +%H%M)" -lt 1240 ]; do sleep 60; done
   close:
     needs: morning
+    if: ${{ !cancelled() && needs.morning.result != 'skipped' }}
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:
@@ -42,10 +43,14 @@ jobs:
           deno-version: v2.9.6
       - name: Around the close
         run: |
-          d=${{ needs.morning.outputs.day }}
+          d=$(TZ=Asia/Tokyo date +%F)
           deno run --allow-net=query1.finance.yahoo.com research/dev25-day.ts 40 "$(for t in 15:26 15:31 15:36 15:41 15:44 15:46 15:48 15:51 15:56 16:05 16:35; do printf '%sT%s,' "$d" "$t"; done | sed 's/,$//')"
+      - name: (as above)
+        if: ${{ !cancelled() }}
+        run: while [ "$(TZ=Asia/Tokyo date +%H%M)" -lt 1635 ]; do sleep 60; done
   night:
     needs: [morning, close]
+    if: ${{ !cancelled() && needs.morning.result != 'skipped' }}
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:
@@ -55,5 +60,5 @@ jobs:
           deno-version: v2.9.6
       - name: The evening
         run: |
-          d=${{ needs.morning.outputs.day }}
+          d=$(TZ=Asia/Tokyo date +%F)
           deno run --allow-net=query1.finance.yahoo.com research/dev25-day.ts 40 "$(for t in 18:00 20:00 22:00; do printf '%sT%s,' "$d" "$t"; done | sed 's/,$//')"

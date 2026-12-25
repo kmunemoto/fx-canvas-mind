@@ -1,7 +1,9 @@
 // docs/OPERATIONS.md §8.172: the app's own way of reading a Tokyo share's days (supabase/functions/live-chart/days.ts and
 // stocks.ts) and its rule (_shared/dev25.ts) on Yahoo's real answers, on GitHub's runner (the development container cannot
 // reach Yahoo). It asks:
-//   1. are the rule's trades those of the study's program, ma25dev.py, trade for trade, on the same answers?
+//   1. are the rule's trades those of the study's program, ma25dev.py, trade for trade, on the same answers? The program is
+//      run with the app's SPARE for this; and how far are they from what it counted, which took a billionth (less than the
+//      rounding of Yahoo's single precision)?
 //   2. are the chart's candles the same in the new, long answer (all days since 2000) as in the old one (ten years)? The day
 //      of the last price is new: Yahoo leaves its close out at night, and the function gives it the last price (newestWhole)
 //   3. is a finished day known as finished by Yahoo's last price and its time?
@@ -9,43 +11,57 @@
 //      close before, as the one-day answer names it, that of the trading day before the last price's; and are its row's close
 //      and that one the last price and the named one in single precision, to the last bit?
 // Prints counts and clock times only: no price, and no share's own result (this repository and its logs are public).
-// usage: deno run --allow-read --allow-net=query1.finance.yahoo.com research/dev25-live.ts DIR OUT.json
-//   DIR, OUT.json  Yahoo's answers as ma25dev-fetch.py kept them, and the trades ma25dev.py found in them
+// usage: deno run --allow-read --allow-net=query1.finance.yahoo.com research/dev25-live.ts DIR SAME.json COUNTED.json
+//   DIR           Yahoo's answers as ma25dev-fetch.py kept them
+//   SAME.json     the trades ma25dev.py found in them with the app's SPARE; COUNTED.json: as it is, as in docs §8.171
 import { dayBars, dev25Read, dev25Walk, tokyoDay, tokyoDayOver, type Dev25Read } from "../supabase/functions/_shared/dev25.ts";
 import { newestWhole, yahooDays, yahooDaysUrl } from "../supabase/functions/live-chart/days.ts";
 import { parseYahooChart, yahooChartUrl, YAHOO_HEADERS, yahooQuoteUrl } from "../supabase/functions/live-chart/stocks.ts";
 
 const END = "2026-12-24"; // the study's last day
-const [dir, out] = Deno.args;
+const [dir, same, counted] = Deno.args;
 const names = [...Deno.readDirSync(dir)].map((f) => f.name.replace(/\.json$/, "")).filter((n) => n.endsWith(".T")).sort();
 let bad = 0;
 
 // 1. trade for trade
 {
-  type Row = (string | number | boolean | null)[];
-  const theirs = JSON.parse(Deno.readTextFileSync(out)) as { shares: { id: string; bars: number; rows: Row[] }[] };
-  const same = (a: number, b: number) => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b));
+  type Row = (string | number | boolean | null)[]; // "wait", the stop, bought, sold, paid, price, gain, days, lowest, held, odd day, ...
+  const found = (file: string) => (JSON.parse(Deno.readTextFileSync(file)) as { shares: { id: string; bars: number; rows: Row[] }[] }).shares
+    .filter((x) => x.id.endsWith(".T")).map((x) => ({ ...x, rows: x.rows.filter((r) => r[0] === "wait") }));
+  const theirs = found(same);
+  const near = (a: number, b: number) => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b));
   let [shares, trades, held, odd, differ] = [0, 0, 0, 0, 0];
-  for (const s of theirs.shares.filter((x) => x.id.endsWith(".T"))) {
-    const read = yahooDays(JSON.parse(Deno.readTextFileSync(`${dir}/${s.id}.json`)));
+  for (const { id, bars: n, rows } of theirs) {
+    const read = yahooDays(JSON.parse(Deno.readTextFileSync(`${dir}/${id}.json`)));
     const bars = dayBars(read?.rows ?? []).filter((b) => b.day <= END);
     const mine = dev25Walk(bars).trades;
-    const rows = s.rows.filter((r) => r[0] === "wait");
     const last = bars[bars.length - 1];
     shares++;
     trades += rows.length;
     held += mine.filter((m) => m.sold === null).length;
     odd += mine.filter((m) => m.odd !== null).length;
-    const ok = bars.length === s.bars && rows.length === mine.length && rows.every((r, k) => {
+    const ok = bars.length === n && rows.length === mine.length && rows.every((r, k) => {
       const m = mine[k];
       const price = m.price ?? last.close;
-      return r[2] === m.bought && r[3] === (m.sold ?? last.day) && same(r[4] as number, m.paid) && same(r[5] as number, price) && same(r[6] as number, price / m.paid - 1) &&
-        r[7] === m.days && same(r[8] as number, m.low / m.paid - 1) && r[9] === (m.sold === null) && (r[10] !== "") === (m.odd !== null) && /[qs]/.test(String(r[14] ?? "")) === m.thin;
+      return r[2] === m.bought && r[3] === (m.sold ?? last.day) && near(r[4] as number, m.paid) && near(r[5] as number, price) && near(r[6] as number, price / m.paid - 1) &&
+        r[7] === m.days && near(r[8] as number, m.low / m.paid - 1) && r[9] === (m.sold === null) && (r[10] !== "") === (m.odd !== null) && /[qs]/.test(String(r[14] ?? "")) === m.thin;
     });
     if (!ok) differ++;
   }
   bad += differ;
-  console.log(`1. the app's rule beside the study's program, up to ${END}: ${shares} Tokyo shares, ${trades} trades (${held} still held, ${odd} with a jump): ${differ} shares differ`);
+  console.log(`1. the app's rule beside the study's program with the same SPARE, up to ${END}: ${shares} Tokyo shares, ${trades} trades (${held} still held, ${odd} with a jump): ${differ} shares differ`);
+  const before = found(counted);
+  const keys = (list: typeof theirs) => new Set(list.flatMap((x) => x.rows.map((r) => `${x.id} ${r[2]} ${r[9] ? "held" : r[3]}`)));
+  const [now, was] = [keys(theirs), keys(before)];
+  const mean = (v: number[]) => `${((v.reduce((x, y) => x + y, 0) / v.length) * 100).toFixed(2)}%`;
+  const sums = (list: typeof theirs) => {
+    const rows = list.flatMap((x) => x.rows.filter((r) => r[10] === ""));
+    const [out, open] = [rows.filter((r) => !r[9]), rows.filter((r) => r[9])].map((v) => v.map((r) => r[6] as number));
+    return `${rows.length} bought, ${out.length} sold (${out.filter((v) => v > 1e-6).length} with a gain), ${open.length} held at ${mean(open)}, all together ${mean([...out, ...open])} a trade`;
+  };
+  console.log(`   beside what the study counted, a billionth to spare: ${[...now].filter((k) => !was.has(k)).length} trades it has not, ${[...was].filter((k) => !now.has(k)).length} of its ${was.size} the app has not`);
+  console.log(`   without those with a jump, as counted: ${sums(before)}`);
+  console.log(`   with the app's SPARE: ${sums(theirs)}`);
 }
 
 // 2. and 3., on answers asked for now, as the function asks

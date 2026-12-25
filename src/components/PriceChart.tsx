@@ -43,7 +43,7 @@ import { WVP_DEFAULTS, weightedVolumeProfile } from "@/lib/weightedVolumeProfile
 import { ZS_DEFAULTS, zoneShift } from "@/lib/zoneShift";
 import { MA_DEEP_FROM, MA_DEFAULTS, MA_MAX, MA_PRESETS, MA_SLOTS, MA_TYPES, type MaLine, crossPair, maLabel, maShortfall, maValues, measuredMa } from "@/lib/emaLines";
 import { QT_DEFAULTS, anchoredStart, barStepMs, qTrend, qTrendTrades } from "@/lib/qTrend";
-import { clearest, covered, placeEdgeLabels, type LabelBox } from "@/lib/edgeLabels";
+import { apart, beaksCross, clearest, covered, placeEdgeLabels, type Beak, type LabelBox } from "@/lib/edgeLabels";
 import { blsh as blshOf, tripleConfirm } from "@/lib/blsh";
 import { ULTRA_COLORS, pctOf, ultra as ultraOf, ultraParamsFor } from "@/lib/ultra";
 import { SWEEPX_MIN_WINDOW, sweepCrossMarks, sweepPip } from "@/lib/sweepCross";
@@ -51,7 +51,7 @@ import { EMA_RETURN_MIN_WINDOW, emaReturnMarks, emaReturnNow, type ErBar } from 
 import { ANALOG, analogForecast } from "@/lib/analogForecast";
 import { SR_ZONES, srZones as srZonesOf } from "@/lib/srZones";
 import { SPIKE, SPIKE_HOUR_MS, spikeChartMarks } from "@/lib/spike";
-import { dev25Draw, gapOf, longDay, underOf, yen, yenLine, yenMean, type Dev25Mark, type Dev25Read } from "@/lib/dev25";
+import { dev25Draw, gapOf, longDay, shortDay, underOf, yen, yenLine, yenMean, type Dev25Mark, type Dev25Read } from "@/lib/dev25";
 import { TREND_GUIDE, guideAt, trendGuide as trendGuideOf, type GuideLine } from "@/lib/trendGuide";
 import {
   ADX_COLORS,
@@ -523,17 +523,22 @@ const PriceChart = ({
     observer.observe(boxEl);
     return () => observer.disconnect();
   }, [boxEl]);
-  // (as it is without the crosshair: no mark moves while a candle is read)
+  // (as it is without the crosshair: no mark moves while a candle is read. A
+  // new legend's first size is taken all the same — a phone turned on its side
+  // with the crosshair on — and its own once the crosshair is gone)
+  const calm = hover === null;
+  const legendOf = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     if (!legendEl || typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(() => {
-      if (reading.current) return;
+      if (reading.current && legendOf.current === legendEl) return;
+      legendOf.current = legendEl;
       const now = { left: legendEl.offsetLeft, top: legendEl.offsetTop, w: legendEl.offsetWidth, h: legendEl.offsetHeight };
       setLegendBox((was) => (was && was.left === now.left && was.top === now.top && was.w === now.w && was.h === now.h ? was : now));
     });
     observer.observe(legendEl);
     return () => observer.disconnect();
-  }, [legendEl]);
+  }, [legendEl, calm]);
 
   // #160: another pair has its own drawings, and its own undo
   const lastPair = useRef(pair);
@@ -2889,12 +2894,15 @@ const PriceChart = ({
     // (each mark's place, and its beak from the candle to its near edge)
     const spots = new Map<string, { left: number; top: number; beak: string }>();
     if (!dev) return { devLabels: labels, devSpots: spots, devNames: names };
-    // in their way: the legend (nothing is seen under it), the other overlays'
-    // labels and boxes with the guide's and the bands' words, and each GC / DC
-    // with its dot (ten times: what is drawn over the method's names, or has
-    // prices of its own)
+    // in their way: the legend (nothing is seen under it), the newest candle on
+    // screen, the other overlays' labels and boxes with the guide's and the
+    // bands' words, and each GC / DC with its dot (ten times: what is drawn over
+    // the method's names, or has prices of its own)
+    const newest = Math.min(to, n) - 1;
+    const [xMin, xMax] = [PAD_LEFT + 2 * fs, PAD_LEFT + barsW - 2 * fs];
     const boxes: LabelBox[] = [
       ...(legendEl && legendBox ? [{ ...legendBox, weight: 100 }] : []),
+      { left: x(newest) - bodyW / 2, top: y(candles[newest].high), w: bodyW, h: y(candles[newest].low) - y(candles[newest].high), weight: 10 },
       ...(guideLayer?.boxes ?? []),
       ...(maCrosses ?? []).filter((c) => onScreen(c.i)).map((c) => {
         const size = (narrow ? 7.5 : 8.5) * fs;
@@ -2904,50 +2912,74 @@ const PriceChart = ({
     ];
     // (a mark on its own side of its candle: up to four rows out, straight or a
     // little aside, then farther out and beside it. On the other side only where
-    // that covers less by a quarter of the mark's size. Without a clear place,
-    // where it covers least)
+    // that covers less by a quarter of the mark's size, and with its beak across
+    // another's, where each would seem the other's, only by the whole of it.
+    // Without a clear place, where it covers least)
+    const beaks: Beak[] = [];
     for (const l of labels) {
       const fits = l.buy ? l.lowY + l.off + l.h <= plotBottom : l.highY - l.off - l.h >= plotTop;
       const own = fits ? l.buy : !l.buy;
       const places = (under: boolean, aside: number[], first: number, rows: number) =>
-        aside.flatMap((a) => Array.from({ length: rows }, (_, i) => (first + i) * (l.h + 2)).map((far) => ({
-          left: Math.max(PAD_LEFT + 1, Math.min(PAD_LEFT + barsW - l.w - 1, l.cx + (a - 0.5) * l.w)),
-          top: Math.min(Math.max(under ? l.lowY + l.off + far : l.highY - l.off - l.h - far, plotTop), plotBottom - l.h),
-          w: l.w,
-          h: l.h,
-          under,
-          extra: under === own ? 0 : 0.25 * l.w * l.h,
-        })));
+        aside.flatMap((a) => Array.from({ length: rows }, (_, i) => (first + i) * (l.h + 2)).map((far) => {
+          const left = Math.max(PAD_LEFT + 1, Math.min(PAD_LEFT + barsW - l.w - 1, l.cx + (a - 0.5) * l.w));
+          const top = Math.min(Math.max(under ? l.lowY + l.off + far : l.highY - l.off - l.h - far, plotTop), plotBottom - l.h);
+          const beak: Beak = {
+            tip: [l.cx, under ? l.lowY + 2 * fs : l.highY - 2 * fs],
+            foot: [Math.max(left + 4 * fs, Math.min(left + l.w - 4 * fs, l.cx)), under ? top : top + l.h],
+          };
+          const extra = (under === own ? 0 : 0.25) + (beaks.some((b) => beaksCross(b, beak)) ? 1 : 0);
+          return { left, top, w: l.w, h: l.h, beak, extra: extra * l.w * l.h };
+        }));
       const box = clearest(
         [...places(own, [0, -0.6, 0.6], 0, 4), ...places(own, [0], 4, 5), ...places(own, [-1.1, 1.1], 0, 9), ...places(!own, [0, -0.6, 0.6], 0, 7)],
         boxes,
       );
-      const tip = box.under ? l.lowY + 2 * fs : l.highY - 2 * fs;
-      const base = box.under ? box.top : box.top + l.h;
-      const foot = Math.max(box.left + 4 * fs, Math.min(box.left + l.w - 4 * fs, l.cx));
-      const [x0, x1] = [Math.min(l.cx, foot - 3 * fs), Math.max(l.cx, foot + 3 * fs)];
+      const { tip: [cx, tip], foot: [foot, base] } = box.beak;
+      const [x0, x1] = [Math.min(cx, foot - 3 * fs), Math.max(cx, foot + 3 * fs)];
+      beaks.push(box.beak);
       boxes.push({ ...box, weight: 10 }, { left: x0, top: Math.min(tip, base), w: x1 - x0, h: Math.abs(base - tip) });
-      spots.set(l.key, { left: box.left, top: box.top, beak: `${l.cx},${tip} ${foot - 3 * fs},${base} ${foot + 3 * fs},${base}` });
+      spots.set(l.key, { left: box.left, top: box.top, beak: `${cx},${tip} ${foot - 3 * fs},${base} ${foot + 3 * fs},${base}` });
     }
 
-    // the names, each beside its line or up to two rows farther from it: at
-    // the first of its places clear of the labels, else where it covers least.
-    // But the mean's and the price paid are left out (the legend has both)
-    // where not most of them would be clear — a price with a figure hidden
-    // reads as another
-    const [xMin, xMax] = [PAD_LEFT + 2 * fs, PAD_LEFT + barsW - 2 * fs];
+    // the names, each beside its line or up to two rows farther from it, where
+    // none of the method's other lines runs as near as its own: all have one
+    // colour, and a name is read as the nearest one's. There at the first place
+    // clear of the labels, else where it covers least — but the mean's and the
+    // price paid are left out (the legend has both) where not most of them would
+    // be clear: a price with a figure hidden reads as another
+    const pieces = (values: ReadonlyArray<number | null>): LabelBox[] => values.flatMap((v, i) => {
+      const was = values[i - 1] ?? null;
+      return v === null || was === null || i <= from || i > newest || !inDomain(v) || !inDomain(was) ? []
+        : [{ left: x(i - 1), top: Math.min(y(was), y(v)), w: x(i) - x(i - 1), h: Math.abs(y(was) - y(v)) }];
+    });
+    // (sold on the first candle on screen, or bought and since sold on the
+    // last one: nothing of its line is there)
+    const paid = dev.paid.filter((p) => p.from < to && inDomain(p.price) && (p.open || Math.min(p.to, to - 1) > Math.max(p.from, from)));
+    const lines: Array<{ key: string; at: LabelBox[] }> = [
+      { key: "line", at: pieces(dev.line) },
+      { key: "mean", at: pieces(dev.mean) },
+      ...paid.map((p) => {
+        const left = x(Math.max(p.from, from));
+        return { key: `paid-${p.from}`, at: [{ left, top: y(p.price), w: (p.open ? xMax : x(Math.min(p.to, newest))) - left, h: 0 }] };
+      }),
+    ];
     const rise = devFsz * 0.85;
     const row = devFsz * 1.1 + 2 * fs;
-    const put = (key: string, text: string, at: Array<[number, number]>, always = false): boolean => {
-      if (at.length === 0) return false;
+    const put = (key: string, text: string, at: Array<[left: number, base: number]>, always = false): boolean => {
       const w = spikeW(text, devFsz);
-      const box = clearest(at.map(([left, base]) => ({
+      const all = at.map(([left, base]): LabelBox => ({
         left: Math.max(xMin, Math.min(xMax - w, left)),
         top: Math.max(plotTop, Math.min(plotBottom - 2 * fs - rise, base - rise)),
         w,
         h: devFsz * 1.1,
-      })), boxes);
-      if (!always && covered(box, boxes) > 0.3 * box.w * box.h) return false;
+      }));
+      const near = (place: LabelBox, mine: boolean) => {
+        let least = Infinity;
+        for (const l of lines) if ((l.key === key) === mine) for (const piece of l.at) least = Math.min(least, apart(place, piece));
+        return least;
+      };
+      const box = clearest(all, boxes, (place) => near(place, false) >= Math.max(4 * fs, near(place, true))) ?? (always ? clearest(all, boxes) : null);
+      if (!box || (!always && covered(box, boxes) > 0.3 * box.w * box.h)) return false;
       boxes.push({ ...box, weight: 10 });
       names.push({ key, text, x: box.left, y: box.top + rise, w });
       return true;
@@ -2999,8 +3031,7 @@ const PriceChart = ({
     const last = lastOf(dev.mean);
     const mean = dev.mean[last] ?? null;
     if (mean !== null) put("mean", t.chart.dev25.meanName, along(dev.mean, last, spikeW(t.chart.dev25.meanName, devFsz), candles[last].close <= mean));
-    for (const p of dev.paid) {
-      if (p.to < from || p.from >= to || !inDomain(p.price)) continue;
+    for (const p of paid) {
       const left = Math.max(xMin, x(Math.max(p.from, from)));
       const right = p.open ? xMax : x(Math.min(p.to, to - 1));
       const [over, under] = [y(p.price) - 4 * fs, y(p.price) + devFsz + 3 * fs];
@@ -3967,9 +3998,10 @@ const PriceChart = ({
     const line = newest ? dev.now.line : dev.line[legendAt] ?? null;
     const mean = dev.mean[legendAt] ?? null;
     const held = dev.paid.find((p) => p.from <= legendAt && legendAt <= p.to);
-    const state = !newest || dev25.order_odd !== null ? null : dev25.order?.side === "buy" ? "signal" as const : dev.now.under ? "under" as const : "gap" as const;
+    // (of an earlier day than the newest candle's, where that one's line cannot be known yet)
+    const state = !newest ? null : dev.now.behind ? "then" as const : dev25.order_odd !== null ? null : dev25.order?.side === "buy" ? "signal" as const : dev.now.under ? "under" as const : "gap" as const;
     return {
-      line: line === null ? `${t.chart.dev25.line} —` : t.chart.dev25.legend(yenLine(line), state, dev.now.gap === null ? "" : gapOf(dev.now.gap)),
+      line: line === null ? `${t.chart.dev25.line} —` : t.chart.dev25.legend(yenLine(line), state, state === "then" ? shortDay(dev.now.day) : dev.now.gap === null ? "" : gapOf(dev.now.gap)),
       mean: mean === null ? null : t.chart.dev25.mean(yenMean(mean)),
       paid: held ? t.chart.dev25.paid(yen(held.price)) : null,
     };

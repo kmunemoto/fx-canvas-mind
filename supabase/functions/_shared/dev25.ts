@@ -25,16 +25,22 @@
 // A day still trading is never judged: its open carries out the order of the
 // day before and its low counts for the deepest loss, its close is only the
 // price now. Nothing here looks at a later day (a test cuts the days off).
-// Prices are taken as they come, unrounded; "at" is taken with a billionth to
-// spare, as in the count, so that rounding decides nothing.
+// Prices are taken as they come, in Yahoo's single precision; "at" is taken with
+// SPARE, so that this rounding decides nothing.
 //
 // Deno-free: the live-chart function answers with it, the chart and the tests
 // import it. Facts only: every number of 「いま」 is worked out in the browser
 // (src/lib/dev25.ts), at the price the chart shows.
 
 export const DEV25 = { days: 25, line: 0.8 } as const;
-const UP = 1 + 1e-9;
-const DN = 1 - 1e-9;
+// A close and a mean that are the same number can lie up to 1.2e-7 of it apart
+// in single precision. Every real difference is larger: a tick of a Tokyo price
+// is a 10,000th of it or more, and a close that is not at its mean stands at
+// least a 25th of a tick from it, one not at the line a 125th (8e-7). The study
+// took a billionth, less than the rounding: docs §8.172 says what that changed.
+export const SPARE = 2e-7;
+const UP = 1 + SPARE;
+const DN = 1 - SPARE;
 const N = DEV25.days;
 
 // At the mean's 20% line or under it; at `level` or over it

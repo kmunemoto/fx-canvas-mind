@@ -455,8 +455,9 @@ export const ja = {
     // chart (src/lib/dev25.ts; every number comes ready to print)
     dev25: {
       line: "買いの線",
-      legend: (line: string, state: "gap" | "under" | "signal" | null, gap: string) =>
-        `買いの線 ${line}${state === "gap" ? `（あと${gap}%）` : state === "under" ? "（いま線の下）" : state === "signal" ? "（買いの合図）" : ""}`,
+      // (`what`: how far the price is over it; of "then", the day it is of)
+      legend: (line: string, state: "gap" | "under" | "signal" | "then" | null, what: string) =>
+        `買いの線 ${line}${state === "gap" ? `（あと${what}%）` : state === "under" ? "（いま線の下）" : state === "signal" ? "（買いの合図）" : state === "then" ? `（${what} の時点）` : ""}`,
       meanName: "25日平均",
       mean: (mean: string) => `25日平均 ${mean}`,
       paid: (paid: string) => `買った値段（計算）${paid}`,
@@ -493,30 +494,33 @@ export const ja = {
       asOf: (price: string, to: string | null) => `${price}で計算しています（日本株の値段は約15分遅れます）。${to === null ? "" : `判定が済んでいるのは、${to} の終値までです。`}`,
       heldFor: (days: number) => `買ってから${days}営業日`,
       deepest: (deep: string | null) => (deep === null ? "途中の含み損なし" : `途中のいちばん深い含み損 ${deep}%`),
+      // (`when`: null while the numbers are of the price now; else what they are of, `priceOf`)
       says: {
         short: (n: number) => `日足がまだ ${n}本しかないので、判定できません（26本目から判定します）。`,
-        none: (line: string, avg: string, now: string, gap: string) => `いまは合図なし。買いの線は ${line}円（25日平均 ${avg}円の20%下）で、いまの ${now}円から、あと${gap}%です。`,
+        none: (when: string | null, line: string, avg: string, now: string, gap: string) =>
+          `${when === null ? "いまは" : `${when}では、`}合図なし。買いの線は ${line}円（25日平均 ${avg}円の20%下）で、${when ?? "いま"}の ${now}円から、あと${gap}%です。`,
         today: (d: string) => `${d} の分は、東証の終値（15:30）が届いてから判定します（15:50ごろ。引けで値段が付かなかった時は 16:30ごろ。上の「次の足の確定」は待ちません）。`,
-        maybeBuy: (now: string, line: string, d: string) =>
-          `いまの ${now}円は、買いの線 ${line}円以下です。${d} の終値も線以下なら、買いの合図になります。取引が終わってから判定します（15:50ごろ。引けで値段が付かなかった時は 16:30ごろ）。`,
-        waiting: (now: string, line: string) =>
-          `いまの ${now}円は買いの線 ${line}円以下ですが、買いの合図ではありません。合図は、前の日の終値が線より上で、その日の終値が線以下になった日だけに出ます。`,
-        bought: (d: string, close: string, avg: string, under: string) =>
-          `${d} の終値で、買いの合図が出ました。終値 ${close}円は、25日平均 ${avg}円の${under}%下です。この計算では、次の営業日の始値で買います。買うことをすすめるものではありません。`,
+        maybeBuy: (when: string | null, now: string, line: string, d: string) =>
+          `${when ?? "いま"}の ${now}円は、買いの線 ${line}円以下です。${d} の終値も線以下なら、買いの合図になります。取引が終わってから判定します（15:50ごろ。引けで値段が付かなかった時は 16:30ごろ）。`,
+        waiting: (when: string | null, now: string, line: string) =>
+          `${when ?? "いま"}の ${now}円は買いの線 ${line}円以下ですが、買いの合図ではありません。合図は、前の日の終値が線より上で、その日の終値が線以下になった日だけに出ます。`,
+        // (`next`: the day whose open carries it out, where that day is there already and only its bar is not whole)
+        bought: (d: string, close: string, avg: string, under: string, next: string | null) =>
+          `${d} の終値で、買いの合図が出ました。終値 ${close}円は、25日平均 ${avg}円の${under}%下です。この計算では、${next === null ? "次の営業日の始値で買います" : `${next} の始値で買ったことになります`}。買うことをすすめるものではありません。`,
         boughtOdd: (d: string, jump: string) =>
           `${d} の終値は買いの線以下ですが、計算に使う25日の間に、値段が大きく飛んだ日（${jump}）があります。株式分割などの直し漏れかもしれないので、買いの合図とは見ないでください。`,
         fell: (move: string) => `この日は、前の日から ${move}% 動いています。株式分割の直し漏れのこともあるので、分割の知らせがないか確かめてください。`,
-        held: (d: string, paid: string, since: string, now: string, sign: "loss" | "gain" | "even", pl: string, deepest: string) =>
-          `持っている計算です（${d} の始値 ${paid}円で買い、${since}）。いま ${now}円で、${sign === "loss" ? "含み損" : sign === "gain" ? "含み益" : "損益"} ${pl}%。${deepest}。`,
-        heldLoss: (avg: string) => `売りの合図は、終値が「25日平均（いま ${avg}円）以上」で「買った値段以上」になった日に出ます。その日が来るとは限りません。`,
-        heldGain: (avg: string) => `買った値段以上ですが、まだ25日平均（いま ${avg}円）より下なので、売りの合図は出ていません。`,
-        heldBack: (avg: string) =>
-          `25日平均（いま ${avg}円）には戻りましたが、買った値段より下なので「まだ損」です。終値が買った値段以上になるまで、売りの合図は出ません。その日が来るとは限りません。`,
-        maybeSell: (now: string, avg: string, d: string) =>
-          `いまの ${now}円は、25日平均（いま ${avg}円）以上で、買った値段以上です。${d} の終値もそうなら、売りの合図になります。取引が終わってから判定します（15:50ごろ。引けで値段が付かなかった時は 16:30ごろ）。`,
-        heldUnder: (line: string) => `いまの値段は買いの線（${line}円）以下ですが、もう持っている計算なので、買い足しません。`,
-        selling: (d: string, close: string, avg: string, paid: string) =>
-          `${d} の終値で、売りの合図が出ました。終値 ${close}円は、25日平均 ${avg}円以上で、買った値段（計算）${paid}円以上です。この計算では、次の営業日の始値で売ります。その始値が買った値段より下なら、売らずに持ち続けます。`,
+        held: (when: string | null, d: string, paid: string, since: string, now: string, sign: "loss" | "gain" | "even", pl: string, deepest: string) =>
+          `持っている計算です（${d} の始値 ${paid}円で買い、${since}）。${when ?? "いま"} ${now}円で、${sign === "loss" ? "含み損" : sign === "gain" ? "含み益" : "損益"} ${pl}%。${deepest}。`,
+        heldLoss: (when: string | null, avg: string) => `売りの合図は、終値が「25日平均（${when === null ? "いま" : "この時"} ${avg}円）以上」で「買った値段以上」になった日に出ます。その日が来るとは限りません。`,
+        heldGain: (when: string | null, avg: string) => `買った値段以上ですが、まだ25日平均（${when === null ? "いま" : "この時"} ${avg}円）より下なので、売りの合図は出ていません。`,
+        heldBack: (when: string | null, avg: string) =>
+          `25日平均（${when === null ? "いま" : "この時"} ${avg}円）には戻りましたが、買った値段より下なので「まだ損」です。終値が買った値段以上になるまで、売りの合図は出ません。その日が来るとは限りません。`,
+        maybeSell: (when: string | null, now: string, avg: string, d: string) =>
+          `${when ?? "いま"}の ${now}円は、25日平均（${when === null ? "いま" : "この時"} ${avg}円）以上で、買った値段以上です。${d} の終値もそうなら、売りの合図になります。取引が終わってから判定します（15:50ごろ。引けで値段が付かなかった時は 16:30ごろ）。`,
+        heldUnder: (when: string | null, line: string) => `${when ?? "いまの値段"}は買いの線（${line}円）以下ですが、もう持っている計算なので、買い足しません。`,
+        selling: (d: string, close: string, avg: string, paid: string, next: string | null) =>
+          `${d} の終値で、売りの合図が出ました。終値 ${close}円は、25日平均 ${avg}円以上で、買った値段（計算）${paid}円以上です。この計算では、${next === null ? "次の営業日の始値で売ります。その始値が買った値段より下なら" : `${next} の始値で売ったことになります。その始値が買った値段より下だった時は`}、売らずに持ち続けます。`,
         soldToday: (d: string, price: string, pl: string, days: number) => `${d} の始値 ${price}円で売った計算です（${pl}%、${days}営業日）。`,
         keptToday: (sig: string, d: string, open: string) => `${sig} に売りの合図が出ましたが、${d} の始値 ${open}円が買った値段より下だったので、売りませんでした。`,
         odd: (jump: string | null) =>
@@ -524,7 +528,8 @@ export const ja = {
       },
       heldOdd: (jump: string) => `※ この計算には、値段が大きく飛んだ日（${jump}）が入っています。株式分割などの直し漏れかもしれません。`,
       opening: "今日の始値は仮の値です（あとで直ることがあります）。",
-      missing: (d: string) => `${d} の日足が、まだそろっていません。そろってから、計算に入れます。`,
+      missing: (d: string, when: string | null) =>
+        `${d} の日足が、まだそろっていません。${when === null ? "そろってから、計算に入れます。" : `そろうまでは、${when}までの計算です（いまの値段は、まだ入れていません）。`}`,
       unsure: (d: string) => `${d} は、15:30の値段を確かめられなかったので、16:30に時刻で区切って、最後に届いた値段で判定しました。終値は、あとで変わることがあります。`,
 
       listTitle: (from: string, to: string, whole: boolean) => `${whole ? "過去10年の合図" : "過去の合図"}（${from}〜${to} の日足）`,
@@ -533,9 +538,9 @@ export const ja = {
       cut: (from: string) => `いまは ${from} からの日足しか読めていません。それより前に買って、まだ売れていない分があるかは分かりません。`,
       buyRow: (sig: string, d: string, paid: string) => `買いの合図 ${sig} → ${d} の始値 ${paid}円`,
       sellRow: (sig: string, d: string, price: string) => `売りの合図 ${sig} → ${d} の始値 ${price}円`,
-      heldRow: (now: string) => `まだ持っている（いま ${now}円）`,
+      heldRow: (when: string | null, now: string) => `まだ持っている（${when ?? "いま"} ${now}円）`,
       sum: (pl: string, days: number, deepest: string) => `${pl}%・${days}営業日・${deepest}`,
-      heldSum: (pl: string, since: string, deepest: string) => `いま ${pl}%・${since}・${deepest}`,
+      heldSum: (when: string | null, pl: string, since: string, deepest: string) => `${when === null ? "いま" : `${when}で`} ${pl}%・${since}・${deepest}`,
       older: "10年より前に買った分です。",
       backRow: (d: string, close: string, pl: string) => `${d} に25日平均へ戻った時は、まだ損（終値 ${close}円、${pl}%）`,
       passedRow: (days: string[]) => `持っている間の合図 ${days.length}回（${days.join("、")}）は、買わず`,
@@ -545,9 +550,9 @@ export const ja = {
       thinRow: "※ 買った日か売った日に、出来高が無いか、1日じゅう値段が1つでした。本当は、その値段で買えなかった（売れなかった）かもしれません。",
       more: (n: number) => `ほかの${n}回も見る`,
       less: "新しい3回だけにする",
-      totals: (n: number, sold: number, held: number, mean: string, deep: string, longest: number, passed: number): string[] => [
+      totals: (when: string | null, n: number, sold: number, held: number, mean: string, deep: string, longest: number, passed: number): string[] => [
         `合わせて ${n}回（売れた ${sold}回・まだ持っている ${held}回）`,
-        `1回あたり ${mean}%${held > 0 ? "（まだ持っている分も、いまの値段で入れた数字）" : ""}`,
+        `1回あたり ${mean}%${held > 0 ? `（まだ持っている分も、${when ?? "いまの値段"}で入れた数字）` : ""}`,
         `途中のいちばん深い含み損 ${deep}%`,
         `いちばん長く持ったのは ${longest}営業日${held > 0 ? "（まだ持っている分も入れて）" : ""}`,
         ...(passed > 0 ? [`持っている間に出て、買わなかった合図 ${passed}回`] : []),
@@ -555,14 +560,15 @@ export const ja = {
       totalsNote: "手数料・税金・配当は入れていません。回数が少ないので、これからの目安にはなりません。",
       thinTotals: (n: number, all: number) => `上の ${all}回のうち ${n}回は、本当は買えなかった（売れなかった）かもしれません（※の付いた分）。`,
       // (`alone`: there are no others, so no figures above it)
-      oddTotals: (n: number, sold: number, held: number, now: string | null, alone: boolean) => {
-        const how = `（売れた ${sold}回・まだ持っている ${held}回${now === null ? "" : `、いま ${now}%`}）`;
+      oddTotals: (when: string | null, n: number, sold: number, held: number, now: string | null, alone: boolean) => {
+        const how = `（売れた ${sold}回・まだ持っている ${held}回${now === null ? "" : `、${when === null ? "いま" : `${when}で`} ${now}%`}）`;
         return alone
           ? `値段が大きく飛んだ日を含む ${n}回だけです${how}。株式分割などの直し漏れかもしれないので、合計は出しません。`
           : `ほかに、値段が大きく飛んだ日を含む ${n}回があります${how}。上の数字には入れていません。`;
       },
       // the day's own signal is no trade before the next open
-      pending: (d: string) => `${d} の分は、次の営業日の始値で買ったとして、そのあとこの一覧に入ります。`,
+      pending: (d: string, next: string | null) =>
+        `${d} の分は、${next === null ? "次の営業日の始値で買ったとして、そのあと" : `${next} の始値で買ったとして、その日の日足がそろってから`}この一覧に入ります。`,
       noneYet: (from: string, to: string, other: boolean) =>
         `${from}〜${to} の間に、${other ? "ほかの" : ""}買いの合図は1回も出ていません。東証の420銘柄で数えた時は、1銘柄で3年に1回ほどでした。`,
       studyTitle: "この方法は当たるのか（東証の420銘柄で数えた結果）",

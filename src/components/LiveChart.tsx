@@ -28,6 +28,7 @@ import {
   intervalsFor,
   isLiveSymbol,
   isTwelveFx,
+  keepSeen,
   ownFeed,
   searchStocks,
   tickLive,
@@ -607,8 +608,11 @@ const LiveChart = ({
     if (!read) return;
     setLive((prev) => {
       const mine = prev && prev.key === chartKey ? prev : null;
-      const bars = withRead(read.candles, formingOpen, mine?.bars ?? null);
-      return { key: chartKey, bars, pricedAt: bars.candles === read.candles ? null : mine?.pricedAt ?? null };
+      const got = withRead(read.candles, formingOpen, mine?.bars ?? null);
+      const own = got.candles === read.candles;
+      const newer = (mine?.pricedAt ?? 0) > Date.parse(method?.priced_at ?? "");
+      const bars = own && method?.today ? keepSeen(got, mine?.bars ?? null, newer) : got;
+      return { key: chartKey, bars, pricedAt: !own || (newer && bars !== got) ? mine?.pricedAt ?? null : null };
     });
     // formingOpen is the read's own
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -637,7 +641,16 @@ const LiveChart = ({
     ask();
     return () => window.clearInterval(id);
   }, [late, pair, interval, load]);
-  const shown: LiveBars | null = read ? (live && live.key === chartKey ? live.bars : { candles: read.candles, formingOpen }) : null;
+  // (docs §8.172: but no candle of a day gone by that the function could not
+  // make whole. On the morning of a share split the prices seen of it here last
+  // evening, and the ticker's until the open, are of another size than the rows)
+  const refused = read && method?.missing && tokyoDay(Date.parse(read.at)) > method.missing ? method.missing : null;
+  const shown: LiveBars | null = useMemo(() => {
+    if (!read) return null;
+    const all = live && live.key === chartKey ? live.bars : { candles: read.candles, formingOpen };
+    if (refused === null) return all;
+    return { candles: all.candles.filter((c) => c.datetime.slice(0, 10) !== refused), formingOpen: all.formingOpen === Date.parse(refused) ? null : all.formingOpen };
+  }, [read, live, chartKey, formingOpen, refused]);
   const candles = shown?.candles ?? [];
   const d = priceDecimals(pair);
   const intervals = t.control.intervals as Record<string, string>;

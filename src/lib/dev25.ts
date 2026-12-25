@@ -4,7 +4,7 @@
 // that answer read with care, and everything that says 「いま」 — the line, the
 // distance to it, what a held trade stands at, the totals — worked out at the one
 // price the chart shows, so that no two places on the screen disagree.
-import { DEV25, atOrOver, atOrUnder, isJump, tokyoDay, type Dev25Close, type Dev25Order, type Dev25Read, type Dev25Trade } from "../../supabase/functions/_shared/dev25";
+import { DEV25, SPARE, atOrOver, atOrUnder, isJump, tokyoDay, type Dev25Close, type Dev25Order, type Dev25Read, type Dev25Trade } from "../../supabase/functions/_shared/dev25";
 
 export * from "../../supabase/functions/_shared/dev25";
 
@@ -129,6 +129,9 @@ export interface Dev25Now {
   under: boolean;
   // a jump among the closes the mean would be of
   odd: string | null;
+  // a later day is there which the count cannot take in yet (`missing`, or on the
+  // chart only): all of this is of `day`, and none of it is said to be of now
+  behind: boolean;
 }
 
 export interface Dev25Candle {
@@ -159,7 +162,8 @@ export const dev25Now = (r: Dev25Read, candles: ReadonlyArray<Dev25Candle>): Dev
   const { mean, odd } = meanOf(r, at.day, at.price, null);
   const line = mean === null ? null : DEV25.line * mean;
   const under = line !== null && atOrUnder(at.price, line);
-  return { ...at, judged, mean, line, gap: line === null || under ? null : (at.price - line) / at.price, under, odd: odd ?? (judged ? r.next?.odd ?? null : null) };
+  const behind = at.day < lastDay || (r.missing !== null && at.day < r.missing);
+  return { ...at, judged, mean, line, gap: line === null || under ? null : (at.price - line) / at.price, under, odd: odd ?? (judged ? r.next?.odd ?? null : null), behind };
 };
 
 // What the ticker's price already knows and the answer does not: that Tokyo
@@ -243,9 +247,6 @@ export type Dev25Say =
   | "waiting" // at the line or under it, but no new signal: it was so the day before
   | "odd" // no line: a jump among the closes
   | "today"; // the day still trading is judged after the close
-// (The price paid is as Yahoo's bars have it, in single precision — 150.1 is
-// 150.10000610 there — and the ticker's price is 150.1.)
-const PAID = 1 - 1e-6;
 export const dev25Says = (r: Dev25Read, now: Dev25Now): Dev25Say[] => {
   const newest = r.today ?? r.to;
   const last = r.trades[r.trades.length - 1];
@@ -256,7 +257,8 @@ export const dev25Says = (r: Dev25Read, now: Dev25Now): Dev25Say[] => {
     const kept: Dev25Say[] = held.refused.some((x) => x.day === newest) ? ["keptToday"] : [];
     if (r.order) return [...kept, "held", "selling"];
     if (now.mean === null) return [...kept, "held", "odd", ...late];
-    const paidBack = now.price >= held.paid * PAID;
+    // (paid 150.10000610, as Yahoo's bars have 150.1; the ticker's price is 150.1)
+    const paidBack = atOrOver(now.price, held.paid);
     const meanBack = atOrOver(now.price, now.mean);
     const how: Dev25Say = paidBack && meanBack ? "maybeSell" : paidBack ? "heldGain" : meanBack ? "heldBack" : "heldLoss";
     return [...kept, "held", how, ...(now.under ? ["heldUnder" as const] : []), ...(how === "maybeSell" ? [] : late)];
@@ -346,24 +348,29 @@ export const dev25Draw = (r: Dev25Read, candles: ReadonlyArray<Dev25Candle>): De
 // Tokyo's prices to a tenth of a yen; one that is no tenth (Yahoo divides the
 // older prices by a later split) with more places, so that 17.16 is not said to
 // be 17.2 beside a 17.2. The line is rounded down and the mean up, so that a
-// price said to be over the one or under the other looks it too; and beside a
-// close at or over it the mean is not said to be more than that close.
-const SPARE = 1e-9;
+// price said to be over the one or under the other looks it too — but not for
+// the noise of Yahoo's single precision (SPARE): a mean of 16.9 worked out as
+// 16.90000008 is 16.9. Beside a close at or over it the mean is not said to be
+// more than that close.
 const placesOf = (v: number): number => (Math.abs(v - Number(v.toFixed(1))) < 0.004 ? 1 : v >= 10 ? 2 : v >= 1 ? 3 : 4);
 // (at least one place, and no noughts after it: 17.16, 17.2, 0.05)
 const shown = (v: number, places: number): string => v.toFixed(places).replace(/(\.\d+?)0+$/, "$1");
 export const yen = (v: number): string => shown(v, placesOf(v));
-export const yenLine = (v: number): string => (Math.floor(v * 10 * (1 + SPARE)) / 10).toFixed(1);
+const cut = (v: number, places: number, to: (x: number) => number): number => {
+  const [x, whole] = [v * 10 ** places, Math.round(v * 10 ** places)];
+  return (Math.abs(x - whole) <= x * SPARE ? whole : to(x)) / 10 ** places;
+};
+export const yenLine = (v: number): string => cut(v, 1, Math.floor).toFixed(1);
 export const yenMean = (v: number, close: number | null = null): string => {
   const places = close === null ? 1 : placesOf(close);
-  const said = shown(Math.ceil(v * 10 ** places * (1 - SPARE)) / 10 ** places, places);
-  return close !== null && atOrOver(close, v) && Number(said) > Number(yen(close)) ? yen(close) : said;
+  const up = shown(cut(v, places, Math.ceil), places);
+  return close !== null && atOrOver(close, v) && Number(up) > Number(yen(close)) ? yen(close) : up;
 };
 const tenth = (part: number): number => Math.round(part * 1000) / 10;
-// +5.2, −8.3, 0.0 — a loss is never said to be 0.0 (a millionth under the price
-// paid is that price in single precision, PAID)
+// +5.2, −8.3, 0.0 — a loss is never said to be 0.0 (within SPARE of the price
+// paid it is none)
 export const signed = (part: number): string => {
-  const v = part < PAID - 1 ? Math.min(-0.1, tenth(part)) : tenth(part);
+  const v = part < -SPARE ? Math.min(-0.1, tenth(part)) : tenth(part);
   return `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(1)}`;
 };
 // how far to the line: never 0.0 while it is over it

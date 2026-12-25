@@ -307,6 +307,18 @@ export const withRead = (candles: NumericCandle[], formingOpen: number | null, p
   return newer.length === 0 ? base : { candles: [...candles, ...newer], formingOpen: prev.formingOpen };
 };
 
+// docs §8.172: a read can be older than the prices seen here: Yahoo's row may lag
+// behind its last price, and while it refuses the bars the function answers the
+// last ones it had. On the chart of the 25-day-average method the highest and
+// the lowest price seen of the day still trading stay, and its last one where it
+// is the `newer`: the deepest loss on the way would grow shallower otherwise
+export const keepSeen = (bars: LiveBars, prev: LiveBars | null, newer: boolean): LiveBars => {
+  const [a, b] = [bars.candles[bars.candles.length - 1], prev?.candles[prev.candles.length - 1]];
+  if (!a || !b || parseUtcCandleTime(a.datetime) !== parseUtcCandleTime(b.datetime)) return bars;
+  const kept = { ...a, high: Math.max(a.high, b.high), low: Math.min(a.low, b.low), close: newer ? b.close : a.close };
+  return { ...bars, candles: [...bars.candles.slice(0, -1), kept] };
+};
+
 export class LiveChartError extends Error {
   // when the market reopens, if the function said
   constructor(public code: string, public reopens: string | null = null) {

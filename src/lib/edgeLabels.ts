@@ -47,19 +47,33 @@ export const placeEdgeLabels = (
 // docs §8.172: of some places for a label, the first that covers none of the
 // boxes there, else the one that covers the least of them (a pixel kept
 // clear). `weight`: how much worse than another it is to cover this one;
-// `extra`: how much a place counts as covering of itself
+// `extra`: how much a place counts as covering of itself; `may`: only of the
+// places it allows (none where it allows none)
 export interface LabelBox { left: number; top: number; w: number; h: number; weight?: number }
 export const covered = (a: LabelBox, boxes: ReadonlyArray<LabelBox>): number =>
   boxes.reduce((sum, b) => sum + (b.weight ?? 1) *
     Math.max(0, Math.min(a.left + a.w, b.left + b.w) - Math.max(a.left, b.left) + 1) *
     Math.max(0, Math.min(a.top + a.h, b.top + b.h) - Math.max(a.top, b.top) + 1), 0);
-export const clearest = <T extends LabelBox & { extra?: number }>(places: ReadonlyArray<T>, boxes: ReadonlyArray<LabelBox>): T => {
-  let best = places[0];
+export const clearest = <T extends LabelBox & { extra?: number }>(places: ReadonlyArray<T>, boxes: ReadonlyArray<LabelBox>, may?: (place: T) => boolean): T | null => {
+  let best = may ? null : places[0] ?? null;
   let least = Infinity;
   for (const p of places) {
     const c = covered(p, boxes) + (p.extra ?? 0);
-    if (c < least) [best, least] = [p, c];
+    if (!(c < least) || (may && !may(p))) continue;
+    [best, least] = [p, c];
     if (least === 0) break;
   }
   return best;
+};
+
+// how far apart two boxes are (0 where they touch or lie over one another)
+export const apart = (a: LabelBox, b: LabelBox): number =>
+  Math.hypot(Math.max(0, b.left - a.left - a.w, a.left - b.left - b.w), Math.max(0, b.top - a.top - a.h, a.top - b.top - b.h));
+
+// The beak of a mark, from its candle to its box; and whether two of them
+// cross (two from one candle, that only start together, do not)
+export interface Beak { tip: [number, number]; foot: [number, number] }
+export const beaksCross = (a: Beak, b: Beak): boolean => {
+  const side = (o: Beak, [x, y]: [number, number]) => Math.sign((o.foot[0] - o.tip[0]) * (y - o.tip[1]) - (o.foot[1] - o.tip[1]) * (x - o.tip[0]));
+  return side(a, b.tip) * side(a, b.foot) < 0 && side(b, a.tip) * side(b, a.foot) < 0;
 };
