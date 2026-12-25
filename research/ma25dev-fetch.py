@@ -5,7 +5,8 @@ usage: python3 -I ma25dev-fetch.py DIR_A DIR_B CODES DIR_F DIR_C TICKERS
  DIR_B  CODES Tokyo codes from 1300 to 9999 drawn at random (seed 25), kept when Yahoo has one as a share (instrumentType EQUITY). No list of listed shares is used.
  DIR_F  the app's currency pairs and gold (Yahoo's gold is the New York future, not the spot price the app shows)
  DIR_C  TICKERS strings of three letters drawn at random (seed 26), kept when Yahoo has one as a share on a US exchange (not over the counter)
-A symbol is taken as "no share" only on a plain answer (HTTP 400 or 404, or another kind of instrument); any other answer is asked for again, and if it stays the run fails.
+A symbol is taken as "no share" only on a plain answer (HTTP 400 or 404, another kind of instrument, or a name without daily bars: counted by kind, since some of these may be companies
+that are gone); any other answer is asked for again, and if it stays the run fails.
 """
 import collections
 import concurrent.futures as cf
@@ -37,7 +38,9 @@ def read(sym, d, kinds=("EQUITY",), us=False):
                 body = r.read()
             r = json.loads(body)["chart"]["result"][0]
             m = r["meta"]
-            kind = str(m.get("instrumentType")) if m.get("dataGranularity") == "1d" and r.get("timestamp") else "no daily bars"
+            kind = str(m.get("instrumentType"))
+            if m.get("dataGranularity") != "1d" or not r.get("timestamp"):
+                kind = f"no daily bars ({kind})"
             if us and kind == "EQUITY" and m.get("exchangeName") not in US:
                 kind = "a share elsewhere"
             time.sleep(0.4)

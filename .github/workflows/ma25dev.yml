@@ -3,8 +3,9 @@
 # random. The rule, the universes and what is printed are in research/ma25dev.py; research/ma25dev-check.ts, written
 # apart, must find every trade the same before a number is printed.
 #
-# Read-only: public files fetched, counts and percentages printed (no price, no symbol of a result: this repository and
-# its logs are public, and Yahoo's data must not be passed on). Nothing is kept: no artifact, no cache, no secret.
+# Read-only: public files fetched, counts and percentages printed (no price, and no share's own result; only the currency
+# pairs and gold are named: this repository and its logs are public, and Yahoo's data must not be passed on). Nothing is
+# kept: no artifact, no cache, no secret.
 name: Research ma25dev
 
 on:
@@ -53,15 +54,26 @@ jobs:
             echo "$1 ${2:-}: $r; $c"
           }
           export -f both
-          printf '%s\n' gb sb b gc sc c ga sa a "sb 10" "b 10" "sb 15" "b 15" "sb 25" "b 25" "sb 30" "b 30" "a 10" "a 15" "a 25" "a 30" "sfx 5" "gfx 5" "fx 5" |
+          printf '%s\n' gb sb b gc sc c ga sa a "sb 10" "b 10" "sb 15" "b 15" "sb 25" "b 25" "sb 30" "b 30" "a 10" "a 15" "a 25" "a 30" "sfx 5" "gfx 5" "fx 5" fx |
             xargs -P 4 -L 1 bash -c 'both "$@"' _
+          # one coin a day for all shares, rules close and wait: SERIES FIRST ROUNDS SEED; the series themselves are not kept
+          coins() {
+            local s="t$1$2"
+            python3 -I research/ma25dev.py together "$D/$1" "$D/$s" $3 $4 $2 > /dev/null || { echo "$s: no series"; return 1; }
+            both $s 20 && rm -r "$D/$s"
+          }
+          export -f coins
+          printf '%s\n' "b 0 5 22" "b 5 5 22" "b 10 5 22" "b 15 5 22" "c 0 10 23" "c 10 10 23" "a 0 20 21" | xargs -P 4 -L 1 bash -c 'coins "$@"' _
       - name: The numbers
         run: |
           set -euo pipefail
           python3 -I research/ma25dev.py report "A, the 22 shares the app lists=$D/a.json" "B, Tokyo shares at random=$D/b.json" "C, US shares at random=$D/c.json" \
             "shuffled A=$D/sa.json" "shuffled B=$D/sb.json" "shuffled C=$D/sc.json" \
             "A, the signs tossed=$D/ga.json" "Random Tokyo shares, the signs tossed=$D/gb.json" "Random US shares, the signs tossed=$D/gc.json" | tee -a "$GITHUB_STEP_SUMMARY"
-          python3 -I research/ma25dev.py fx $D/fx | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 -I research/ma25dev.py rounds "A, the 22 shares the app lists=$D/a.json" $D/ta0-20.json | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 -I research/ma25dev.py rounds "B, Tokyo shares at random=$D/b.json" $D/tb0-20.json $D/tb5-20.json $D/tb10-20.json $D/tb15-20.json | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 -I research/ma25dev.py rounds "C, US shares at random=$D/c.json" $D/tc0-20.json $D/tc10-20.json | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 -I research/ma25dev.py fx $D/fx $D/fx.json | tee -a "$GITHUB_STEP_SUMMARY"
           python3 -I research/ma25dev.py report "FX and gold=$D/fx-5.json" "FX and gold shuffled=$D/sfx-5.json" "FX and gold, the signs tossed=$D/gfx-5.json" \
             "A, the 22 shares the app lists=$D/a-10.json" "A, the 22 shares the app lists=$D/a-15.json" "A, the 22 shares the app lists=$D/a-25.json" "A, the 22 shares the app lists=$D/a-30.json" \
             "B, Tokyo shares at random=$D/b-10.json" "B, Tokyo shares at random=$D/b-15.json" "B, Tokyo shares at random=$D/b-25.json" "B, Tokyo shares at random=$D/b-30.json" \

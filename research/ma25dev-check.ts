@@ -100,7 +100,7 @@ export const count = (bars: Bar[], mode: Mode, stop: number, drop = 20): Trade[]
 
 if (import.meta.main) {
   const [dir, out, only] = Deno.args;
-  const theirs = JSON.parse(Deno.readTextFileSync(out)) as { shares: { id: string; bars: number; rows: (string | number | boolean)[][] }[] };
+  const theirs = JSON.parse(Deno.readTextFileSync(out)) as { shares: { id: string; bars: number; rows: (string | number | boolean | null)[][] }[] };
   const same = (a: number, b: number) => Math.abs(a - b) <= 1e-7 * Math.max(1, Math.abs(a), Math.abs(b));
   let trades = 0, wrong = 0, shares = 0;
   const ids = [...Deno.readDirSync(dir)].map((f) => f.name.replace(/\.json$/, "")).sort();
@@ -134,7 +134,10 @@ if (import.meta.main) {
       }
       return base;
     };
-    const oddOpen = (i: number) => bars[i].o < 0.55 * bars[i - 1].c || bars[i].o > 1.8 * bars[i - 1].c;
+    const oddOpen = (i: number) => {
+      const q = bars[i].o / bars[i - 1].c; // a quotient as for the closes: at 0.55 or 1.8 exactly a product may round to the other side
+      return q < 0.55 || q > 1.8;
+    };
     const onePrice = (i: number) => bars[i].h === bars[i].l;
     let k = 0;
     const all: [Mode, number][] = only
@@ -147,6 +150,8 @@ if (import.meta.main) {
         const days = m.s - m.b;
         const first = odd.find((i) => i >= m.b - 25 && i <= m.s);
         const why = first === undefined ? "" : `${bars[first].c > bars[first - 1].c ? "rise" : "fall"} ${first >= m.b ? "held" : "before"}`;
+        // what it stood at before the first odd day, when that came while it was held
+        const unsold = first === undefined || first < m.b ? null : first === m.b ? 0 : bars[first - 1].c / m.paid - 1;
         const turn = bars.slice(m.b - 25, m.b).map((x) => x.c * x.v).sort((x, y) => x - y)[12];
         // the closes while it was held: a buy at the close (late) has none on its first day, and on the day sold only the sale's own price counts
         let lowClose = Math.min(m.paid, m.open ? bars[m.s].c : m.sold);
@@ -155,9 +160,10 @@ if (import.meta.main) {
         if (bars[m.b].v === 0 || (!m.open && bars[m.s].v === 0)) marks += "q";
         if ((onePrice(m.b) && bars[m.b].o > bars[m.b - 1].c) || (!m.open && onePrice(m.s) && bars[m.s].o < bars[m.s - 1].c)) marks += "s";
         if (oddOpen(m.b) || (!m.open && oddOpen(m.s))) marks += "w";
-        const ok = r !== undefined && r.length === 15 && r[0] === mode && r[1] === stop && r[2] === bars[m.b].d && r[3] === bars[m.s].d && same(r[4] as number, m.paid) &&
+        const ok = r !== undefined && r.length === 16 && r[0] === mode && r[1] === stop && r[2] === bars[m.b].d && r[3] === bars[m.s].d && same(r[4] as number, m.paid) &&
           same(r[5] as number, m.sold) && same(r[6] as number, m.sold / m.paid - 1) && r[7] === days && same(r[8] as number, m.low) && r[9] === m.open && r[10] === why &&
-          same(r[11] as number, anyTime(days)) && same(r[12] as number, turn) && same(r[13] as number, lowClose / m.paid - 1) && r[14] === marks;
+          same(r[11] as number, anyTime(days)) && same(r[12] as number, turn) && same(r[13] as number, lowClose / m.paid - 1) && r[14] === marks &&
+          (unsold === null ? r[15] === null : typeof r[15] === "number" && same(r[15], unsold));
         if (!ok) wrong++;
       }
     }
