@@ -2881,14 +2881,13 @@ const PriceChart = ({
       return {
         key: m.key, kind: m.kind, text, title: devTitle(m), cx: x(m.i), w, h: devFsz + 6 * fs, off: 7 * fs,
         buy: m.kind === "buy" || m.kind === "odd" || m.kind === "passed",
-        x: Math.max(PAD_LEFT + w / 2 + 1, Math.min(PAD_LEFT + barsW - w / 2 - 1, x(m.i))),
         highY: y(candles[m.i].high),
         lowY: y(candles[m.i].low),
       };
     });
     const names: Array<{ key: string; text: string; x: number; y: number; w: number }> = [];
     // (each mark's place, and its beak from the candle to its near edge)
-    const spots = new Map<string, { top: number; beak: string }>();
+    const spots = new Map<string, { left: number; top: number; beak: string }>();
     if (!dev) return { devLabels: labels, devSpots: spots, devNames: names };
     // in their way: the legend (nothing is seen under it), the other overlays'
     // labels and boxes with the guide's and the bands' words, and each GC / DC
@@ -2903,37 +2902,44 @@ const PriceChart = ({
         return { left: x(c.i) - size * 0.75, top, w: size * 1.5, h: size * 0.8 + 9 * fs, weight: 10 };
       }),
     ];
-    // (a mark on its own side of the candle, up to four rows out, else on the
-    // other side, else farther out; without a clear place, where it covers least)
+    // (a mark on its own side of its candle: up to four rows out, straight or a
+    // little aside, then farther out and beside it. On the other side only where
+    // that covers less by a quarter of the mark's size. Without a clear place,
+    // where it covers least)
     for (const l of labels) {
-      const side = (under: boolean, first: number, rows: number) => Array.from({ length: rows }, (_, i) => first + i).map((k) => ({
-        left: l.x - l.w / 2,
-        top: Math.min(Math.max(under ? l.lowY + l.off + k * (l.h + 2) : l.highY - l.off - l.h - k * (l.h + 2), plotTop), plotBottom - l.h),
-        w: l.w,
-        h: l.h,
-        under,
-      }));
       const fits = l.buy ? l.lowY + l.off + l.h <= plotBottom : l.highY - l.off - l.h >= plotTop;
       const own = fits ? l.buy : !l.buy;
-      const box = clearest([...side(own, 0, 4), ...side(!own, 0, 2), ...side(own, 4, 5), ...side(!own, 2, 5)], boxes);
+      const places = (under: boolean, aside: number[], first: number, rows: number) =>
+        aside.flatMap((a) => Array.from({ length: rows }, (_, i) => (first + i) * (l.h + 2)).map((far) => ({
+          left: Math.max(PAD_LEFT + 1, Math.min(PAD_LEFT + barsW - l.w - 1, l.cx + (a - 0.5) * l.w)),
+          top: Math.min(Math.max(under ? l.lowY + l.off + far : l.highY - l.off - l.h - far, plotTop), plotBottom - l.h),
+          w: l.w,
+          h: l.h,
+          under,
+          extra: under === own ? 0 : 0.25 * l.w * l.h,
+        })));
+      const box = clearest(
+        [...places(own, [0, -0.6, 0.6], 0, 4), ...places(own, [0], 4, 5), ...places(own, [-1.1, 1.1], 0, 9), ...places(!own, [0, -0.6, 0.6], 0, 7)],
+        boxes,
+      );
       const tip = box.under ? l.lowY + 2 * fs : l.highY - 2 * fs;
       const base = box.under ? box.top : box.top + l.h;
-      const foot = Math.max(l.x - l.w / 2 + 4 * fs, Math.min(l.x + l.w / 2 - 4 * fs, l.cx));
+      const foot = Math.max(box.left + 4 * fs, Math.min(box.left + l.w - 4 * fs, l.cx));
       const [x0, x1] = [Math.min(l.cx, foot - 3 * fs), Math.max(l.cx, foot + 3 * fs)];
       boxes.push({ ...box, weight: 10 }, { left: x0, top: Math.min(tip, base), w: x1 - x0, h: Math.abs(base - tip) });
-      spots.set(l.key, { top: box.top, beak: `${l.cx},${tip} ${foot - 3 * fs},${base} ${foot + 3 * fs},${base}` });
+      spots.set(l.key, { left: box.left, top: box.top, beak: `${l.cx},${tip} ${foot - 3 * fs},${base} ${foot + 3 * fs},${base}` });
     }
 
     // the names, each beside its line or up to two rows farther from it: at
     // the first of its places clear of the labels, else where it covers least.
     // But the mean's and the price paid are left out (the legend has both)
-    // where little of them would be clear — a price with a figure hidden reads
-    // as another
+    // where not most of them would be clear — a price with a figure hidden
+    // reads as another
     const [xMin, xMax] = [PAD_LEFT + 2 * fs, PAD_LEFT + barsW - 2 * fs];
     const rise = devFsz * 0.85;
     const row = devFsz * 1.1 + 2 * fs;
-    const put = (key: string, text: string, at: Array<[number, number]>, always = false) => {
-      if (at.length === 0) return;
+    const put = (key: string, text: string, at: Array<[number, number]>, always = false): boolean => {
+      if (at.length === 0) return false;
       const w = spikeW(text, devFsz);
       const box = clearest(at.map(([left, base]) => ({
         left: Math.max(xMin, Math.min(xMax - w, left)),
@@ -2941,9 +2947,10 @@ const PriceChart = ({
         w,
         h: devFsz * 1.1,
       })), boxes);
-      if (!always && covered(box, boxes) > 0.3 * box.w * box.h) return;
+      if (!always && covered(box, boxes) > 0.3 * box.w * box.h) return false;
       boxes.push({ ...box, weight: 10 });
       names.push({ key, text, x: box.left, y: box.top + rise, w });
+      return true;
     };
     // from the line's right end back along it, over it or under it where it
     // runs there (and only where it is on the scale); beside the end of a line
@@ -2994,19 +3001,23 @@ const PriceChart = ({
     if (mean !== null) put("mean", t.chart.dev25.meanName, along(dev.mean, last, spikeW(t.chart.dev25.meanName, devFsz), candles[last].close <= mean));
     for (const p of dev.paid) {
       if (p.to < from || p.from >= to || !inDomain(p.price)) continue;
-      const text = t.chart.dev25.paid(yen(p.price));
-      const [left, w] = [Math.max(xMin, x(Math.max(p.from, from))), spikeW(text, devFsz)];
+      const left = Math.max(xMin, x(Math.max(p.from, from)));
       const right = p.open ? xMax : x(Math.min(p.to, to - 1));
       const [over, under] = [y(p.price) - 4 * fs, y(p.price) + devFsz + 3 * fs];
-      const at: Array<[number, number]> = [];
-      for (let k = left; k === left || k + w <= right; k += w * 0.35) at.push([k, over], [k, under]);
-      // (else past its ends, or farther from it)
-      const beside = [left - w - 4 * fs, ...(p.open ? [] : [right + 4 * fs])].filter((k) => k >= xMin && k + w <= xMax);
-      at.push(...beside.map((k): [number, number] => [k, y(p.price) + devFsz * 0.35]));
-      for (const far of [row, 2 * row]) {
-        for (const k of [left, ...beside]) at.push([k, over - far], [k, under + far]);
-      }
-      put(`paid-${p.from}`, text, at);
+      const placed = (text: string) => {
+        const w = spikeW(text, devFsz);
+        const at: Array<[number, number]> = [];
+        for (let k = left; k === left || k + w <= right; k += w * 0.35) at.push([k, over], [k, under]);
+        // (else past its ends, or farther from it)
+        const beside = [left - w - 4 * fs, ...(p.open ? [] : [right + 4 * fs])].filter((k) => k >= xMin && k + w <= xMax);
+        at.push(...beside.map((k): [number, number] => [k, y(p.price) + devFsz * 0.35]));
+        for (const far of [row, 2 * row]) {
+          for (const k of [left, ...beside]) at.push([k, over - far], [k, under + far]);
+        }
+        return put(`paid-${p.from}`, text, at);
+      };
+      // (in a word where the whole of it has no place)
+      if (!placed(t.chart.dev25.paid(yen(p.price)))) placed(t.chart.dev25.paidShort(yen(p.price)));
     }
     return { devLabels: labels, devSpots: spots, devNames: names };
   })();
@@ -5133,12 +5144,12 @@ const PriceChart = ({
               </text>
             ))}
             {devLabels.map((l) => {
-              const { top } = devSpots.get(l.key)!;
+              const { left, top } = devSpots.get(l.key)!;
               return (
                 <g key={l.key} data-testid={`chart-dev25-mark-${l.kind}`}>
                   <title>{l.title}</title>
-                  <rect x={l.x - l.w / 2} y={top} width={l.w} height={l.h} rx={2 * fs} fill="hsl(var(--background))" stroke={devColor} strokeWidth={1.4 * fs} />
-                  <text x={l.x} y={top + l.h / 2 + devFsz * 0.36} fontSize={devFsz} textAnchor="middle" fill="hsl(var(--foreground))" fontWeight="700">{l.text}</text>
+                  <rect x={left} y={top} width={l.w} height={l.h} rx={2 * fs} fill="hsl(var(--background))" stroke={devColor} strokeWidth={1.4 * fs} />
+                  <text x={left + l.w / 2} y={top + l.h / 2 + devFsz * 0.36} fontSize={devFsz} textAnchor="middle" fill="hsl(var(--foreground))" fontWeight="700">{l.text}</text>
                 </g>
               );
             })}

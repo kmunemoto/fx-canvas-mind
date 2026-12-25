@@ -418,6 +418,7 @@ export const en: Dict = {
       meanName: "25-day average",
       mean: (mean: string) => `25-day average ${mean}`,
       paid: (paid: string) => `Price paid (count) ${paid}`,
+      paidShort: (paid: string) => `Paid ${paid}`,
       marks: { buy: "Buy signal", odd: "Data off?", back: "Still a loss", sell: "Sell signal", kept: "Not sold", passed: "Not bought" },
       markTitles: {
         buy: (d: string, close: string, avg: string, under: string) =>
@@ -439,7 +440,7 @@ export const en: Dict = {
         "\"Buy signal\" marks a day whose close is at or under the line after a close over it the day before; the count buys at the next trading day's open. \"Sell signal\" marks a later day whose close is at or over both the 25-day average and the price paid; the count sells at the next trading day's open, or holds on (\"Not sold\") if that open is under the price paid. " +
         "Back at the average but under the price paid, the first such day is marked \"Still a loss\". When a close goes to the line or under it again while the share is held, it is marked \"Not bought\" (nothing is added). There is no stop. " +
         "Marks are decided by the close, so they appear after the day's session (about 15:50 JST, since prices come about 15 minutes late; about 16:30 for a share with no trade at the close). Only \"Not sold\" is decided by the open and appears in the morning. The thin line of the 25-day average is drawn only from a buy signal to its sell signal. " +
-        "The \"price paid\" belongs to this count, not to your own trades. Shown only: no order is placed and no email is sent. The state now, the past signals and what a count on 420 Tokyo shares gave are under the daily chart.",
+        "The dashed line's \"price paid\" (\"Paid\" where there is little room) belongs to this count, not to your own trades. Shown only: no order is placed and no email is sent. The state now, the past signals and what a count on 420 Tokyo shares gave are under the daily chart.",
 
       // the panel under the chart
       title: "Trading by the 25-day average −20% signals: a count",

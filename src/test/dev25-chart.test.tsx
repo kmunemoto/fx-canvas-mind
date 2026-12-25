@@ -299,13 +299,73 @@ describe("the 25-day-average method on the chart (PriceChart)", () => {
     it("without a clear place the mean's name and the price paid are left out — a price with a figure hidden reads as another", () => {
       const days = made(STUCK);
       const names = () => screen.queryAllByTestId(/chart-dev25-name/).map((t) => t.textContent);
-      legendAt(4, 4, 200, 60);
-      const ui = render(chartOf(days, answer(days), 60));
-      expect(names()).toEqual(["買いの線", "25日平均", "買った値段（計算）800.0"]);
-      ui.unmount();
-      legendAt(0, 0, 390, 400);
-      render(chartOf(days, answer(days), 60));
-      expect(names()).toEqual(["買いの線"]);
+      const over = (w: number, h: number) => {
+        legendAt(4, 4, w, h);
+        const ui = render(chartOf(days, answer(days), 60));
+        const said = names();
+        ui.unmount();
+        return said;
+      };
+      expect(over(200, 60)).toEqual(["買いの線", "25日平均", "買った値段（計算）800.0"]);
+      // (room for a word, not for the whole of it)
+      expect(over(220, 400)).toEqual(["買いの線", "25日平均", "買値 800.0"]);
+      expect(over(390, 400)).toEqual(["買いの線"]);
+    });
+
+    it("a buy signal's mark is under its candle and a sale's over it, but for the few that would hide much there", () => {
+      legendAt(4, 4, 239, 73);
+      let [own, other] = [0, 0];
+      for (let seed = 1; seed <= 30; seed++) {
+        const days = walk(seed, 400);
+        const ui = render(chartOf(days, answer(days), 120));
+        const g = screen.getByTestId("chart-dev25");
+        const tips = [...g.querySelectorAll("polygon")].map((p) => p.getAttribute("points")!.split(" ").map((q) => q.split(",").map(Number)));
+        [...g.querySelectorAll('[data-testid^="chart-dev25-mark-"]')].forEach((m, k) => {
+          const buySide = /-(buy|odd|passed)$/.test(m.getAttribute("data-testid")!);
+          const [tip, foot] = tips[k];
+          if (foot[1] > tip[1] === buySide) own++;
+          else other++;
+          // (its beak starts at its candle and ends at its box)
+          const box = m.querySelector("rect")!;
+          const [x, y, w, h] = ["x", "y", "width", "height"].map((a) => Number(box.getAttribute(a)));
+          expect(tips[k][1][0]).toBeGreaterThanOrEqual(x - 0.01);
+          expect(tips[k][2][0]).toBeLessThanOrEqual(x + w + 0.01);
+          expect([y, y + h].some((edge) => Math.abs(edge - foot[1]) < 0.01)).toBe(true);
+        });
+        ui.unmount();
+      }
+      expect(own + other).toBeGreaterThan(40);
+      expect(other / (own + other)).toBeLessThan(0.1);
+    }, 60_000);
+
+    it("where something stands straight under its candle a mark goes a little aside, beside it", () => {
+      const days = made([...flat(60, 1000), 790, { o: 950, c: 960 }, ...flat(20, 1000)]);
+      const place = () => {
+        const ui = render(chartOf(days, answer(days), 60));
+        const [cx, tip] = ui.container.querySelector('[data-testid="chart-dev25"] > polygon')!.getAttribute("points")!.split(" ")[0].split(",").map(Number);
+        const box = ui.container.querySelector('[data-testid="chart-dev25-mark-buy"] rect')!;
+        const [x, y, w] = ["x", "y", "width"].map((a) => Number(box.getAttribute(a)));
+        ui.unmount();
+        return { cx, tip, aside: Math.abs(x + w / 2 - cx) / w, y };
+      };
+      legendAt(4, 4, 90, 14);
+      const free = place();
+      expect(free.aside).toBeLessThan(0.01);
+      legendAt(free.cx - 3, free.tip, 6, 200);
+      const moved = place();
+      expect(moved.aside).toBeCloseTo(0.6, 2);
+      expect(moved.y).toBe(free.y);
+    });
+
+    it("sales refused three days running: every mark can be read", () => {
+      legendAt(4, 4, 239, 73);
+      const days = made([...STUCK.slice(0, -1), 805, { o: 790, c: 805 }, { o: 790, c: 805 }, { o: 790, c: 780 }, ...flat(38, 780)]);
+      const ui = render(chartOf(days, answer(days), 120));
+      const marks = [...ui.container.querySelectorAll('[data-testid^="chart-dev25-mark-"]')];
+      expect(marks.map((m) => m.textContent!.replace(/^.*。/, ""))).toEqual(["買いの合図", "まだ損", "売りの合図", "売らず", "売りの合図", "売らず", "売りの合図", "売らず"]);
+      const box = marks.map((m) => ["x", "y", "width", "height"].map((a) => Number(m.querySelector("rect")!.getAttribute(a))));
+      const on = box.flatMap(([x, y, w, h], i) => box.slice(i + 1).filter(([a, b, c, d]) => x < a + c && a < x + w && y < b + d && b < y + h));
+      expect(on).toEqual([]);
     });
 
     it("keeps the marks and the names clear of the trend lines' words, of GC and DC, and of one another", () => {
