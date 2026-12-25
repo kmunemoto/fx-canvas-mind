@@ -308,6 +308,50 @@ describe("the 25-day-average method on the chart (PriceChart)", () => {
       expect(names()).toEqual(["買いの線"]);
     });
 
+    it("keeps the marks and the names clear of the trend lines' words, of GC and DC, and of one another", () => {
+      type Box = [left: number, top: number, right: number, bottom: number];
+      const num = (el: Element, k: string) => Number(el.getAttribute(k));
+      // (a word's letters: from its line up most of its size)
+      const word = (el: Element): Box => {
+        const size = num(el, "font-size");
+        const w = [...el.textContent!].reduce((a, c) => a + (c > "\u2e7f" ? 1 : 0.55), 0) * size;
+        const left = num(el, "x") - ({ middle: w / 2, end: w } as Record<string, number>)[el.getAttribute("text-anchor") ?? ""] || num(el, "x");
+        return [left, num(el, "y") - size * 0.75, left + w, num(el, "y")];
+      };
+      const over = (a: Box, b: Box) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+      legendAt(4, 4, 239, 73);
+      const count = (shown: number) => {
+        const hits = { guide: 0, cross: 0, own: 0 };
+        const seen = { guide: 0, cross: 0, own: 0 };
+        for (let seed = 1; seed <= 30; seed++) {
+          const days = walk(seed, shown + 100);
+          const ui = render(chartOf(days, answer(days), shown));
+          const all = (css: string) => [...ui.container.querySelectorAll(css)];
+          const mine = [
+            ...all('[data-testid^="chart-dev25-mark-"] rect').map((r): Box => [num(r, "x"), num(r, "y"), num(r, "x") + num(r, "width"), num(r, "y") + num(r, "height")]),
+            ...all('[data-testid^="chart-dev25-name-"]').map(word),
+          ];
+          const others = { guide: all('[data-testid="chart-trendguide"] text, [data-testid="chart-srzone-labels"] text').map(word), cross: all('[data-testid="chart-macross"] text').map(word) };
+          for (const k of ["guide", "cross"] as const) {
+            seen[k] += others[k].length;
+            hits[k] += others[k].filter((o) => mine.some((m) => over(m, o))).length;
+          }
+          seen.own += mine.length;
+          hits.own += mine.filter((m, i) => mine.some((o, k) => k > i && over(m, o))).length;
+          ui.unmount();
+        }
+        return { hits, seen };
+      };
+      const short = count(120);
+      expect(short.seen.guide).toBeGreaterThan(100);
+      expect(short.seen.own).toBeGreaterThan(80);
+      expect([short.hits.guide, short.hits.own]).toEqual([0, 0]);
+      // (the averages of 50 and 200 days need more of them; many more labels then: not all can be clear)
+      const long = count(330);
+      expect(long.seen.cross).toBeGreaterThan(15);
+      expect(long.hits.cross).toBe(0);
+    }, 60_000);
+
     it("moves nothing else on the chart — no word of the trend lines or of the other overlays — with its marks on it", () => {
       legendAt(4, 4, 239, 73);
       // (a signal of the app's own that is off the screen: the chart keeps room for labels with the method and without it)
