@@ -2,6 +2,7 @@ import { supabase } from "@/lib/supabase";
 import type { ChartSignalMark, NumericCandle } from "@/lib/types";
 import { parseUtcCandleTime, priceDecimals } from "@/lib/candleTime";
 import { JP_STOCKS, STOCK_INTERVALS, US_STOCKS, isStock, isStockSymbol, type StockHit } from "@/lib/stocks";
+import { isDev25Chart, normalizeDev25, type Dev25Read } from "@/lib/dev25";
 
 // #113: the live chart's two reads (supabase/functions/live-chart), as the
 // client accepts them. Anything malformed is dropped rather than drawn.
@@ -123,6 +124,10 @@ export interface LiveRead {
   recorded: boolean;
   // when the market reopens, while it may be shut
   reopens: string | null;
+  // docs §8.172: the owner's 25-day-average method on a Tokyo share's daily
+  // chart, counted on its days since 2000; null on every other chart, and
+  // where the function could not answer it
+  dev25: Dev25Read | null;
 }
 
 export interface Tick {
@@ -215,6 +220,7 @@ export const normalizeLiveRead = (value: unknown): LiveRead | null => {
     ticksFrom: typeof r.ticks_from === "string" ? r.ticks_from : null,
     recorded: r.recorded === true,
     reopens: typeof r.reopens === "string" ? r.reopens : null,
+    dev25: isDev25Chart(r.pair, r.interval) ? normalizeDev25(r.dev25) : null,
   };
 };
 

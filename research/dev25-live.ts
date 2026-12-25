@@ -1,0 +1,130 @@
+// docs/OPERATIONS.md §8.172: the app's own way of reading a Tokyo share's days (supabase/functions/live-chart/days.ts and
+// stocks.ts) and its rule (_shared/dev25.ts) on Yahoo's real answers, on GitHub's runner (the development container cannot
+// reach Yahoo). It asks:
+//   1. are the rule's trades those of the study's program, ma25dev.py, trade for trade, on the same answers?
+//   2. are the chart's candles the same in the new, long answer (all days since 2000) as in the old one (ten years)?
+//   3. is a finished day known as finished by Yahoo's last price and its time?
+// Prints counts and clock times only: no price, and no share's own result (this repository and its logs are public).
+// usage: deno run --allow-read --allow-net=query1.finance.yahoo.com research/dev25-live.ts DIR OUT.json
+//   DIR, OUT.json  Yahoo's answers as ma25dev-fetch.py kept them, and the trades ma25dev.py found in them
+import { dayBars, dev25Read, dev25Walk, tokyoDay, tokyoDayOver, type Dev25Read } from "../supabase/functions/_shared/dev25.ts";
+import { yahooDays, yahooDaysUrl } from "../supabase/functions/live-chart/days.ts";
+import { parseYahooChart, yahooChartUrl, YAHOO_HEADERS } from "../supabase/functions/live-chart/stocks.ts";
+
+const END = "2026-12-24"; // the study's last day
+const [dir, out] = Deno.args;
+const names = [...Deno.readDirSync(dir)].map((f) => f.name.replace(/\.json$/, "")).filter((n) => n.endsWith(".T")).sort();
+let bad = 0;
+
+// 1. trade for trade
+{
+  type Row = (string | number | boolean | null)[];
+  const theirs = JSON.parse(Deno.readTextFileSync(out)) as { shares: { id: string; bars: number; rows: Row[] }[] };
+  const same = (a: number, b: number) => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b));
+  let [shares, trades, held, odd, differ] = [0, 0, 0, 0, 0];
+  for (const s of theirs.shares.filter((x) => x.id.endsWith(".T"))) {
+    const read = yahooDays(JSON.parse(Deno.readTextFileSync(`${dir}/${s.id}.json`)));
+    const bars = dayBars(read?.rows ?? []).filter((b) => b.day <= END);
+    const mine = dev25Walk(bars).trades;
+    const rows = s.rows.filter((r) => r[0] === "wait");
+    const last = bars[bars.length - 1];
+    shares++;
+    trades += rows.length;
+    held += mine.filter((m) => m.sold === null).length;
+    odd += mine.filter((m) => m.odd !== null).length;
+    const ok = bars.length === s.bars && rows.length === mine.length && rows.every((r, k) => {
+      const m = mine[k];
+      const price = m.price ?? last.close;
+      return r[2] === m.bought && r[3] === (m.sold ?? last.day) && same(r[4] as number, m.paid) && same(r[5] as number, price) && same(r[6] as number, price / m.paid - 1) &&
+        r[7] === m.days && same(r[8] as number, m.low / m.paid - 1) && r[9] === (m.sold === null) && (r[10] !== "") === (m.odd !== null) && /[qs]/.test(String(r[14] ?? "")) === m.thin;
+    });
+    if (!ok) differ++;
+  }
+  bad += differ;
+  console.log(`1. the app's rule beside the study's program, up to ${END}: ${shares} Tokyo shares, ${trades} trades (${held} still held, ${odd} with a jump): ${differ} shares differ`);
+}
+
+// 2. and 3., on answers asked for now, as the function asks
+const count = (m: Map<string, number>, k: string) => m.set(k, (m.get(k) ?? 0) + 1);
+const said = (m: Map<string, number>, most = 12) => [...m].sort((a, b) => b[1] - a[1]).slice(0, most).map(([k, n]) => `${k}: ${n}`).join("; ") + (m.size > most ? `; ${m.size - most} other kinds` : "");
+const ask = async (url: string): Promise<{ body: unknown; kb: number; ms: number } | null> => {
+  for (let k = 0; k < 3; k++) {
+    try {
+      const t = performance.now();
+      const r = await fetch(url, { headers: YAHOO_HEADERS, signal: AbortSignal.timeout(20_000) });
+      const text = await r.text();
+      if (r.ok) return { body: JSON.parse(text), kb: text.length / 1024, ms: performance.now() - t };
+    } catch { /* again */ }
+    await new Promise((f) => setTimeout(f, 3_000 * (k + 1)));
+  }
+  return null;
+};
+const clock = (ms: number) => new Date(ms + 9 * 3_600_000).toISOString().slice(11, 16);
+const middle = (v: number[], at: number) => [...v].sort((a, b) => a - b)[Math.min(v.length - 1, Math.floor(v.length * at))];
+const [candles, rowsOff, where, priced, closeIs, over, stamps, twice, holes, state, lists] = Array.from({ length: 11 }, () => new Map<string, number>());
+const kbs: number[] = [], mss: number[] = [];
+let [asked, none] = [0, 0];
+const one = async (symbol: string) => {
+  const nowMs = Date.now();
+  const long = await ask(yahooDaysUrl(symbol, nowMs));
+  await new Promise((f) => setTimeout(f, 300));
+  const short = await ask(yahooChartUrl(symbol, "1day"));
+  await new Promise((f) => setTimeout(f, 300));
+  if (!long || !short) {
+    none++;
+    return;
+  }
+  asked++;
+  kbs.push(long.kb);
+  mss.push(long.ms);
+  // the chart's candles: the newest 800 of either answer
+  const [a, b] = [long, short].map((x) => parseYahooChart(symbol, x.body, "1day", nowMs)?.bars.slice(-800) ?? []);
+  const [ja, jb] = [a, b].map((x) => new Map(x.map((c) => [c.datetime, JSON.stringify(c)])));
+  const off = [...new Set([...ja.keys(), ...jb.keys()])].filter((d) => ja.get(d) !== jb.get(d));
+  count(candles, off.length === 0 ? "the same" : "not the same");
+  for (const d of off) count(rowsOff, !ja.has(d) ? "a day only in the ten years" : !jb.has(d) ? "a day only in the long answer" : d === a[a.length - 1]?.datetime ? "the newest day's numbers" : "an older day's numbers");
+  if (off.length > 0) count(where, off.length > 20 ? "over 20 days" : `${off.length} days`);
+  // the newest day, by Yahoo's last price
+  const days = yahooDays(long.body);
+  if (!days) return count(state, "not days");
+  const rows = dayBars(days.rows);
+  const last = rows[rows.length - 1];
+  const p = days.priced;
+  if (last && p.at !== null) {
+    count(priced, `${tokyoDay(p.at) === last.day ? "the newest row's day" : tokyoDay(p.at) < last.day ? "a day before the newest row's" : "a day after the newest row's"} ${clock(p.at)}`);
+    count(closeIs, p.price === null ? "no price" : Math.abs(last.close / p.price - 1) < 1e-5 ? "the row's close" : "another");
+    // as if read at 16:00 in Japan on that very day
+    const o = tokyoDayOver(last.day, last.close, Date.parse(`${last.day}T16:00:00+09:00`), p);
+    count(over, o.over ? "known as over by its last price" : "not known before 16:30");
+  } else count(priced, "no time of a last price");
+  const raw = days.rows;
+  count(twice, new Set(raw.map((x) => x.day)).size === raw.length ? "each day once" : raw[raw.length - 1].day === raw[raw.length - 2]?.day ? "the newest day twice" : "an older day twice");
+  count(holes, raw.length === 0 ? "none at all" : raw[raw.length - 1].close === null ? "the newest row without a price" : raw.some((x) => x.close === null) ? "older rows without a price" : "none");
+  const ts = ((long.body as { chart: { result: { timestamp: number[] }[] } }).chart.result[0].timestamp ?? []) as number[];
+  count(stamps, clock(ts[ts.length - 1] * 1000));
+  const r = dev25Read(raw, nowMs, p, false, 121);
+  if (!r) return count(state, "none");
+  const held = (x: Dev25Read) => x.trades.length > 0 && x.trades[x.trades.length - 1].sold === null;
+  count(state, `${r.today === null ? "all days judged" : "a day trading"}${r.missing === null ? "" : ", a day missing"}${r.sure ? "" : ", by the clock"}${r.order ? `, ${r.order.side} due` : ""}${held(r) ? ", held" : ""}${r.next?.odd ? ", a jump in the 25 days" : ""}`);
+  // counted on ten years only: would the list be another?
+  const ten = yahooDays(short.body);
+  const c = ten ? dev25Read(ten.rows, nowMs, ten.priced, true, 121) : null;
+  const list = (x: Dev25Read | null) => JSON.stringify(x?.trades.map((t) => [t.bought, t.sold]));
+  count(lists, list(c) === list(r) ? "the same" : held(r) && !(c && held(c)) ? "another, and one still held is missing" : "another");
+};
+const queue = [...names];
+await Promise.all(Array.from({ length: 4 }, async () => {
+  for (let s = queue.shift(); s !== undefined; s = queue.shift()) await one(s);
+}));
+console.log(`asked for now (${new Date().toISOString().slice(0, 16)} UTC): ${asked} Tokyo shares answered, ${none} did not`);
+console.log(`   the long answer: ${Math.round(middle(kbs, 0.5))} KB and ${Math.round(middle(mss, 0.5))} ms in the middle, ${Math.round(middle(kbs, 1))} KB and ${Math.round(middle(mss, 1))} ms at most`);
+console.log(`2. the chart's 800 newest candles in the long answer and in the ten years: ${said(candles)}`);
+if (rowsOff.size) console.log(`   the days that differ: ${said(rowsOff)}; by share: ${said(where)}`);
+console.log(`   the list of past signals, counted on ten years only: ${said(lists)}`);
+console.log(`3. Yahoo's last price is of (Japan): ${said(priced, 25)}`);
+console.log(`   it is: ${said(closeIs)}`);
+console.log(`   the newest day, had it been read at 16:00 that day: ${said(over)}`);
+console.log(`   the stamp of the newest row (Japan): ${said(stamps)}; days: ${said(twice)}; rows without prices: ${said(holes)}`);
+console.log(`   what the app would say now: ${said(state, 20)}`);
+if (none > asked / 10) console.log("too few answers to say anything");
+if (bad > 0 || none > asked / 10) Deno.exit(1);

@@ -43,3 +43,20 @@ export const placeEdgeLabels = (
   }
   return out;
 };
+
+// docs §8.172: of some places for a label, the first that covers none of the
+// boxes there, else the one that covers the least of them (a pixel kept clear)
+export interface LabelBox { left: number; top: number; w: number; h: number }
+export const clearest = <T extends LabelBox>(places: ReadonlyArray<T>, boxes: ReadonlyArray<LabelBox>): T => {
+  const cover = (a: LabelBox, b: LabelBox): number =>
+    Math.max(0, Math.min(a.left + a.w, b.left + b.w) - Math.max(a.left, b.left) + 1) *
+    Math.max(0, Math.min(a.top + a.h, b.top + b.h) - Math.max(a.top, b.top) + 1);
+  let best = places[0];
+  let least = Infinity;
+  for (const p of places) {
+    const c = boxes.reduce((sum, b) => sum + cover(p, b), 0);
+    if (c < least) [best, least] = [p, c];
+    if (least === 0) break;
+  }
+  return best;
+};

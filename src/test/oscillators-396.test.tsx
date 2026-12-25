@@ -144,9 +144,13 @@ describe("#396 on the chart", () => {
     expect(screen.getByTestId("chart-willr-tag").textContent).toBe(last(williamsR(c)).toFixed(2));
     expect(screen.getByTestId("chart-madev-tag").textContent).toBe(last(maDeviation(c)).toFixed(3));
     // each note says it is shown only, and not tested on past data
-    for (const id of ["chart-cci-legend", "chart-willr-legend", "chart-madev-legend"]) {
+    for (const id of ["chart-cci-legend", "chart-willr-legend"]) {
       expect(screen.getByTestId(id).textContent).toContain("表示のみで、サインの判定には使っていません。過去のデータでの検証はしていません。");
     }
+    // the deviation rate's: the one use counted since (docs §8.171, the owner's 25-day method), and nothing else
+    const madev = screen.getByTestId("chart-madev-legend").textContent!;
+    expect(madev).toContain("表示のみで、サインの判定には使っていません。過去のデータで数えたのは、日足で平均から大きく下がった時に買い、平均に戻ったら売る形だけです（株と、FX の6ペアと金）。");
+    expect(madev).toContain("ほかの使い方と時間足は検証していません。");
     // switched off again
     fireEvent.click(screen.getByTestId("chart-toggle-cci"));
     expect(screen.queryByTestId("chart-cci")).toBeNull();
@@ -178,9 +182,13 @@ describe("#396 on the chart", () => {
     expect(screen.getByTestId("chart-overlay-name-maDev").textContent).toBe("MA deviation SMA 25");
     expect(screen.getByTestId("chart-willr-legend").textContent).toContain("Above −20 is commonly read as overbought");
     expect(screen.getByTestId("chart-madev-legend").textContent).toContain("no fixed lines are drawn");
-    for (const id of ["chart-cci-legend", "chart-willr-legend", "chart-madev-legend"]) {
+    for (const id of ["chart-cci-legend", "chart-willr-legend"]) {
       expect(screen.getByTestId(id).textContent).toContain("Shown only: no signal is judged on it. Not tested on past data.");
     }
+    expect(screen.getByTestId("chart-madev-legend").textContent).toContain(
+      "Shown only: no signal is judged on it. On past data only one use has been counted: on daily bars, buying far under the average and selling back at it (shares, six FX pairs and gold).",
+    );
+    expect(screen.getByTestId("chart-madev-legend").textContent).toContain("No other use or timeframe has been tested.");
     expect(screen.getByTestId("chart-madev-reading").textContent).toMatch(/^MA deviation SMA 25 -?\d+\.\d{3}%$/);
   });
 });

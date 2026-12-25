@@ -318,6 +318,8 @@ describe("#389 the live chart with shares", () => {
     await waitFor(() => expect(screen.getByTestId("live-note").textContent).toContain("Yahoo Finance"));
     expect(screen.getByTestId("live-note").textContent).toContain("日本株の値段は、実際より約15分遅れています（2026-11-06 に測りました）。");
     expect(screen.getByTestId("live-note").textContent).toContain("「株の MACD」で選べます");
+    // docs §8.172: the one mark counted on past share prices is named, the others are said not to be
+    expect(screen.getByTestId("live-note").textContent).toContain("いまの決まりのまま株の過去の値動きで数えたのは「25日平均−20%の線と合図」（東証の株の日足）だけです。ほかは、株で成績を確かめていません。");
     expect(screen.getByTestId("live-note").textContent).not.toContain("株のメール通知は、まだありません");
   });
 

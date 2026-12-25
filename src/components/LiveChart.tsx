@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Check, LayoutGrid, LineChart, Radio } from "lucide-react";
 import PriceChart, { type FullscreenMenu } from "./PriceChart";
+import Dev25Panel from "./Dev25Panel";
 import { useLocale, useT } from "@/lib/i18n";
 import { isGoldPair, parseUtcCandleTime, priceDecimals, toPips } from "@/lib/candleTime";
 import { type ChartPrefs, getChartPrefs, setChartPrefs, useChartPrefs } from "@/lib/chartPrefs";
 import { maNeedsDeep } from "@/lib/emaLines";
 import { SWEEPX } from "@/lib/sweepCross";
 import { EMA_RETURN } from "@/lib/emaReturn";
+import { dev25Late, isDev25Chart, isDev25Share, tokyoDay } from "@/lib/dev25";
 import type { NumericCandle } from "@/lib/types";
 import {
   INTERVAL_STEP_MS,
@@ -227,6 +229,9 @@ const LiveChart = ({
   }, [liveKey]);
   const [read, setRead] = useState<LiveRead | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // docs §8.172: counted, so that a second failure of the same name is tried
+  // again too (the chart stopped asking after two in a row)
+  const [failures, setFailures] = useState(0);
   const [reopens, setReopens] = useState<string | null>(null);
   const [ticks, setTicks] = useState<Record<string, Tick>>({});
   // #153: the row's chosen pair kept in sight; #154: again once the prices
@@ -263,6 +268,7 @@ const LiveChart = ({
     } catch (err) {
       if (current.current.pair !== p || current.current.interval !== iv) return;
       setError(err instanceof Error ? err.message : "error");
+      setFailures((n) => n + 1);
       if (err instanceof LiveChartError) setReopens(err.reopens);
     }
   }, [loadBars, l, maMode]);
@@ -275,22 +281,33 @@ const LiveChart = ({
     void load(pair, interval);
   }, [pair, interval, load]);
 
+  // docs §8.172: a Tokyo share's day is judged for the 25-day-average method
+  // once its 15:30 close is in Yahoo's answer — hours before the day's bar
+  // closes for the chart (09:00 the next morning) — so the function says when
+  // to ask again
+  const askAt = read?.dev25?.ask_at ? Date.parse(read.dev25.ask_at) : null;
   useEffect(() => {
-    if (!read?.nextClose) return;
-    const due = Date.parse(read.nextClose) + AFTER_CLOSE_MS - Date.now();
-    // a close already past means no bar is forming (the market is shut):
-    // look again once a minute, not every few seconds
-    const wait = due <= 0 ? RETRY_MS : Math.min(Math.max(due, 5_000), 3_600_000);
+    if (!read?.nextClose && askAt === null) return;
+    const waitFor = (at: number) => {
+      const due = at - Date.now();
+      // a close already past means no bar is forming (the market is shut):
+      // look again once a minute, not every few seconds
+      return due <= 0 ? RETRY_MS : Math.min(Math.max(due, 5_000), 3_600_000);
+    };
+    const wait = Math.min(
+      ...(read?.nextClose ? [waitFor(Date.parse(read.nextClose) + AFTER_CLOSE_MS)] : []),
+      ...(askAt !== null ? [waitFor(askAt)] : []),
+    );
     const id = window.setTimeout(() => void load(pair, interval), wait);
     return () => window.clearTimeout(id);
-  }, [read, pair, interval, load]);
+  }, [read, askAt, pair, interval, load]);
 
   // A read that failed is tried again, once a minute
   useEffect(() => {
     if (!error) return;
     const id = window.setTimeout(() => void load(pair, interval), RETRY_MS);
     return () => window.clearTimeout(id);
-  }, [error, pair, interval, load]);
+  }, [error, failures, pair, interval, load]);
 
   // The price, every few seconds while the page is on screen (#154: of the
   // pair on screen too, when the function reads it apart from the others)
@@ -354,13 +371,13 @@ const LiveChart = ({
   // browser may have held the timer while the page was hidden)
   useEffect(() => {
     const onVisible = () => {
-      if (document.visibilityState !== "visible" || !read?.nextClose) return;
-      const due = Date.parse(read.nextClose) + AFTER_CLOSE_MS;
+      if (document.visibilityState !== "visible" || !read) return;
+      const due = Math.min(read.nextClose ? Date.parse(read.nextClose) + AFTER_CLOSE_MS : Infinity, askAt ?? Infinity);
       if (Date.now() >= due && Date.now() - Date.parse(read.at) > AFTER_CLOSE_MS) void load(pair, interval);
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
-  }, [read, pair, interval, load]);
+  }, [read, askAt, pair, interval, load]);
 
   // #124: the closed bars before the chart's, for Zone Shift's 200-bar
   // average — read while it is on, again for another pair or timeframe or
@@ -560,6 +577,12 @@ const LiveChart = ({
     return last === open ? open : null;
   })();
   const tickMs = tick?.time ? Date.parse(tick.time) : tickAt;
+  // docs §8.172: Tokyo's prices come some fifteen minutes late, so when the
+  // market shuts at 15:30 the last ones are still to come: on the chart of the
+  // 25-day-average method the day's candle follows them to the close, and the
+  // price over the chart, the candle and the method's numbers stay one
+  const dev25Day = read?.dev25?.today ?? null;
+  const moves = tick !== null && (tick.open || (dev25Day !== null && tick.time !== null && tokyoDay(Date.parse(tick.time)) === dev25Day));
   // #147: the bars the prices have made on top of the read — the forming
   // bar's high and low kept, the next bar started as soon as its time comes
   // (tickLive, withRead)
@@ -572,9 +595,24 @@ const LiveChart = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [read]);
   useEffect(() => {
-    if (!tick || !tick.open || tickMs === null) return;
+    if (!tick || !moves || tickMs === null) return;
     setLive((prev) => (prev && prev.key === chartKey ? { ...prev, bars: tickLive(prev.bars, tick.mid, tickMs, step, endOf) } : prev));
-  }, [tick, tickMs, chartKey, step, endOf]);
+  }, [tick, moves, tickMs, chartKey, step, endOf]);
+  // ... and when a price is of a day the answer has not got, or of the close it
+  // waits for, the bars are asked for at once, then once a minute, five times
+  // (after that at the time the function says, above)
+  const late = read?.dev25 && tick?.time ? dev25Late(read.dev25, Date.parse(tick.time)) : null;
+  useEffect(() => {
+    if (late === null) return;
+    let left = 5;
+    const ask = () => {
+      if (left-- > 0) void load(pair, interval);
+      else window.clearInterval(id);
+    };
+    const id = window.setInterval(ask, RETRY_MS);
+    ask();
+    return () => window.clearInterval(id);
+  }, [late, pair, interval, load]);
   const shown: LiveBars | null = read ? (live && live.key === chartKey ? live.bars : { candles: read.candles, formingOpen }) : null;
   const candles = shown?.candles ?? [];
   const d = priceDecimals(pair);
@@ -1053,6 +1091,8 @@ const LiveChart = ({
         deepForMa={maDeep}
         maOnly={maMode}
         dow={maMode ? undefined : dowChart}
+        // docs §8.172: the owner's 25-day-average method, of Tokyo's shares
+        dev25={maMode || !isDev25Share(pair) ? undefined : isDev25Chart(pair, interval) ? read?.dev25 ?? null : "elsewhere"}
         indicatorsLocked={!indicatorsAllowed}
         onLockedIndicator={onLockedIndicator}
         fullscreenMenus={{ symbol: symbolMenu, interval: intervalMenu }}
@@ -1120,6 +1160,10 @@ const LiveChart = ({
               </p>
             )}
           </div>
+          {/* docs §8.172 */}
+          {indicatorsAllowed && overlays.dev25 && isDev25Chart(pair, interval) && (
+            <Dev25Panel key={pair} dev25={read.dev25} candles={candles} pricedAt={tick?.time ? Date.parse(tick.time) : null} />
+          )}
           {dowPanel}
           {/* #144: said under the chart, folded */}
           {view === "gainz" && (

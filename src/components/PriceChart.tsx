@@ -43,7 +43,7 @@ import { WVP_DEFAULTS, weightedVolumeProfile } from "@/lib/weightedVolumeProfile
 import { ZS_DEFAULTS, zoneShift } from "@/lib/zoneShift";
 import { MA_DEEP_FROM, MA_DEFAULTS, MA_MAX, MA_PRESETS, MA_SLOTS, MA_TYPES, type MaLine, crossPair, maLabel, maShortfall, maValues, measuredMa } from "@/lib/emaLines";
 import { QT_DEFAULTS, anchoredStart, barStepMs, qTrend, qTrendTrades } from "@/lib/qTrend";
-import { placeEdgeLabels } from "@/lib/edgeLabels";
+import { clearest, placeEdgeLabels } from "@/lib/edgeLabels";
 import { blsh as blshOf, tripleConfirm } from "@/lib/blsh";
 import { ULTRA_COLORS, pctOf, ultra as ultraOf, ultraParamsFor } from "@/lib/ultra";
 import { SWEEPX_MIN_WINDOW, sweepCrossMarks, sweepPip } from "@/lib/sweepCross";
@@ -51,6 +51,7 @@ import { EMA_RETURN_MIN_WINDOW, emaReturnMarks, emaReturnNow, type ErBar } from 
 import { ANALOG, analogForecast } from "@/lib/analogForecast";
 import { SR_ZONES, srZones as srZonesOf } from "@/lib/srZones";
 import { SPIKE, SPIKE_HOUR_MS, spikeChartMarks } from "@/lib/spike";
+import { dev25Draw, gapOf, longDay, underOf, yen, yenLine, yenMean, type Dev25Mark, type Dev25Read } from "@/lib/dev25";
 import { TREND_GUIDE, guideAt, trendGuide as trendGuideOf, type GuideLine } from "@/lib/trendGuide";
 import {
   ADX_COLORS,
@@ -218,6 +219,13 @@ interface Props {
   // swing to the right edge, ① on a first break and 確定 on the second, and
   // the higher ones' key levels and last high and low as dashed lines.
   dow?: { current: DowTf | null; higher: DowTf[]; status: "loading" | "ready" | "error" };
+  // docs §8.172: the owner's 25-day-average method on a Tokyo share's daily
+  // chart, as the live-chart function counts it (src/lib/dev25.ts). Given, it
+  // is listed; drawn: its buy line, its marks, and while a position is held
+  // in the count the mean and the price paid. "elsewhere": a Tokyo share on
+  // another timeframe, null: its daily chart without an answer (both listed,
+  // and say so). Not given (a pair, gold, a US share): not listed.
+  dev25?: Dev25Read | "elsewhere" | null;
   // #140: the indicators are a paid feature — locked, they are listed with a
   // lock instead of an eye, never drawn whatever was saved, and a tap on one
   // calls `onLockedIndicator` (the pricing page). The signals and what they
@@ -233,7 +241,7 @@ interface Props {
 }
 
 // #140: what the lock covers — every indicator added to the chart (#117 on)
-const LOCKED_OVERLAYS = ["kalman", "supertrend", "utBot", "fvgProfile", "zoneShift", "dow", "gainzPro", "ema50", "ema200", "ma3", "qTrend", "qtBlsh", "autoTrend", "maCross", "ichimoku", "ultra", "zlTema", "sweepx", "amdPo3", "emaReturn", "analog", "srZones", "trendGuide", "spike"] as const;
+const LOCKED_OVERLAYS = ["kalman", "supertrend", "utBot", "fvgProfile", "zoneShift", "dow", "gainzPro", "ema50", "ema200", "ma3", "qTrend", "qtBlsh", "autoTrend", "maCross", "ichimoku", "ultra", "zlTema", "sweepx", "amdPo3", "emaReturn", "analog", "srZones", "trendGuide", "spike", "dev25"] as const;
 // (2026-12-17: the volume pane too, an indicator added to the chart as #396's
 // strips were)
 const LOCKED_KEYS = new Set<string>([...LOCKED_OVERLAYS, "stoch", "pctB", "rci", "cci", "willR", "maDev", "blsh", "macd", "adx", "volume"]);
@@ -317,6 +325,12 @@ const GUIDE_UP = "#047857";
 // #395: the sharp rise's green and the fall's red
 const SPIKE_UP = "#15803D";
 const SPIKE_DOWN = "#DC2626";
+// docs §8.172: the 25-day method's ochre, one for each background — as far
+// from the lines and labels drawn by default as a colour can be there, and
+// readable as print (6:1)
+const DEV25_COLORS = { dark: "#A0943C", light: "#7D5E07" };
+// the candles keep at least this part of the height with its line in the scale
+const DEV25_SHARE = 0.5;
 // #393: the horizontal zones' blue
 const SR_BLUE = "#2563EB";
 
@@ -406,7 +420,7 @@ const PriceChart = ({
   candles, entry, stopLoss, takeProfits = [], pair, markers = [], heading, subtitle,
   overlays = [], band = null, marks = [], lines = [], rsi, sar, sarBelow, gaStyle = "outline", signalLegend,
   positions = false, sarStyle = "dots", interactive = true, fullscreenMenus, fullscreenStatus, seriesKey, emptyText,
-  formingLast = false, unjudged = 0, signalName, zoneShiftHistory, deepHistory, deepForMa = false, maOnly = false, dow, indicatorsLocked = false, onLockedIndicator,
+  formingLast = false, unjudged = 0, signalName, zoneShiftHistory, deepHistory, deepForMa = false, maOnly = false, dow, dev25, indicatorsLocked = false, onLockedIndicator,
   landscapeFullscreen = false, drawable = false,
 }: Props) => {
   // #149: the newest candles left out of every indicator's judging
@@ -1119,6 +1133,12 @@ const PriceChart = ({
     () => (ov.spike && hourly ? spikeChartMarks(maPast ?? [], candles) : null),
     [ov.spike, hourly, maPast, candles],
   );
+  // docs §8.172: the 25-day method, placed on the candles by their days
+  const dev = useMemo(
+    () => (ov.dev25 && dev25 && dev25 !== "elsewhere" && candles.length > 0 ? dev25Draw(dev25, candles) : null),
+    [ov.dev25, dev25, candles],
+  );
+  const devColor = DEV25_COLORS[prefs.theme === "light" ? "light" : "dark"];
   // #160: room for bars past the newest one, dragged into view
   const ahead = interactive ? aheadOf(n, view) : 0;
 
@@ -1266,6 +1286,25 @@ const PriceChart = ({
         max = Math.max(max, af.f.up[h]);
       }
     }
+    // docs §8.172: the 25-day method's buy line, on the whole chart (zoomed
+    // in or moved, the scale is the candles' own) and while the candles keep
+    // half the height with it in. By the closed candles alone, so that the
+    // price moving never switches it in and out; out, its name points to it
+    if (dev && view === null) {
+      let [cLo, cHi, lLo, lHi] = [Infinity, -Infinity, Infinity, -Infinity];
+      for (let i = from; i < Math.min(to, candles.length - tail); i++) {
+        cLo = Math.min(cLo, candles[i].low);
+        cHi = Math.max(cHi, candles[i].high);
+        lLo = Math.min(lLo, dev.line[i] ?? Infinity);
+        lHi = Math.max(lHi, dev.line[i] ?? -Infinity);
+      }
+      if (cHi - cLo >= DEV25_SHARE * (Math.max(cHi, lHi) - Math.min(cLo, lLo))) {
+        for (let i = from; i < to; i++) {
+          min = Math.min(min, dev.line[i] ?? Infinity);
+          max = Math.max(max, dev.line[i] ?? -Infinity);
+        }
+      }
+    }
     // #291: the video's way's boxes are not in it either, as the levels
     // above: its 20 pips are half the price of a yen pair priced under a yen
     // (HUF/JPY), and every candle would be a flat line. A box reaching past
@@ -1278,7 +1317,8 @@ const PriceChart = ({
     const erInView = er !== null && er.marks.some((m) => m.at >= from && m.at < to);
     // #395: and the sharp rises' and falls' words, above the high (below the low)
     const spikeInView = spikes !== null && spikes.some((m) => m.i >= from && m.i < to);
-    let pad = (max - min) * (marks.length > 0 || sweepInView || erInView || spikeInView ? 0.16 : 0.06) || Math.abs(max) * 0.001 || 1;
+    const devInView = dev !== null && dev.marks.some((m) => m.i >= from && m.i < to);
+    let pad = (max - min) * (marks.length > 0 || sweepInView || erInView || spikeInView || devInView ? 0.16 : 0.06) || Math.abs(max) * 0.001 || 1;
     // #395: and at least what they take in pixels — the triangle 3 and 5 font
     // units off the bar, a gap of 2, the words, and 2 more below a fall's —
     // which a short plot (full screen with its strips) has less of
@@ -1311,7 +1351,7 @@ const PriceChart = ({
     const x = (i: number) => PAD_LEFT + slot * (i - from) + slot / 2;
 
     return { min, max, y, x, slot, bodyW, plotW, barsW };
-  }, [candles, levels, W, H, PAD_RIGHT, sar, marks.length, from, to, ahead, interactive, view, showSarDots, showSarCloud, emas, zlt, priceZoom, ulGap, sweepMarks, er, amdGap, rightAhead, af, spikes, full, narrow]);
+  }, [candles, levels, W, H, PAD_RIGHT, sar, marks.length, from, to, ahead, interactive, view, showSarDots, showSarCloud, emas, zlt, priceZoom, ulGap, sweepMarks, er, amdGap, rightAhead, af, spikes, dev, tail, full, narrow]);
 
   // #160: the drawings where they land now — the pair's, with the one being
   // moved as it is (none while hidden) — and the one being put down
@@ -1677,6 +1717,8 @@ const PriceChart = ({
       hourly,
       zoneShiftHistory === undefined && deepHistory === undefined ? null : maPast !== null && maPast.length > 0 ? "ready" : zoneShiftHistory?.status ?? deepHistory?.status ?? null,
     ),
+    // docs §8.172
+    dev25: dev25 === undefined ? undefined : `${dev25 === "elsewhere" ? t.chart.dev25.elsewhere : dev25 === null ? t.chart.dev25.unread : ""}${t.chart.dev25.note}`,
     maCross: t.chart.maCrossNote(crossNames[0], crossNames[1], !pair2, !!pair2?.samePeriod),
     ichimoku: t.chart.ichimokuNote,
     macd: t.chart.macd.note,
@@ -1736,6 +1778,8 @@ const PriceChart = ({
     { key: "emaReturn", group: "signals" as const, name: t.chart.overlayNames.emaReturn, on: ov.emaReturn, toggle: flip("emaReturn") },
     // #395: a sharp rise or fall of the 1-hour bar
     { key: "spike", group: "signals" as const, name: t.chart.overlayNames.spike, on: ov.spike, toggle: flip("spike") },
+    // docs §8.172: the owner's 25-day-average method (Tokyo shares)
+    ...(dev25 !== undefined ? [{ key: "dev25", group: "signals" as const, name: t.chart.overlayNames.dev25, on: ov.dev25, toggle: flip("dev25"), swatch: devColor }] : []),
     // #392: the owner's video's similar-past forecast
     { key: "analog", group: "signals" as const, name: t.chart.overlayNames.analog, on: ov.analog, toggle: flip("analog") },
     // #291: the owner's video's way (the moving averages' chart only, below)
@@ -2384,11 +2428,11 @@ const PriceChart = ({
   // forming bar), kept inside the bars' part of the plot. The guide's and the
   // bands' labels avoid them (below)
   const spikeFsz = (narrow ? 7 : 8) * fs;
-  const spikeW = (text: string) =>
+  const spikeW = (text: string, size = spikeFsz) =>
     [...text].reduce((a, ch) => {
       const c = ch.codePointAt(0) ?? 0;
       return a + ((c >= 0x3000 && c <= 0x9fff) || (c >= 0xff00 && c <= 0xffef) ? 1 : c === 0x20 ? 0.32 : 0.66);
-    }, 0) * spikeFsz;
+    }, 0) * size;
   const spikeLabels = (spikes ?? []).filter((m) => onScreen(m.i)).flatMap((m) => {
     const c = candles[m.i];
     const forming = formingLast && m.i === n - 1;
@@ -2511,6 +2555,125 @@ const PriceChart = ({
       boxAt.set(n, spot);
     }
   }
+
+  // docs §8.172: the 25-day method's marks — under the candle for a buy signal,
+  // over it for the rest — and its lines' names, placed after every other
+  // label, which stay where they are without them, and kept inside the plot
+  const devFsz = (narrow ? 7.5 : 8.5) * fs;
+  const devTitle = (m: Dev25Mark) => {
+    const w = t.chart.dev25.markTitles;
+    const [d, close, avg, paid] = [longDay(m.at.day), yen(m.at.close), yenMean(m.at.mean), m.paid === null ? "—" : yen(m.paid)];
+    if (m.kind === "buy") return w.buy(d, close, avg, underOf(m.at));
+    if (m.kind === "odd") return w.odd(d);
+    if (m.kind === "back") return w.back(d, close, paid);
+    if (m.kind === "sell") return w.sell(d, close, avg, paid);
+    if (m.kind === "kept") return w.kept(longDay(m.day), m.open === null ? "—" : yen(m.open), paid);
+    return w.passed(d);
+  };
+  const { devLabels, devSpots, devNames } = (() => {
+    const labels = (dev?.marks ?? []).filter((m) => onScreen(m.i)).map((m) => {
+      const text = t.chart.dev25.marks[m.kind];
+      const w = spikeW(text, devFsz) + 8 * fs;
+      return {
+        key: m.key, kind: m.kind, text, title: devTitle(m), cx: x(m.i), w, h: devFsz + 6 * fs, off: 7 * fs,
+        buy: m.kind === "buy" || m.kind === "odd" || m.kind === "passed",
+        x: Math.max(PAD_LEFT + w / 2 + 1, Math.min(PAD_LEFT + barsW - w / 2 - 1, x(m.i))),
+        highY: y(candles[m.i].high),
+        lowY: y(candles[m.i].low),
+      };
+    });
+    const names: Array<{ key: string; text: string; x: number; y: number; w: number }> = [];
+    if (!dev) return { devLabels: labels, devSpots: new Map<string, { top: number; under: boolean }>(), devNames: names };
+    const boxes = [
+      ...qtLabels.map((l) => ({ left: l.x - l.w / 2, top: qtPlaced.get(l.key)!.top, w: l.w, h: l.h })),
+      ...flagLayout.map((o) => ({ ...o, h: labelH })),
+      ...[...boxAt.values()].map((o) => ({ ...o, w: boxW, h: boxH })),
+      ...[ulBox, qtBox].flatMap((box) => (box?.tags ?? []).map((g) => ({ left: box!.x1 - ulTagW(g.label), top: g.cy - tagH / 2, w: ulTagW(g.label), h: tagH }))),
+      ...spikeLabels.map((sp) => ({ left: sp.tx, top: sp.ty - spikeFsz * 0.8, w: sp.w, h: spikeFsz * 1.05 })),
+      ...(["up", "down"] as const).flatMap((k) => {
+        const l = autoLines?.[k];
+        if (!l || l.brokenAt === null || !onScreen(l.brokenAt)) return [];
+        const size = (narrow ? 7 : 8) * fs;
+        const w = spikeW(t.chart.trendBreak[k], size);
+        return [{ left: x(l.brokenAt) - w / 2, top: y(lineAt(l, l.brokenAt)) + (k === "up" ? size + 4 : -4) - size * 0.8, w, h: size * 1.05 }];
+      }),
+    ];
+    // (a mark on its own side of the candle, up to four rows out, else on the
+    // other side; one that covers a label a little stays by its candle)
+    const spots = new Map<string, { top: number; under: boolean }>();
+    for (const l of labels) {
+      const side = (under: boolean, rows: number) => Array.from({ length: rows }, (_, k) => ({
+        left: l.x - l.w / 2,
+        top: Math.min(Math.max(under ? l.lowY + l.off + k * (l.h + 2) : l.highY - l.off - l.h - k * (l.h + 2), plotTop), plotBottom - l.h),
+        w: l.w,
+        h: l.h,
+        under,
+      }));
+      const fits = l.buy ? l.lowY + l.off + l.h <= plotBottom : l.highY - l.off - l.h >= plotTop;
+      const own = fits ? l.buy : !l.buy;
+      const box = clearest([...side(own, 4), ...side(!own, 2)], boxes);
+      boxes.push(box);
+      spots.set(l.key, box);
+    }
+
+    // the names, each beside its line: at the first of its places clear of the
+    // labels, else where it covers the least of them
+    const [xMin, xMax] = [PAD_LEFT + 2 * fs, PAD_LEFT + barsW - 2 * fs];
+    const rise = devFsz * 0.85;
+    const put = (key: string, text: string, at: Array<[number, number]>) => {
+      if (at.length === 0) return;
+      const w = spikeW(text, devFsz);
+      const box = clearest(at.map(([left, base]) => ({
+        left: Math.max(xMin, Math.min(xMax - w, left)),
+        top: Math.max(plotTop, Math.min(plotBottom - 2 * fs - rise, base - rise)),
+        w,
+        h: devFsz * 1.1,
+      })), boxes);
+      boxes.push(box);
+      names.push({ key, text, x: box.left, y: box.top + rise, w });
+    };
+    // from the line's right end back along it, over it or under it where it
+    // runs there (and only where it is on the scale)
+    const along = (values: ReadonlyArray<number | null>, end: number, w: number, over: boolean) => {
+      const out: Array<[number, number]> = [];
+      const step = x(1) - x(0);
+      for (let right = x(end); right - w >= xMin; right -= w * 0.7) {
+        const ys: number[] = [];
+        for (let i = end; i >= from && x(i) > right - w - step; i--) {
+          const v = values[i];
+          if (x(i) >= right + step) continue;
+          ys.push(v !== null && inDomain(v) ? y(v) : NaN);
+        }
+        if (ys.length === 0 || ys.some(Number.isNaN)) continue;
+        const rows: Array<[number, number]> = [[right - w, Math.min(...ys) - 4 * fs], [right - w, Math.max(...ys) + devFsz + 3 * fs]];
+        out.push(...(over ? rows : rows.reverse()));
+      }
+      return out;
+    };
+    const end = Math.min(to, n) - 1;
+    const line = dev.line[end] ?? null;
+    if (line !== null && end === n - 1 && !inDomain(line)) {
+      // the newest candle's line off the scale: said at the edge it is beyond
+      const up = line > geometry.max;
+      const text = `${up ? "↑" : "↓"} ${t.chart.dev25.line}`;
+      const w = spikeW(text, devFsz);
+      put("line", text, [0, 1, 2, 3, 4, 5].map((k) => [xMax - w - k * w * 0.7, up ? plotTop + devFsz : plotBottom - 2 * fs]));
+    } else if (line !== null) put("line", t.chart.dev25.line, along(dev.line, end, spikeW(t.chart.dev25.line, devFsz), candles[end].close < line));
+    let last = end;
+    while (last > from && dev.mean[last] === null) last--;
+    const mean = dev.mean[last] ?? null;
+    if (mean !== null) put("mean", t.chart.dev25.meanName, along(dev.mean, last, spikeW(t.chart.dev25.meanName, devFsz), candles[last].close <= mean));
+    for (const p of dev.paid) {
+      if (p.to < from || p.from >= to || !inDomain(p.price)) continue;
+      const text = t.chart.dev25.paid(yen(p.price));
+      const [left, w] = [Math.max(xMin, x(Math.max(p.from, from))), spikeW(text, devFsz)];
+      const right = p.open ? xMax : Math.max(left + w, x(Math.min(p.to, to - 1)));
+      const at: Array<[number, number]> = [];
+      for (let k = left; at.length === 0 || k + w <= right; k += w * 0.35) at.push([k, y(p.price) - 4 * fs], [k, y(p.price) + devFsz + 3 * fs]);
+      put(`paid-${p.from}`, text, at);
+    }
+    return { devLabels: labels, devSpots: spots, devNames: names };
+  })();
 
   // #115: the position each of the newest few signals opened, from the bar
   // it fired on to the bar that settled it — the 48th bar when neither level
@@ -3137,6 +3300,12 @@ const PriceChart = ({
           {noteOf.spike}
         </p>
       )}
+      {/* docs §8.172 */}
+      {ov.dev25 && dev25 !== undefined && (
+        <p className="px-1 pb-1 text-[9px] text-muted-foreground" data-testid="chart-dev25-legend">
+          {dev25 === "elsewhere" ? t.chart.dev25.elsewhere : dev25 === null ? t.chart.dev25.unread : noteOf.dev25}
+        </p>
+      )}
       {/* #394 */}
       {ov.trendGuide && (
         <p className="px-1 pb-1 text-[9px] text-muted-foreground" data-testid="chart-trendguide-legend">
@@ -3441,7 +3610,22 @@ const PriceChart = ({
     : null;
   // #150: where the close stands against Ichimoku's cloud, at the same bar
   const ichiSide = ichi && candles[legendAt] ? cloudSide(candles[legendAt].close, ichi.spanA[legendAt] ?? null, ichi.spanB[legendAt] ?? null) : null;
-  const overlayLegend = emas || legendNames.length > 0 || ohlcLine || ichiSide ? (
+  // docs §8.172: the 25-day method's buy line there — on the newest candle with
+  // how far the price now has to go to it, or why that is not said — and the
+  // mean while it is drawn
+  const devRead = (() => {
+    if (!dev || !dev25 || dev25 === "elsewhere") return null;
+    const newest = legendAt === n - 1;
+    const line = newest ? dev.now.line : dev.line[legendAt] ?? null;
+    const mean = dev.mean[legendAt] ?? null;
+    const held = dev25.trades.length > 0 && dev25.trades[dev25.trades.length - 1].sold === null;
+    const state = !newest || held || dev25.order_odd !== null ? null : dev25.order?.side === "buy" ? "signal" as const : dev.now.under ? "under" as const : "gap" as const;
+    return {
+      line: line === null ? `${t.chart.dev25.line} —` : t.chart.dev25.legend(yenLine(line), state, dev.now.gap === null ? "" : gapOf(dev.now.gap)),
+      mean: mean === null ? null : t.chart.dev25.mean(yenMean(mean)),
+    };
+  })();
+  const overlayLegend = emas || legendNames.length > 0 || ohlcLine || ichiSide || devRead ? (
     <div
       className={`pointer-events-none absolute left-1 top-1 z-10 ${ohlcLine ? "max-w-[94%]" : "max-w-[78%]"} rounded bg-background/70 px-1.5 py-0.5 text-[10px] leading-snug`}
       data-testid="chart-overlay-legend"
@@ -3457,6 +3641,12 @@ const PriceChart = ({
               </span>
             );
           })}
+        </div>
+      )}
+      {devRead && (
+        <div className="flex flex-wrap gap-x-2 font-mono" style={{ color: devColor }}>
+          <span data-testid="chart-legend-dev25">{devRead.line}</span>
+          {devRead.mean && <span data-testid="chart-legend-dev25-mean">{devRead.mean}</span>}
         </div>
       )}
       {ichiSide && (
@@ -4566,6 +4756,55 @@ const PriceChart = ({
           );
         })()}
 
+        {/* docs §8.172: the 25-day method — its buy line; from a buy signal to its
+            sale the mean (thin) and, from the day it was bought, the price paid
+            (dashed); the lines' names; and its marks, outlined, each with a
+            pointer to its candle */}
+        {dev && (
+          <g data-testid="chart-dev25">
+            <g clipPath={`url(#${clipId})`}>
+              {([["line", dev.line, 1.8, 1], ["mean", dev.mean, 1, 0.75]] as const).map(([key, values, width, opacity]) => {
+                let d = "";
+                let pen = false;
+                for (let i = Math.max(0, from - 1); i < Math.min(n, to + 1); i++) {
+                  const v = values[i];
+                  if (v !== null) d += `${pen ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)} `;
+                  pen = v !== null;
+                }
+                return d ? <path key={key} d={d} fill="none" stroke={devColor} strokeWidth={width * fs} opacity={opacity} data-testid={`chart-dev25-${key}`} /> : null;
+              })}
+              {dev.paid.filter((p) => p.to >= from && p.from < to).map((p) => (
+                <line
+                  key={p.from}
+                  x1={x(Math.max(p.from, from))} x2={p.open ? PAD_LEFT + barsW : x(Math.min(p.to, to - 1))} y1={y(p.price)} y2={y(p.price)}
+                  stroke={devColor} strokeWidth={1.2 * fs} strokeDasharray={`${6 * fs} ${4 * fs}`} data-testid="chart-dev25-paid"
+                />
+              ))}
+            </g>
+            {devNames.map((d) => (
+              <text
+                key={d.key} x={d.x} y={d.y} fontSize={devFsz} fontWeight="700" fill={devColor}
+                stroke="hsl(var(--background))" strokeWidth={2.5 * fs} strokeLinejoin="round" paintOrder="stroke" data-testid={`chart-dev25-name-${d.key}`}
+              >
+                {d.text}
+              </text>
+            ))}
+            {devLabels.map((l) => {
+              const { top, under } = devSpots.get(l.key)!;
+              const tip = under ? l.lowY + 2 * fs : l.highY - 2 * fs;
+              const base = under ? top : top + l.h;
+              const bx = Math.max(l.x - l.w / 2 + 4 * fs, Math.min(l.x + l.w / 2 - 4 * fs, l.cx));
+              return (
+                <g key={l.key} data-testid={`chart-dev25-mark-${l.kind}`}>
+                  <title>{l.title}</title>
+                  <polygon points={`${l.cx},${tip} ${bx - 3 * fs},${base} ${bx + 3 * fs},${base}`} fill={devColor} />
+                  <rect x={l.x - l.w / 2} y={top} width={l.w} height={l.h} rx={2 * fs} fill="hsl(var(--background))" stroke={devColor} strokeWidth={1.4 * fs} />
+                  <text x={l.x} y={top + l.h / 2 + devFsz * 0.36} fontSize={devFsz} textAnchor="middle" fill="hsl(var(--foreground))" fontWeight="700">{l.text}</text>
+                </g>
+              );
+            })}
+          </g>
+        )}
         {/* #395: the sharp rises and falls of the 1-hour bar, over the candles */}
         {spikeLabels.length > 0 && (
           <g data-testid="chart-spike" clipPath={`url(#${clipId})`}>
@@ -4680,6 +4919,12 @@ const PriceChart = ({
             taken.push({ x0: sp.tx, x1: sp.tx + sp.w, y0: sp.ty - spikeFsz * 0.8, y1: sp.ty + spikeFsz * 0.25, soft: true });
             const [t0, t1] = sp.up ? [sp.tip - sp.tri, sp.tip] : [sp.tip, sp.tip + sp.tri];
             taken.push({ x0: sp.cx - sp.tri, x1: sp.cx + sp.tri, y0: t0, y1: t1, soft: true });
+          }
+          // docs §8.172: the 25-day method's names and marks
+          for (const d of devNames) taken.push({ x0: d.x, x1: d.x + d.w, y0: d.y - devFsz * 0.85, y1: d.y + devFsz * 0.25 });
+          for (const l of devLabels) {
+            const top = devSpots.get(l.key)!.top;
+            taken.push({ x0: l.x - l.w / 2, x1: l.x + l.w / 2, y0: top, y1: top + l.h });
           }
           if (amd)
             for (const lb of amd.labels) {
