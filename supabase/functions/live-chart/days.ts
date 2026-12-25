@@ -53,9 +53,6 @@ export const newestWhole = (body: unknown, oneDay: unknown = null): { body: unkn
   const at = b.ts.flatMap((t, i) => (b.dayOf(t) === day ? [i] : []));
   const has = (q: Rec, i: number) => PRICES.slice(0, 4).every((k) => num((q[k] as unknown[] | undefined)?.[i]) !== null);
   if (at.length === 1 && has(b.q, at[0])) return { body, lacking: false };
-  const newest = b.dayOf(b.ts[b.ts.length - 1]);
-  // (a day before the newest row's that has no row: a gap of Yahoo's, not a day still to come)
-  if (at.length === 0 && newest !== null && newest > day) return { body, lacking: false };
   const o = parts(oneDay);
   const rows = [
     ...at.map((i) => PRICES.map((k) => num((b.q[k] as unknown[] | undefined)?.[i]))),
@@ -67,7 +64,7 @@ export const newestWhole = (body: unknown, oneDay: unknown = null): { body: unkn
   const close = closes[closes.length - 1] ?? price;
   const whole = [open[0], Math.max(...highs, close), Math.min(...lows, close), close, volumes.length ? Math.max(...volumes) : null];
   const kept = b.ts.map((_, i) => i).filter((i) => !at.includes(i));
-  const place = at.length ? kept.filter((i) => i < at[0]).length : kept.length;
+  const place = kept.filter((i) => (b.dayOf(b.ts[i]) ?? "") < day).length;
   const put = (a: unknown, v: unknown): unknown[] => {
     const out: unknown[] = kept.map((i) => (a as unknown[] | undefined)?.[i] ?? null);
     out.splice(place, 0, v);
