@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        until: ["", "2026-12-26T04:00", "2026-12-26T06:00", "2026-12-26T07:30"]
+        until: ["", "2026-12-26T03:00", "2026-12-26T04:00", "2026-12-26T05:00", "2026-12-26T06:00", "2026-12-26T07:00", "2026-12-26T07:50"]
     steps:
       - uses: actions/checkout@v4
       - uses: denoland/setup-deno@v2
