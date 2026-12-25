@@ -1,7 +1,7 @@
 // The same count as ma25dev.py, written apart from it (its header has the rule): from each signal it looks ahead for the
 // way out, where the Python walks day by day with a position. Reads the same files and the Python's trades, and says only
 // whether every trade is the same.
-// usage: deno run --allow-read research/ma25dev-check.ts DIR OUT.json
+// usage: deno run --allow-read research/ma25dev-check.ts DIR OUT.json [DROP]
 type Bar = { d: string; o: number; h: number; l: number; c: number; v: number };
 type Trade = { b: number; s: number; paid: number; sold: number; low: number; open: boolean };
 const END = "2026-12-24";
@@ -27,11 +27,13 @@ const sum = (bars: Bar[], from: number, to: number) => {
   return s;
 };
 
-export const count = (bars: Bar[], touch: boolean, stop: number): Trade[] => {
+export const count = (bars: Bar[], mode: "close" | "touch" | "late", stop: number, drop = 20): Trade[] => {
+  const line = (100 - drop) / 100; // the close against the average at which a buy is due
+  const touch = mode === "touch", late = mode === "late";
   const n = bars.length;
   const mean25 = Array.from({ length: n }, (_, t) => (t < 24 ? NaN : sum(bars, t - 24, t) / 25));
   const before24 = Array.from({ length: n }, (_, t) => (t < 24 ? NaN : sum(bars, t - 24, t - 1)));
-  const under = (t: number) => bars[t].c <= 0.8 * mean25[t] * (1 + A_BIT);
+  const under = (t: number) => bars[t].c <= line * mean25[t] * (1 + A_BIT);
   const list: Trade[] = [];
   for (let t = 25; t < n;) {
     if (under(t - 1)) {
@@ -40,7 +42,7 @@ export const count = (bars: Bar[], touch: boolean, stop: number): Trade[] => {
     }
     let from: number, paid: number;
     if (touch) {
-      const x = (0.8 * before24[t]) / 24.2;
+      const x = (line * before24[t]) / (25 - line);
       if (bars[t].l > x * (1 + A_BIT)) {
         t++;
         continue;
@@ -54,7 +56,7 @@ export const count = (bars: Bar[], touch: boolean, stop: number): Trade[] => {
       }
       from = t + 1;
       if (from >= n) break;
-      paid = bars[from].o;
+      paid = late ? bars[from].c : bars[from].o;
     }
     const cut = stop > 0 ? (paid * (100 - stop)) / 100 : -1;
     // the way out: the day and the price, looked for from the day bought on
@@ -74,16 +76,16 @@ export const count = (bars: Bar[], touch: boolean, stop: number): Trade[] => {
           last = u - 1;
           break;
         }
-      } else if (bars[u].c >= mean25[u] * (1 - A_BIT) && u + 1 < n) {
+      } else if (!(late && u === from) && bars[u].c >= mean25[u] * (1 - A_BIT) && u + 1 < n) {
         out = u + 1;
-        sold = bars[u + 1].o;
-        last = u;
+        sold = late ? bars[out].c : bars[out].o;
+        last = late ? out : u;
         break;
       }
     }
     const isOpen = out === n;
     let low = paid;
-    for (let u = from; u <= last; u++) low = Math.min(low, bars[u].l);
+    for (let u = late ? from + 1 : from; u <= last; u++) low = Math.min(low, bars[u].l);
     if (!isOpen) low = Math.min(low, sold);
     list.push({ b: from, s: isOpen ? n - 1 : out, paid, sold, low: low / paid - 1, open: isOpen });
     // the day sold may give the next signal, at its close; a buy at the price itself waits for the next day
@@ -93,7 +95,7 @@ export const count = (bars: Bar[], touch: boolean, stop: number): Trade[] => {
 };
 
 if (import.meta.main) {
-  const [dir, out] = Deno.args;
+  const [dir, out, only] = Deno.args;
   const theirs = JSON.parse(Deno.readTextFileSync(out)) as { shares: { id: string; bars: number; rows: (string | number | boolean)[][] }[] };
   const same = (a: number, b: number) => Math.abs(a - b) <= 1e-7 * Math.max(1, Math.abs(a), Math.abs(b));
   let trades = 0, wrong = 0, shares = 0;
@@ -117,9 +119,9 @@ if (import.meta.main) {
       if (q < 0.55 || q > 1.8) odd.push(i);
     }
     let k = 0;
-    for (const touch of [false, true]) {
-      for (const stop of [0, 5, 10, 20]) {
-        for (const m of count(bars, touch, stop)) {
+    for (const mode of only ? (["close"] as const) : (["close", "touch", "late"] as const)) {
+      for (const stop of only || mode === "late" ? [0] : [0, 5, 10, 20]) {
+        for (const m of count(bars, mode, stop, only ? Number(only) : 20)) {
           const r = t.rows[k++];
           trades++;
           const days = m.s - m.b;
@@ -135,7 +137,7 @@ if (import.meta.main) {
           }
           const left = odd.some((i) => i >= m.b - 25 && i <= m.s);
           const turn = bars.slice(m.b - 25, m.b).map((x) => x.c * x.v).sort((x, y) => x - y)[12];
-          const ok = r !== undefined && r[0] === (touch ? "touch" : "close") && r[1] === stop && r[2] === bars[m.b].d && r[3] === bars[m.s].d && same(r[4] as number, m.paid) && same(r[5] as number, m.sold) &&
+          const ok = r !== undefined && r[0] === mode && r[1] === stop && r[2] === bars[m.b].d && r[3] === bars[m.s].d && same(r[4] as number, m.paid) && same(r[5] as number, m.sold) &&
             same(r[6] as number, m.sold / m.paid - 1) && r[7] === days && same(r[8] as number, m.low) && r[9] === m.open && r[10] === left && same(r[11] as number, base) && same(r[12] as number, turn);
           if (!ok) wrong++;
         }

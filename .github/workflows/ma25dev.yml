@@ -44,12 +44,26 @@ jobs:
           set -euo pipefail
           python3 -I research/ma25dev.py shuffle $D/a $D/sa 10 11
           python3 -I research/ma25dev.py shuffle $D/b $D/sb 2 12
-          for x in a b sa sb; do
+          python3 -I research/ma25dev.py signs $D/a $D/ga 10 13
+          python3 -I research/ma25dev.py signs $D/b $D/gb 2 14
+          for x in a b sa sb ga gb; do
             python3 -I research/ma25dev.py trades $D/$x $D/$x.json
             deno run --allow-read research/ma25dev-check.ts $D/$x $D/$x.json
+          done
+          python3 -I research/ma25dev.py shuffle $D/fx $D/sfx 30 15
+          python3 -I research/ma25dev.py signs $D/fx $D/gfx 30 16
+          for x in "a 10" "a 15" "a 25" "a 30" "b 10" "b 15" "b 25" "b 30" "sb 10" "sb 15" "sb 25" "sb 30" "fx 5" "sfx 5" "gfx 5"; do
+            set -- $x
+            python3 -I research/ma25dev.py trades $D/$1 $D/$1-$2.json $2
+            deno run --allow-read research/ma25dev-check.ts $D/$1 $D/$1-$2.json $2
           done
       - name: The numbers
         run: |
           set -euo pipefail
-          python3 -I research/ma25dev.py report $D/a.json $D/b.json $D/sa.json $D/sb.json | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 -I research/ma25dev.py report "A, the 22 shares the app lists=$D/a.json" "B, Tokyo shares at random=$D/b.json" \
+            "shuffled A=$D/sa.json" "shuffled B=$D/sb.json" "A, the signs tossed=$D/ga.json" "Random Tokyo shares, the signs tossed=$D/gb.json" | tee -a "$GITHUB_STEP_SUMMARY"
           python3 -I research/ma25dev.py fx $D/fx | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 -I research/ma25dev.py report "FX and gold=$D/fx-5.json" "FX and gold shuffled=$D/sfx-5.json" "FX and gold, the signs tossed=$D/gfx-5.json" \
+            "A, the 22 shares the app lists=$D/a-10.json" "A, the 22 shares the app lists=$D/a-15.json" "A, the 22 shares the app lists=$D/a-25.json" "A, the 22 shares the app lists=$D/a-30.json" \
+            "B, Tokyo shares at random=$D/b-10.json" "B, Tokyo shares at random=$D/b-15.json" "B, Tokyo shares at random=$D/b-25.json" "B, Tokyo shares at random=$D/b-30.json" \
+            "shuffled B=$D/sb-10.json" "shuffled B=$D/sb-15.json" "shuffled B=$D/sb-25.json" "shuffled B=$D/sb-30.json" | tee -a "$GITHUB_STEP_SUMMARY"
