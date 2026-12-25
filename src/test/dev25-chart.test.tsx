@@ -356,8 +356,8 @@ describe("under the chart: what it stands at, and the past signals (Dev25Panel)"
     expect(jumped).not.toContain("—");
     // judged by the clock, for want of the closing price
     expect(said(flat(60, 1000), "16:35", "14:10")).toContain("15:30の値段が届かなかったので、16:30に時刻で区切って判定しました。");
-    // Yahoo has a price of a day it gives no row for
-    expect(said(flat(60, 1000), "10:00", "09:30", { on: dayName(60), pricedOn: dayName(60) })).toContain(`${short(60)} の始値が、まだ届いていません。`);
+    // Yahoo has a price of a day it gives no whole row for
+    expect(said(flat(60, 1000), "10:00", "09:30", { on: dayName(60), pricedOn: dayName(60) })).toContain(`${short(60)} の日足が、まだそろっていません。`);
   });
 
   it("lists every trade with what it made, how deep it went and how long it took; those still held are in the sums", () => {

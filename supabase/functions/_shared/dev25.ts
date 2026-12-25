@@ -208,7 +208,9 @@ export const dev25Walk = (days: ReadonlyArray<Dev25Day>, judged: number = days.l
 //
 // Yahoo's row of a day changes until the closing auction (15:30 in Japan) is in
 // it, and its Tokyo prices come some 15 minutes late (docs §8.141, measured on
-// its shorter bars; its daily row while a session trades has not been looked at).
+// its shorter bars; its daily row while a session trades has not been looked at.
+// At night the row of the day just finished has no close: the live-chart
+// function gives it the last price, days.ts newestWhole).
 // So a day is over once Yahoo's last price is of 15:30 or later AND the row's
 // close is that price; else once the bars were read at 16:30 or later (a share
 // without a trade at the close), which is `sure: false`; and on any later day in
@@ -257,7 +259,7 @@ export interface Dev25Read {
   list_from: string;
   // the day still trading
   today: string | null;
-  // the day of Yahoo's last price, when it gave no row of that day
+  // the day of Yahoo's last price, when it gave no whole row of that day
   missing: string | null;
   // when to ask again: whether `today` is over, or for the missing day
   ask_at: string | null;
@@ -287,10 +289,10 @@ const tenYearsBefore = (day: string): string => `${Number(day.slice(0, 4)) - LIS
 export const dev25Read = (rows: ReadonlyArray<Dev25Row>, readMs: number, priced: Priced, cut: boolean, chartDays: number): Dev25Read | null => {
   const pricedDay = priced.at === null ? null : tokyoDay(priced.at);
   let days = dayBars(rows);
-  // the newest row while Yahoo's last price is of an earlier day (before the
-  // day's first price, or a holiday) is no day yet: its open would carry out an
-  // order nobody could
-  if (pricedDay !== null && days.length > 0 && pricedDay < days[days.length - 1].day) days = days.slice(0, -1);
+  // today's row while Yahoo's last price is of an earlier day (before the day's
+  // first price) is no day yet: its open would carry out an order nobody could.
+  // (A row of a day gone by, on which nothing was traded, is one, as in the study.)
+  if (pricedDay !== null && days.length > 0 && pricedDay < days[days.length - 1].day && days[days.length - 1].day >= tokyoDay(readMs)) days = days.slice(0, -1);
   const n = days.length;
   if (n === 0) return null;
   const newest = days[n - 1];
@@ -304,7 +306,9 @@ export const dev25Read = (rows: ReadonlyArray<Dev25Row>, readMs: number, priced:
   }
   const sig = w.order ? days.findIndex((d) => d.day === w.order!.signal.day) : -1;
   const missing = pricedDay !== null && pricedDay > newest.day ? pricedDay : null;
-  const askAt = !over ? tokyoJudgeAt(newest.day, readMs) : missing !== null ? readMs + AGAIN : null;
+  // (a missing day is asked for until an hour after its close; after that the
+  // chart's own reading, once an hour, brings it)
+  const askAt = !over ? tokyoJudgeAt(newest.day, readMs) : missing !== null && readMs < latestJst(missing) ? readMs + AGAIN : null;
   return {
     from: days[0].day,
     to: judged > 0 ? days[judged - 1].day : null,

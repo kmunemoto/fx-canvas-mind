@@ -480,7 +480,7 @@ export const en: Dict = {
       },
       heldOdd: (jump: string) => ` * This trade contains a day on which the price jumped (${jump}). It may be a share split not adjusted for.`,
       opening: "Today's open is provisional (it can be corrected later).",
-      missing: (d: string) => `The open of ${d} has not come yet. It is counted once it has.`,
+      missing: (d: string) => `The daily bar of ${d} is not complete yet. It is counted once it is.`,
       unsure: (d: string) => `The 15:30 price of ${d} did not come, so the day was judged by the clock at 16:30. Its close may still change.`,
 
       listTitle: (from: string, to: string, whole: boolean) => `${whole ? "Signals of the last ten years" : "Past signals"} (daily bars, ${from} to ${to})`,

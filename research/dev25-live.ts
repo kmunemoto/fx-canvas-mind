@@ -2,14 +2,15 @@
 // stocks.ts) and its rule (_shared/dev25.ts) on Yahoo's real answers, on GitHub's runner (the development container cannot
 // reach Yahoo). It asks:
 //   1. are the rule's trades those of the study's program, ma25dev.py, trade for trade, on the same answers?
-//   2. are the chart's candles the same in the new, long answer (all days since 2000) as in the old one (ten years)?
+//   2. are the chart's candles the same in the new, long answer (all days since 2000) as in the old one (ten years)? The day
+//      of the last price is new: Yahoo leaves its close out at night, and the function gives it the last price (newestWhole)
 //   3. is a finished day known as finished by Yahoo's last price and its time?
 // Prints counts and clock times only: no price, and no share's own result (this repository and its logs are public).
 // usage: deno run --allow-read --allow-net=query1.finance.yahoo.com research/dev25-live.ts DIR OUT.json
 //   DIR, OUT.json  Yahoo's answers as ma25dev-fetch.py kept them, and the trades ma25dev.py found in them
 import { dayBars, dev25Read, dev25Walk, tokyoDay, tokyoDayOver, type Dev25Read } from "../supabase/functions/_shared/dev25.ts";
-import { yahooDays, yahooDaysUrl } from "../supabase/functions/live-chart/days.ts";
-import { parseYahooChart, yahooChartUrl, YAHOO_HEADERS } from "../supabase/functions/live-chart/stocks.ts";
+import { newestWhole, yahooDays, yahooDaysUrl } from "../supabase/functions/live-chart/days.ts";
+import { parseYahooChart, yahooChartUrl, YAHOO_HEADERS, yahooQuoteUrl } from "../supabase/functions/live-chart/stocks.ts";
 
 const END = "2026-12-24"; // the study's last day
 const [dir, out] = Deno.args;
@@ -61,7 +62,7 @@ const ask = async (url: string): Promise<{ body: unknown; kb: number; ms: number
 };
 const clock = (ms: number) => new Date(ms + 9 * 3_600_000).toISOString().slice(11, 16);
 const middle = (v: number[], at: number) => [...v].sort((a, b) => a - b)[Math.min(v.length - 1, Math.floor(v.length * at))];
-const [candles, rowsOff, where, priced, closeIs, over, stamps, twice, holes, state, lists] = Array.from({ length: 11 }, () => new Map<string, number>());
+const [candles, rowsOff, where, priced, closeIs, over, stamps, twice, holes, state, lists, filled] = Array.from({ length: 12 }, () => new Map<string, number>());
 const kbs: number[] = [], mss: number[] = [];
 let [asked, none] = [0, 0];
 const one = async (symbol: string) => {
@@ -77,15 +78,20 @@ const one = async (symbol: string) => {
   asked++;
   kbs.push(long.kb);
   mss.push(long.ms);
-  // the chart's candles: the newest 800 of either answer
-  const [a, b] = [long, short].map((x) => parseYahooChart(symbol, x.body, "1day", nowMs)?.bars.slice(-800) ?? []);
-  const [ja, jb] = [a, b].map((x) => new Map(x.map((c) => [c.datetime, JSON.stringify(c)])));
+  // the newest day made whole, as the function does it
+  const once = newestWhole(long.body);
+  const whole = once.lacking ? newestWhole(long.body, (await ask(yahooQuoteUrl(symbol)))?.body ?? null) : once;
+  count(filled, whole.lacking ? "lacking" : once.lacking ? "from the answer of that day alone" : whole.body === long.body ? "whole as it came" : "its close from the last price");
+  // the chart's candles: the newest 800 of either answer (of the old one as the released function read it)
+  const [a, b] = [whole.body, short.body].map((x) => parseYahooChart(symbol, x, "1day", nowMs)?.bars ?? []);
+  const from = [a, b].map((x) => x[Math.max(0, x.length - 800)]?.datetime ?? "").sort()[1];
+  const [ja, jb] = [a, b].map((x) => new Map(x.filter((c) => c.datetime >= from).map((c) => [c.datetime, JSON.stringify(c)])));
   const off = [...new Set([...ja.keys(), ...jb.keys()])].filter((d) => ja.get(d) !== jb.get(d));
   count(candles, off.length === 0 ? "the same" : "not the same");
-  for (const d of off) count(rowsOff, !ja.has(d) ? "a day only in the ten years" : !jb.has(d) ? "a day only in the long answer" : d === a[a.length - 1]?.datetime ? "the newest day's numbers" : "an older day's numbers");
+  for (const d of off) count(rowsOff, !ja.has(d) ? "a day only in the ten years" : !jb.has(d) ? (d === a[a.length - 1]?.datetime ? "the newest day is new" : "an older day only in the long answer") : d === a[a.length - 1]?.datetime ? "the newest day's numbers" : "an older day's numbers");
   if (off.length > 0) count(where, off.length > 20 ? "over 20 days" : `${off.length} days`);
   // the newest day, by Yahoo's last price
-  const days = yahooDays(long.body);
+  const days = yahooDays(whole.body);
   if (!days) return count(state, "not days");
   const rows = dayBars(days.rows);
   const last = rows[rows.length - 1];
@@ -107,7 +113,7 @@ const one = async (symbol: string) => {
   const held = (x: Dev25Read) => x.trades.length > 0 && x.trades[x.trades.length - 1].sold === null;
   count(state, `${r.today === null ? "all days judged" : "a day trading"}${r.missing === null ? "" : ", a day missing"}${r.sure ? "" : ", by the clock"}${r.order ? `, ${r.order.side} due` : ""}${held(r) ? ", held" : ""}${r.next?.odd ? ", a jump in the 25 days" : ""}`);
   // counted on ten years only: would the list be another?
-  const ten = yahooDays(short.body);
+  const ten = yahooDays(newestWhole(short.body).body);
   const c = ten ? dev25Read(ten.rows, nowMs, ten.priced, true, 121) : null;
   const list = (x: Dev25Read | null) => JSON.stringify(x?.trades.map((t) => [t.bought, t.sold]));
   count(lists, list(c) === list(r) ? "the same" : held(r) && !(c && held(c)) ? "another, and one still held is missing" : "another");
@@ -118,6 +124,7 @@ await Promise.all(Array.from({ length: 4 }, async () => {
 }));
 console.log(`asked for now (${new Date().toISOString().slice(0, 16)} UTC): ${asked} Tokyo shares answered, ${none} did not`);
 console.log(`   the long answer: ${Math.round(middle(kbs, 0.5))} KB and ${Math.round(middle(mss, 0.5))} ms in the middle, ${Math.round(middle(kbs, 1))} KB and ${Math.round(middle(mss, 1))} ms at most`);
+console.log(`   the day of the last price: ${said(filled)}`);
 console.log(`2. the chart's 800 newest candles in the long answer and in the ten years: ${said(candles)}`);
 if (rowsOff.size) console.log(`   the days that differ: ${said(rowsOff)}; by share: ${said(where)}`);
 console.log(`   the list of past signals, counted on ten years only: ${said(lists)}`);

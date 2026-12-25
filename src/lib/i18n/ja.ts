@@ -521,7 +521,7 @@ export const ja = {
       },
       heldOdd: (jump: string) => `※ この計算には、値段が大きく飛んだ日（${jump}）が入っています。株式分割などの直し漏れかもしれません。`,
       opening: "今日の始値は仮の値です（あとで直ることがあります）。",
-      missing: (d: string) => `${d} の始値が、まだ届いていません。届いてから、計算に入れます。`,
+      missing: (d: string) => `${d} の日足が、まだそろっていません。そろってから、計算に入れます。`,
       unsure: (d: string) => `${d} は、15:30の値段が届かなかったので、16:30に時刻で区切って判定しました。終値は、あとで変わることがあります。`,
 
       listTitle: (from: string, to: string, whole: boolean) => `${whole ? "過去10年の合図" : "過去の合図"}（${from}〜${to} の日足）`,

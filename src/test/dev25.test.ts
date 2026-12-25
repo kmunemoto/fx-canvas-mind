@@ -8,6 +8,7 @@ import {
   dayBars, dev25Draw, dev25Late, dev25Marks, dev25Now, dev25Read, dev25Results, dev25Says, dev25Totals, dev25Walk, gapOf, isDev25Chart, normalizeDev25, signed, tokyoDayOver,
   tokyoJudgeAt, underOf, yen, yenLine, yenMean, type Dev25Day, type Dev25Read,
 } from "../lib/dev25";
+import { newestWhole, yahooDays } from "../../supabase/functions/live-chart/days";
 import { answer, candles, dayName, flat, made, walk, type Spec } from "./dev25-days";
 
 // The same rule counted another way: from each signal the way out is looked for ahead, instead of day by day
@@ -280,6 +281,16 @@ describe("what the function answers with the bars (dev25Read)", () => {
     expect(answer(days.slice(0, 31), "09:20", "09:03", { on: d31, pricedOn: d31 })).toMatchObject({
       to: d30, missing: d31, order: { side: "buy" }, ask_at: new Date(Date.parse(`${d31}T09:25:00+09:00`)).toISOString(),
     });
+    // ... and asked for every five minutes until an hour after its close, not all night
+    expect(answer(days.slice(0, 31), "16:29", "15:30", { on: d31, pricedOn: d31 }).ask_at).toBe(new Date(Date.parse(`${d31}T16:34:00+09:00`)).toISOString());
+    for (const h of ["16:30", "23:00"]) expect(answer(days.slice(0, 31), h, "15:30", { on: d31, pricedOn: d31 })).toMatchObject({ missing: d31, ask_at: null });
+  });
+
+  it("a day gone by on which nothing was traded is a day like the others, though Yahoo's last price is of the day before it", () => {
+    const days = made([...flat(30), 75, 75]);
+    const [d30, d31, d32] = [dayName(30), dayName(31), dayName(32)];
+    expect(answer(days, "10:00", "15:30", { pricedOn: d30 })).toMatchObject({ to: d30, trades: [] });
+    expect(answer(days, "02:00", "15:30", { on: d32, pricedOn: d30 })).toMatchObject({ to: d31, sure: true, missing: null, trades: [{ bought: d31, days: 0 }] });
   });
 
   it("the days as the study read them: a row without four prices is none, the high and the low hold the rest", () => {
@@ -539,6 +550,79 @@ describe("the answer read with care (normalizeDev25)", () => {
   });
 });
 
+// Yahoo's answer in its own form, of made-up days; `left`: what it leaves out (null) of the newest day's row
+type Left = ("open" | "high" | "low" | "close")[];
+const yahoo = (symbol: string, days: Dev25Day[], pricedMs: number, o: { granularity?: string; left?: Left; price?: number } = {}) => {
+  const of = (k: "open" | "high" | "low" | "close") => days.map((d, i) => (i === days.length - 1 && o.left?.includes(k) ? null : d[k]));
+  return {
+    chart: {
+      result: [{
+        meta: { symbol, gmtoffset: 32400, dataGranularity: o.granularity ?? "1d", regularMarketPrice: o.price ?? days[days.length - 1].close, regularMarketTime: pricedMs / 1000 },
+        timestamp: days.map((d) => Date.parse(`${d.day}T00:00:00Z`) / 1000),
+        indicators: { quote: [{ open: of("open"), high: of("high"), low: of("low"), close: of("close"), volume: days.map(() => 1000) as (number | null)[] }] },
+      }],
+      error: null,
+    },
+  };
+};
+const at = (day: string, h: string) => Date.parse(`${day}T${h}:00+09:00`);
+
+describe("the day of Yahoo's last price, made whole (live-chart/days.ts newestWhole)", () => {
+  const days = made([...flat(3), { o: 98, h: 103, l: 91, c: 95 }]);
+  const last = days[3];
+  const rowsOf = (body: unknown) => yahooDays(body)!.rows;
+
+  it("a row left without its close, as all night after a Tokyo day, closes at the last price; the days before stay as they are", () => {
+    const night = yahoo("X", days, at(last.day, "15:30"), { left: ["close"] });
+    expect(dayBars(rowsOf(night)).map((d) => d.day)).toEqual(days.slice(0, 3).map((d) => d.day));
+    const { body, lacking } = newestWhole(night);
+    expect(lacking).toBe(false);
+    expect(dayBars(rowsOf(body))).toEqual(days);
+    expect(yahooDays(body)!.priced).toEqual({ price: 95, at: at(last.day, "15:30") });
+    // (a last price outside the row's high and low widens them)
+    expect(rowsOf(newestWhole(yahoo("X", days, at(last.day, "15:30"), { left: ["close"], price: 90 })).body)[3]).toMatchObject({ high: 103, low: 90, close: 90 });
+  });
+
+  it("a whole row is left alone, and so is one of another day than the last price's", () => {
+    const whole = yahoo("X", days, at(last.day, "15:30"));
+    expect(newestWhole(whole).body).toBe(whole);
+    // nothing was traded on the newest day: its last price is of the day before
+    const other = yahoo("X", days, at(days[2].day, "15:30"), { left: ["close"] });
+    expect(newestWhole(other)).toEqual({ body: other, lacking: false });
+    expect(dayBars(rowsOf(newestWhole(other).body))).toHaveLength(3);
+  });
+
+  it("two rows of that day are made one: the first open, the highest, the lowest, the last close", () => {
+    const two = yahoo("X", [...days, { ...last, open: 96, high: 96, low: 90, close: 96 }], at(last.day, "15:30"));
+    two.chart.result[0].indicators.quote[0].close[3] = null;
+    two.chart.result[0].indicators.quote[0].volume = [1, 1, 1, 7000, 0];
+    const rows = rowsOf(newestWhole(two).body);
+    expect(rows).toHaveLength(4);
+    expect(rows[3]).toEqual({ day: last.day, open: 98, high: 103, low: 90, close: 96, volume: 7000 });
+  });
+
+  it("a day without an open, or with no row at all, is lacking until Yahoo's answer of that day alone gives it", () => {
+    const one = yahoo("X", [last], at(last.day, "15:30"));
+    for (const body of [
+      yahoo("X", days, at(last.day, "15:30"), { left: ["open", "high", "low", "close"] }),
+      yahoo("X", days, at(last.day, "15:30"), { left: ["open"] }),
+      yahoo("X", days.slice(0, 3), at(last.day, "15:30"), { price: 95 }),
+    ]) {
+      expect(newestWhole(body)).toEqual({ body, lacking: true });
+      for (const none of [null, {}, yahoo("X", [days[2]], at(last.day, "15:30"))]) expect(newestWhole(body, none).lacking).toBe(true);
+      const got = newestWhole(body, one);
+      expect(got.lacking).toBe(false);
+      expect(dayBars(rowsOf(got.body))).toEqual(days);
+    }
+  });
+
+  it("what cannot be read is passed on as it is", () => {
+    for (const body of [null, "x", {}, { chart: { result: null } }, yahoo("X", days, Number.NaN), yahoo("X", days, at(last.day, "15:30"), { left: ["close"], price: 0 })]) {
+      expect(newestWhole(body)).toEqual({ body, lacking: false });
+    }
+  });
+});
+
 describe("live-chart answers it with a Tokyo share's daily bars, and with nothing else", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -546,21 +630,11 @@ describe("live-chart answers it with a Tokyo share's daily bars, and with nothin
     vi.resetModules();
   });
 
-  // Yahoo's answer in its own form, of made-up days
-  const yahoo = (symbol: string, days: Dev25Day[], pricedMs: number, granularity = "1d") => ({
-    chart: {
-      result: [{
-        meta: { symbol, gmtoffset: 32400, dataGranularity: granularity, regularMarketPrice: days[days.length - 1].close, regularMarketTime: pricedMs / 1000 },
-        timestamp: days.map((d) => Date.parse(`${d.day}T00:00:00Z`) / 1000),
-        indicators: { quote: [{ open: days.map((d) => d.open), high: days.map((d) => d.high), low: days.map((d) => d.low), close: days.map((d) => d.close), volume: days.map(() => 1000) }] },
-      }],
-      error: null,
-    },
-  });
-  // the function itself, its fetches answered by hand: `long` the days from 2000 on, `short` the last ten years
+  // the function itself, its fetches answered by hand: `long` the days from 2000 on, `short` the last ten years, `one`
+  // the newest day alone
   // (by a variable: the app's own type check has no Deno)
   const INDEX = "../../supabase/functions/live-chart/index.ts";
-  const asked = async (nowMs: number, answers: { long?: () => Response; short?: () => Response }, bodies: Record<string, unknown>[]) => {
+  const asked = async (nowMs: number, answers: { long?: () => Response; short?: () => Response; one?: () => Response }, bodies: Record<string, unknown>[]) => {
     vi.useFakeTimers({ toFake: ["Date"], now: nowMs });
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     let handler: ((req: Request) => Promise<Response>) | null = null;
@@ -579,7 +653,7 @@ describe("live-chart answers it with a Tokyo share's daily bars, and with nothin
       if (u.includes("/auth/v1/user")) return new Response(JSON.stringify({ id: "a-user" }));
       if (!u.includes("finance/chart/")) return new Response("[]");
       urls.push(u);
-      const by = u.includes("period1=") ? answers.long : answers.short;
+      const by = u.includes("period1=") ? answers.long : u.endsWith("range=1d") ? answers.one : answers.short;
       return by ? by() : new Response("no", { status: 500 });
     });
     vi.resetModules();
@@ -591,7 +665,6 @@ describe("live-chart answers it with a Tokyo share's daily bars, and with nothin
     }
     return { out, urls };
   };
-  const at = (day: string, h: string) => Date.parse(`${day}T${h}:00+09:00`);
   const daily = { action: "bars", pair: "9999.T", interval: "1day" };
 
   it("is there on 9999.T's daily chart, counted on every day read, and absent on every other chart", async () => {
@@ -634,7 +707,7 @@ describe("live-chart answers it with a Tokyo share's daily bars, and with nothin
     const ten = () => new Response(JSON.stringify(yahoo("X", days, at(last, "15:30"))));
     const bad: [string, () => Response][] = [
       ["refused", () => new Response("no", { status: 429 })],
-      ["not of days", () => new Response(JSON.stringify(yahoo("X", days, at(last, "15:30"), "1mo")))],
+      ["not of days", () => new Response(JSON.stringify(yahoo("X", days, at(last, "15:30"), { granularity: "1mo" })))],
       ["not JSON", () => new Response("<html>")],
       ["empty", () => new Response(JSON.stringify({ chart: { result: null, error: { code: "Not Found" } } }))],
     ];
@@ -647,6 +720,38 @@ describe("live-chart answers it with a Tokyo share's daily bars, and with nothin
     // neither: no bars, as before
     const { out: [none] } = await asked(at(last, "17:00"), {}, [daily]);
     expect(none.ok).toBe(false);
+  });
+
+  it("all night the day just finished is there, candle and signal, though Yahoo's row has no close", async () => {
+    const days = made([...flat(40), 75]);
+    const [d, next] = [dayName(40), dayName(41)];
+    const night = { long: () => new Response(JSON.stringify(yahoo("X", days, at(d, "15:30"), { left: ["close"] }))) };
+    for (const when of [at(d, "15:50"), at(d, "23:00"), at(next, "02:00"), at(next, "08:50")]) {
+      const { out: [r], urls } = await asked(when, night, [daily]);
+      expect(urls).toHaveLength(1);
+      expect(r.read!.candles[r.read!.candles.length - 1]).toMatchObject({ datetime: d, close: 75 });
+      expect(r.read!.dev25).toMatchObject({ to: d, sure: true, missing: null, ask_at: null, order: { side: "buy", signal: { day: d, close: 75 } } });
+    }
+    // the ten years, when the long answer does not come: the same
+    const { out: [ten] } = await asked(at(next, "02:00"), { short: night.long }, [daily]);
+    expect(ten.read!.candles[ten.read!.candles.length - 1]).toMatchObject({ datetime: d, close: 75 });
+    expect(ten.read!.dev25).toMatchObject({ to: d, cut: true, order: { side: "buy" } });
+  });
+
+  it("a day the long answer lacks is taken from Yahoo's answer of that day alone; without that it is said to be missing", async () => {
+    const days = made([...flat(40), 75]);
+    const d = dayName(40);
+    const long = () => new Response(JSON.stringify(yahoo("X", days.slice(0, 40), at(d, "15:30"), { price: 75 })));
+    const one = () => new Response(JSON.stringify(yahoo("X", days.slice(40), at(d, "15:30"))));
+    const { out: [r], urls } = await asked(at(d, "15:50"), { long, one }, [daily]);
+    expect(urls.map((u) => u.split("range=")[1] ?? "long")).toEqual(["long", "1d"]);
+    expect(r.read!.candles[r.read!.candles.length - 1]).toMatchObject({ datetime: d, close: 75 });
+    expect(r.read!.dev25).toMatchObject({ to: d, missing: null, order: { side: "buy" } });
+    for (const none of [undefined, () => new Response("<html>")]) {
+      const { out: [m] } = await asked(at(d, "15:50"), { long, one: none }, [daily]);
+      expect(m.read!.candles[m.read!.candles.length - 1]).toMatchObject({ datetime: dayName(39) });
+      expect(m.read!.dev25).toMatchObject({ to: dayName(39), missing: d, order: null, ask_at: new Date(at(d, "15:55")).toISOString() });
+    }
   });
 
   it("the history before the chart is the newest of the same read", async () => {

@@ -110,7 +110,7 @@ import { isPossiblyClosed, isPossiblyClosedFor, nextOpen } from "../_shared/mark
 import { GMO_INTERVALS, GMO_SYMBOLS, jstDayKey, type Fetcher } from "../track-outcomes/quotes.ts";
 import { keepableKlines, klineFileEnded, klineFileKey, klineFileOf } from "../signal-alerts/indicators.ts";
 import { dev25Read, isDev25Chart, type Dev25Read } from "../_shared/dev25.ts";
-import { yahooDays, yahooDaysUrl } from "./days.ts";
+import { newestWhole, yahooDays, yahooDaysUrl } from "./days.ts";
 import {
   YAHOO_HEADERS,
   isStockQuery,
@@ -150,7 +150,9 @@ import {
 // on, what is held or due at the next open, every trade of the last ten years;
 // _shared/dev25.ts), counted on the share's days from 2000 on. Those are read
 // in one answer (days.ts), whose newest bars are the chart's, as before; when
-// Yahoo does not answer it, the ten years of before are read. Every other
+// Yahoo does not answer it, the ten years of before are read. The day just
+// finished is there too: Yahoo leaves its close out of the daily row all night
+// (days.ts newestWhole), so until now the chart lacked its candle. Every other
 // answer is as it was.
 const FUNCTION_VERSION = "live-chart-v22-2026-12-25";
 // v3: Twelve Data fetches this instance may make in a minute for the
@@ -590,6 +592,21 @@ Deno.serve(async (req: Request) => {
         if (got.quote) stockQuoteCache.set(symbol, { at: nowMs, quote: got.quote });
         return { bars: got.bars, dev25, fetchedAt: new Date(nowMs).toISOString() };
       };
+      // ... and the day just finished made whole; where the answer lacks it
+      // altogether, Yahoo's answer of that day alone is asked for too
+      const withNewest = async (body: unknown): Promise<unknown> => {
+        const got = newestWhole(body);
+        if (!got.lacking) return got.body;
+        try {
+          const r = await fetch(yahooQuoteUrl(symbol), { headers: YAHOO_HEADERS, signal: AbortSignal.timeout(4_000) });
+          if (r.ok) return newestWhole(body, await r.json().catch(() => null)).body;
+          console.error("yahoo day failed:", symbol, r.status);
+          await r.body?.cancel();
+        } catch (err) {
+          console.error("yahoo day failed:", symbol, err);
+        }
+        return got.body;
+      };
       if (isDev25Chart(symbol, interval)) {
         try {
           const r = await fetch(yahooDaysUrl(symbol, nowMs), { headers: YAHOO_HEADERS, signal: AbortSignal.timeout(8_000) });
@@ -598,16 +615,17 @@ Deno.serve(async (req: Request) => {
             console.error("yahoo days failed:", symbol, r.status);
             await r.body?.cancel();
           }
-          const days = yahooDays(body);
-          const got = days ? parseYahooChart(symbol, body, interval, nowMs) : null;
-          if (got && got.bars.length > 0) return keep(got, dev25Of(days, false));
+          const whole = yahooDays(body) ? await withNewest(body) : null;
+          const got = whole ? parseYahooChart(symbol, whole, interval, nowMs) : null;
+          if (got && got.bars.length > 0) return keep(got, dev25Of(yahooDays(whole), false));
         } catch (err) {
           console.error("yahoo days failed:", symbol, err);
         }
       }
       try {
         const r = await fetch(yahooChartUrl(symbol, interval), { headers: YAHOO_HEADERS, signal: AbortSignal.timeout(10_000) });
-        const body = r.ok ? await r.json().catch(() => null) : null;
+        const answer = r.ok ? await r.json().catch(() => null) : null;
+        const body = isDev25Chart(symbol, interval) ? await withNewest(answer) : answer;
         const got = parseYahooChart(symbol, body, interval, nowMs);
         if (!r.ok) {
           console.error("yahoo bars failed:", symbol, interval, r.status);
