@@ -37,11 +37,13 @@ Added after the first run, whose trades came out better than chance, to doubt th
  Here one coin a day turns that day over for all shares of the universe or for none, each day at its own date; a Tokyo day takes the coin of the weekday before it, because Tokyo opens on
  what the US did the day before. Close and wait only: the range of 100 rounds, and how many of them did as well as the real days; of A the US and the Tokyo shares apart too.
  As it is since the eighth run: when turned, a move x becomes g / x and the high and the low change place, g being the square of the share's own mean day in ratios: a fall of 20%
- becomes a rise of some 25%, as many times over the mean day as it was under it. Then all days of a share in a round are moved by one small factor, so that the share ends where it
- did: its rise over the years is the real one, only the way there is chance. A day is out if, as it is or turned, it is odd or has a low at a tenth of the close before, or comes
- within 2% of that; g is taken from the days that are left, again until no more go. In one more round, -1, no day is turned: the real days without those that are out. It is what
- the rounds are to be compared with, for where the direction of a day is chance, it is a round like any other. On some 5,000 made-up markets without any memory the real days
- beat all rounds as often as is due, or less often.
+ becomes a rise of some 25%, as many times over the mean day as it was under it. Only the direction of a day is chance: how far it goes stays at its date. Then all days of a share in
+ a round are moved by one small factor, so that the share ends where its real days end without those that are out: its rise over the years is kept. A day is out if, as it is or
+ turned, it is odd or has a low at a tenth of the close before, or comes within 2% of that (kept: closes from 0.561 to 1.7647 times the close before, lows over 0.102); the first g is
+ taken from all days that are not odd, the next from those that are left, until no more go, and a day once out stays out. In one more round, -1, no day is turned: the real days
+ without those that are out. It is what the rounds are to be compared with, for where the direction of a day is chance, it is a round like any other. On some 5,000 made-up markets
+ whose wild weeks come at any time, the real days beat all rounds as often as is due, or less often. Where days get much wilder after a fall, a rule without any power can beat every
+ round in the win rate, and in the gain a trade by some 3 points at most (seen on made-up markets): so read the gain a trade first, and by how much it leads.
  Before that: in the fifth run (51778288128, 20 rounds) x became 2 - x, which takes away the rise of the shares, so that a market that only rises could look like a rule that works;
  in the sixth and the seventh (51786234191, 51788881233) g - x, g being twice the mean day, which keeps the rise, but is a little kind to the rule if days are even in ratios, gives
  each round another rise by luck, and left the days up by 45 to 80% on the real side alone.
@@ -49,7 +51,7 @@ Added after the first run, whose trades came out better than chance, to doubt th
  did fail are missing, a rule without any power can beat every round (seen on made-up markets with a quarter of the companies missing). So the last column says how many trades more, each
  a total loss, for every 100 it would take to bring the real days down to the best round.
  A sale at exactly the price paid counts as not won everywhere in this print; real prices stand on ticks and have such sales, tossed ones hardly ever, so here the win rate stands
- also with them left out: that is the one to compare. One row alone says little: where there is nothing to find, about 1 row in 100 shows 0 of 100 all the same.
+ also without the trades at exactly the price paid, sold or still open: that is the one to compare. One row alone says little: where there is nothing to find, about 1 row in 100 shows 0 of 100 all the same.
 OTHER DROPS (chosen before their numbers were seen; they decide nothing): the shares at -10, -15, -25, -30% (is -20% a lucky number?), and the app's six currency pairs and gold at -5%,
  because -20% was met there once in some 20 years (second run); -5% is this file's choice, not the picture's. Rules close and wait, no stop. FX and gold: buying only, no swap,
  no spread.
