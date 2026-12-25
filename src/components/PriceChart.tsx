@@ -2914,7 +2914,8 @@ const PriceChart = ({
     // little aside, then farther out and beside it. On the other side only where
     // that covers less by a quarter of the mark's size, and with its beak across
     // another's, where each would seem the other's, only by the whole of it.
-    // Without a clear place, where it covers least)
+    // Without a clear place, where it covers least: another mark, whose word
+    // would be cut, rather last)
     const beaks: Beak[] = [];
     for (const l of labels) {
       const fits = l.buy ? l.lowY + l.off + l.h <= plotBottom : l.highY - l.off - l.h >= plotTop;
@@ -2937,7 +2938,7 @@ const PriceChart = ({
       const { tip: [cx, tip], foot: [foot, base] } = box.beak;
       const [x0, x1] = [Math.min(cx, foot - 3 * fs), Math.max(cx, foot + 3 * fs)];
       beaks.push(box.beak);
-      boxes.push({ ...box, weight: 10 }, { left: x0, top: Math.min(tip, base), w: x1 - x0, h: Math.abs(base - tip) });
+      boxes.push({ ...box, weight: 30 }, { left: x0, top: Math.min(tip, base), w: x1 - x0, h: Math.abs(base - tip) });
       spots.set(l.key, { left: box.left, top: box.top, beak: `${cx},${tip} ${foot - 3 * fs},${base} ${foot + 3 * fs},${base}` });
     }
 
@@ -4029,7 +4030,8 @@ const PriceChart = ({
         <div className="flex flex-wrap gap-x-2 font-mono" style={{ color: devColor }}>
           <span data-testid="chart-legend-dev25">{devRead.line}</span>
           {devRead.mean && <span data-testid="chart-legend-dev25-mean">{devRead.mean}</span>}
-          {devRead.paid && <span data-testid="chart-legend-dev25-paid">{devRead.paid}</span>}
+          {/* (dashed, as its line on the chart is: that one's name often finds no place there) */}
+          {devRead.paid && <span className="underline decoration-dashed underline-offset-2" data-testid="chart-legend-dev25-paid">{devRead.paid}</span>}
         </div>
       )}
       {ichiSide && (

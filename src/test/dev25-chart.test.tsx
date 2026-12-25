@@ -13,8 +13,8 @@ import LiveChart from "../components/LiveChart";
 import Dev25Panel from "../components/Dev25Panel";
 import { getChartPrefs, resetChartPrefsCache, setChartPrefs } from "../lib/chartPrefs";
 import { dev25Draw, dev25Now, dev25Read, yenLine, type Dev25Day, type Dev25Read } from "../lib/dev25";
-import { beaksCross, clearest, covered, type Beak } from "../lib/edgeLabels";
-import { LiveChartError, normalizeLiveRead, type LiveRead, type Tick } from "../lib/liveChart";
+import { apart, beaksCross, clearest, covered, type Beak } from "../lib/edgeLabels";
+import { LiveChartError, keepSeen, normalizeLiveRead, type LiveRead, type Tick } from "../lib/liveChart";
 import { fallbackRead } from "../../supabase/functions/live-chart/logic";
 import { answer, dayName, flat, made, walk, type Spec } from "./dev25-days";
 
@@ -140,6 +140,8 @@ describe("the 25-day-average method on the chart (PriceChart)", () => {
     expect(Math.max(...scale())).toBeLessThan(200);
     expect(screen.queryByTestId(/chart-dev25-name-paid/)).toBeNull();
     expect(text("chart-legend-dev25-paid")).toBe("買った値段（計算）800.0");
+    // (underlined as its line is drawn: dashed)
+    expect(screen.getByTestId("chart-legend-dev25-paid").className).toMatch(/\bunderline decoration-dashed\b/);
   });
 
   it("at the crosshair on a past candle: that day's line, and nothing of now", () => {
@@ -208,29 +210,36 @@ describe("the 25-day-average method on the chart (PriceChart)", () => {
 
   describe("at a phone's width", () => {
     const size = { w: 390, h: 0 };
-    // (each observer that was started, to be told again of a new size)
-    const again: Array<() => void> = [];
+    // (each observer at work, to be told again of a new size. One disconnected
+    // is let go: a hundred charts kept by their observers are gigabytes)
+    const again = new Set<() => void>();
     // where the legend at the top left lies: the test's page lays nothing out
     const PLACE = ["offsetLeft", "offsetTop", "offsetWidth", "offsetHeight"] as const;
     const real = PLACE.map((k) => [k, Object.getOwnPropertyDescriptor(HTMLElement.prototype, k)!] as const);
     const legendAt = (...box: [left: number, top: number, w: number, h: number]) =>
       PLACE.forEach((k, i) => Object.defineProperty(HTMLElement.prototype, k, { configurable: true, get(this: HTMLElement) { return this.dataset.testid === "chart-overlay-legend" ? box[i] : 0; } }));
     beforeEach(() => {
-      again.length = 0;
+      again.clear();
       (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = class {
-        constructor(private cb: (e: Array<{ contentRect: { width: number; height: number } }>) => void) {}
+        private tell: () => void;
+        constructor(cb: (e: Array<{ contentRect: { width: number; height: number } }>) => void) {
+          this.tell = () => cb([{ contentRect: { width: size.w, height: size.h } }]);
+        }
         observe() {
-          const tell = () => this.cb([{ contentRect: { width: size.w, height: size.h } }]);
-          again.push(tell);
-          tell();
+          again.add(this.tell);
+          this.tell();
         }
         unobserve() {}
-        disconnect() {}
+        disconnect() {
+          again.delete(this.tell);
+        }
       };
     });
-    afterEach(() => {
+    afterEach(async () => {
       delete (globalThis as unknown as { ResizeObserver?: unknown }).ResizeObserver;
       for (const [k, d] of real) Object.defineProperty(HTMLElement.prototype, k, d);
+      // (a minute of drawing in all, without a pause: the runner would take the worker for lost)
+      await new Promise((done) => setTimeout(done));
     });
 
     it("keeps every mark and every name inside the plot, whatever the prices (30 made-up shares, both languages)", () => {
@@ -345,7 +354,7 @@ describe("the 25-day-average method on the chart (PriceChart)", () => {
             const paid = dashed.map((l) => far(box, l));
             const own = kind === "mean" ? far(box, mean) : Math.min(...paid);
             const rest = [far(box, line), ...(kind === "mean" ? paid : [far(box, mean), ...paid.filter((d) => d !== own)])];
-            if (Math.min(...rest) < Math.min(own, 3)) wrong.push(`${seed} ${t.textContent}: ${own.toFixed(1)} from its own, ${Math.min(...rest).toFixed(1)} from another`);
+            if (Math.min(...rest) < own - 0.5) wrong.push(`${seed} ${t.textContent}: ${own.toFixed(1)} from its own, ${Math.min(...rest).toFixed(1)} from another`);
           }
           ui.unmount();
         }
@@ -354,6 +363,17 @@ describe("the 25-day-average method on the chart (PriceChart)", () => {
       expect(seen.mean).toBeGreaterThan(40);
       expect(seen.paid).toBeGreaterThan(30);
     }, 120_000);
+
+    it("the line off the scale is named at the edge, though the mean on it is nearer than the line can be", () => {
+      legendAt(4, 4, 330, 130);
+      for (const seed of [38, 52, 148]) {
+        const days = walk(seed, 400);
+        const ui = render(chartOf(days, answer(days), 30));
+        expect(pathYs("chart-dev25-mean").length).toBeGreaterThan(0);
+        expect(text("chart-dev25-name-line")).toBe("↓ 買いの線");
+        ui.unmount();
+      }
+    });
 
     it("the newest candle is under no mark: a signal some days ago, and the price falling on", () => {
       setChartPrefs({ overlays: Object.fromEntries(Object.keys(getChartPrefs().overlays).map((k) => [k, k === "dev25"])) as never });
@@ -378,12 +398,42 @@ describe("the 25-day-average method on the chart (PriceChart)", () => {
       expect(marks).toBeGreaterThan(70);
     }, 60_000);
 
+    // a word's box as the chart reckons it, and how much two boxes share
+    type XYWH = [x: number, y: number, w: number, h: number];
+    const boxOf = (r: Element) => ["x", "y", "width", "height"].map((k) => Number(r.getAttribute(k))) as XYWH;
+    const wordOf = (t: Element): XYWH => {
+      const size = Number(t.getAttribute("font-size"));
+      return [Number(t.getAttribute("x")), Number(t.getAttribute("y")) - size * 0.8, [...t.textContent!].reduce((a, c) => a + (c > "\u2e7f" ? 1 : 0.6), 0) * size, size * 0.9];
+    };
+    const share = ([x, y, w, h]: XYWH, [p, q, c, d]: XYWH) => Math.max(0, Math.min(x + w, p + c) - Math.max(x, p)) * Math.max(0, Math.min(y + h, q + d) - Math.max(y, q));
+    it("no mark is over another one's word, though the legend takes most of the plot; no name over another name", () => {
+      const over: string[] = [];
+      const seen = { mark: 0, name: 0 };
+      // (one of the last seeds: the mean's name and the price paid's would meet)
+      for (const [w, h, seeds] of [[330, 130, Array.from({ length: 20 }, (_, i) => i + 1)], [239, 73, [119, 127, 131]]] as const) {
+        legendAt(4, 4, w, h);
+        for (const seed of seeds) {
+          const days = walk(seed, 400);
+          const ui = render(chartOf(days, answer(days), 120));
+          const of = { mark: [...ui.container.querySelectorAll('[data-testid^="chart-dev25-mark-"] rect')].map(boxOf), name: [...ui.container.querySelectorAll('[data-testid^="chart-dev25-name-"]')].map(wordOf) };
+          for (const kind of ["mark", "name"] as const) {
+            seen[kind] += of[kind].length;
+            of[kind].forEach((a, i) => of[kind].slice(i + 1).forEach((b) => share(a, b) > 0 && over.push(`${kind} ${seed}`)));
+          }
+          ui.unmount();
+        }
+      }
+      expect(over).toEqual([]);
+      expect(seen.mark).toBeGreaterThan(20);
+      expect(seen.name).toBeGreaterThan(25);
+    }, 60_000);
+
     it("no two marks' beaks cross: each is read to its own candle", () => {
       const crossed: string[] = [];
       let beaks = 0;
       for (const w of [120, 239]) {
         legendAt(4, 4, w, 73);
-        for (let seed = 1; seed <= 60; seed++) {
+        for (const seed of [...Array.from({ length: 60 }, (_, i) => i + 1), 110]) {
           const days = walk(seed, 400);
           const ui = render(chartOf(days, answer(days), 120));
           const all = [...ui.container.querySelectorAll('[data-testid="chart-dev25"] polygon')].map((p): Beak => {
@@ -422,7 +472,8 @@ describe("the 25-day-average method on the chart (PriceChart)", () => {
         ui.unmount();
       }
       expect(own + other).toBeGreaterThan(40);
-      expect(other / (own + other)).toBeLessThan(0.1);
+      // (four, were the other side as good a place as its own)
+      expect(other).toBeLessThanOrEqual(2);
     }, 60_000);
 
     it("where something stands straight under its candle a mark goes a little aside, beside it", () => {
@@ -534,7 +585,7 @@ describe("the 25-day-average method on the chart (PriceChart)", () => {
       const [, , W, H] = svg.getAttribute("viewBox")!.split(" ").map(Number);
       svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: W, height: H, right: W, bottom: H, x: 0, y: 0, toJSON() {} }) as DOMRect;
       const places = () => [...screen.getByTestId("chart-dev25").querySelectorAll("rect")].map((r) => `${r.getAttribute("x")},${r.getAttribute("y")}`).join(" ");
-      const tell = () => act(() => again.forEach((f) => f()));
+      const tell = () => act(() => [...again].forEach((f) => f()));
       const before = places();
       expect(before).not.toBe("");
       fireEvent.mouseMove(svg, { clientX: W * 0.3, clientY: H / 2 });
@@ -608,6 +659,11 @@ describe("the 25-day-average method on the chart (PriceChart)", () => {
     // (the screen moved back to the day it was bought)
     expect(named(0, bought + 1)[0]).toBe(0);
     expect(named(0, bought + 9)).toEqual([1, 1]);
+    // bought this morning and held: its line runs on to the right
+    const today = days.slice(0, bought + 1);
+    render(chartOf(today, answer(today), 60));
+    expect(screen.getAllByTestId("chart-dev25-paid")).toHaveLength(1);
+    expect(screen.getAllByTestId(/chart-dev25-name-paid/)).toHaveLength(1);
   });
 
   it("moves nothing else on the chart while its line is off the scale; then its name points to it", () => {
@@ -755,6 +811,26 @@ describe("the 25-day-average method on the chart (PriceChart)", () => {
     expect(clearest([at(115, 0), at(0, 0)], [box, { ...heavy, weight: 1 }])).toEqual(at(115, 0));
     expect(covered(at(0, 0), [box])).toBe(121);
     expect(covered(at(40, 0), [box, heavy])).toBe(0);
+    // only where it may go: the best of those, and nowhere if there are none
+    expect(clearest([at(0, 0), at(40, 0), at(80, 0)], [box], (p) => p.left !== 40)).toEqual(at(80, 0));
+    expect(clearest([at(0, 0), at(15, 0), at(40, 0)], [box], (p) => p.left < 40)).toEqual(at(15, 0));
+    expect(clearest([at(0, 0), at(40, 0)], [box], () => false)).toBe(null);
+    expect(clearest([], [box])).toBe(null);
+    // (a place that counts as covering something of itself)
+    expect(clearest([{ ...at(40, 0), extra: 5 }, at(80, 0)], [box])).toEqual(at(80, 0));
+    expect(clearest([{ ...at(40, 0), extra: 5 }, at(0, 0)], [box])).toEqual({ ...at(40, 0), extra: 5 });
+  });
+
+  it("two boxes are as far apart as their nearest edges; two beaks cross only where each lies on both sides of the other", () => {
+    const at = (left: number, top: number, w = 10, h = 10) => ({ left, top, w, h });
+    expect([apart(at(0, 0), at(5, 5)), apart(at(0, 0), at(10, 0)), apart(at(0, 0, 100, 100), at(40, 40))]).toEqual([0, 0, 0]);
+    expect([apart(at(0, 0), at(17, 5)), apart(at(17, 5), at(0, 0)), apart(at(0, 0), at(5, 32)), apart(at(5, 32), at(0, 0))]).toEqual([7, 7, 22, 22]);
+    expect([apart(at(0, 0), at(13, 14)), apart(at(13, 14), at(0, 0)), apart(at(0, 20), at(13, 6))]).toEqual([5, 5, 5]);
+    const beak = (x: number, y: number, a: number, b: number): Beak => ({ tip: [x, y], foot: [a, b] });
+    const one = beak(0, 0, 10, 10);
+    expect([beaksCross(one, beak(0, 10, 10, 0)), beaksCross(beak(0, 10, 10, 0), one)]).toEqual([true, true]);
+    // side by side; one ending short of the other; both from one candle; one behind the other on one line
+    expect([beak(2, 0, 12, 10), beak(0, 10, 4, 6), beak(0, 0, 10, -10), beak(12, 12, 20, 20), beak(4, 6, 0, 10)].map((b) => beaksCross(one, b) || beaksCross(b, one))).toEqual([false, false, false, false, false]);
   });
 });
 
@@ -1250,6 +1326,8 @@ describe("the live chart with it (LiveChart)", () => {
     });
     expect(text("live-dev25-now")).toContain(said);
     expect(text("chart-legend-dev25")).toBe(`買いの線 400.0（${d} の時点）`);
+    // (nor is it said when that day's candle closes)
+    expect(screen.queryByTestId("live-next-close")).toBeNull();
     const drawn = count();
     morning.unmount();
     // the page left open since the evening, whose newest candle is that day's
@@ -1279,6 +1357,18 @@ describe("the live chart with it (LiveChart)", () => {
     expect(text("live-dev25-now")).toContain(said);
   });
 
+  it("what was seen of a day is kept for that day alone: a new one begins with its own prices", () => {
+    const bar = (datetime: string, low: number, high: number, close: number) => ({ datetime, open: 100, high, low, close });
+    const seen = { candles: [bar("2026-10-12", 80, 120, 90)], formingOpen: 1 };
+    const read = [bar("2026-10-12", 85, 110, 100), bar("2026-10-13", 99, 101, 100)];
+    const next = { candles: read, formingOpen: 2 };
+    expect(keepSeen(next, seen, true)).toBe(next);
+    const same = { candles: read.slice(0, 1), formingOpen: 1 };
+    expect(keepSeen(same, seen, true)).toEqual({ candles: [bar("2026-10-12", 80, 120, 90)], formingOpen: 1 });
+    expect(keepSeen(same, seen, false)).toEqual({ candles: [bar("2026-10-12", 80, 120, 100)], formingOpen: 1 });
+    expect(keepSeen(same, null, true)).toBe(same);
+  });
+
   it("a read older than the prices seen here takes back neither the deepest loss nor the newest price", async () => {
     const days = made([...flat(199, 1000), 790, { o: 800, c: 797.5 }]);
     const last = days[200].day;
@@ -1297,7 +1387,8 @@ describe("the live chart with it (LiveChart)", () => {
       open("9999.T", "1day");
       let t: Record<string, Tick> = tick(last, "09:10:00", 776, true);
       const later = [...days.slice(0, 200), { ...days[200], high: Math.max(800, price), close: price }];
-      const loadBars = vi.fn(async () => (Date.now() < at(last, "10:00:00") ? readOf(days, "09:20", "09:05") : readOf(later, "10:04", priced)));
+      const done = [...days.slice(0, 200), { ...days[200], high: 810, low: 784, close: 804 }];
+      const loadBars = vi.fn(async () => (Date.now() < at(last, "10:00:00") ? readOf(days, "09:20", "09:05") : Date.now() < at(last, "15:46:00") ? readOf(later, "10:04", priced) : readOf(done, "15:50", "15:30")));
       const ui = render(<LiveChart loadBars={loadBars} loadTicks={async () => t} loadHistory={async () => []} loadDow={async () => []} />);
       await waitFor(() => expect(text("live-dev25-now")).toContain("含み損 −3.0%。途中のいちばん深い含み損 −3.0%"));
       t = tick(last, "09:20:00", 806, true);
@@ -1312,6 +1403,12 @@ describe("the live chart with it (LiveChart)", () => {
       await waitFor(() => expect(loadBars).toHaveBeenCalledTimes(2));
       await waitFor(() => expect(text("live-dev25-now")).toContain(`${says}。途中のいちばん深い含み損 −3.0%`));
       expect(text("live-dev25-asof")).toContain(`${price === 804 ? "09:49" : "09:20"} の値段で`);
+      // (the day over and judged: its bar is Yahoo's own, low and all)
+      see("hidden");
+      vi.setSystemTime(at(last, "15:50:00"));
+      see("visible");
+      await waitFor(() => expect(text("live-dev25-now")).toContain("いま 804.0円で、含み益 +0.5%。途中のいちばん深い含み損 −2.0%"));
+      expect(text("live-dev25-asof")).toContain("15:30 の値段で");
       ui.unmount();
     }
   });
@@ -1321,7 +1418,9 @@ describe("the live chart with it (LiveChart)", () => {
     const last = days[200].day;
     const start = at(last, "15:44:00");
     const run = async (allowed: boolean, on: boolean, mode?: "ma") => {
-      vi.useFakeTimers({ shouldAdvanceTime: true, now: start });
+      // (and set: the clock of the run before is still there)
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      vi.setSystemTime(start);
       resetChartPrefsCache();
       localStorage.clear();
       if (mode === "ma") setChartPrefs({ maLive: { pair: "9999.T", interval: "1day", view: null } });
@@ -1447,7 +1546,9 @@ describe("the live chart with it (LiveChart)", () => {
       document.dispatchEvent(new Event("visibilitychange"));
     });
     const run = async (days2: typeof days, h: string, on = true) => {
-      vi.useFakeTimers({ shouldAdvanceTime: true, now: at(last, `${h}:00`) });
+      // (and set: the clock of the run before is still there)
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      vi.setSystemTime(at(last, `${h}:00`));
       resetChartPrefsCache();
       localStorage.clear();
       open("9999.T", "1day");

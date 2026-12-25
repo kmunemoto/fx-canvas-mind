@@ -463,12 +463,12 @@ describe("what the browser works out of it, at the price the chart shows", () =>
     const days = made([...flat(30), 95]);
     const r = answer(days, "14:00", "13:45"); // the last day still trades
     const at = (extra: { day: string; close: number }[]) => dev25Now(r, candles([...days.slice(0, 30), ...extra]));
-    expect(at([{ day: dayName(30), close: 90 }])).toMatchObject({ day: dayName(30), price: 90, mean: (2400 + 90) / 25, judged: false });
-    // two days on: the close between is not known here
-    expect(at([{ day: dayName(30), close: 90 }, { day: dayName(31), close: 60 }])).toMatchObject({ day: dayName(30), price: 95 });
+    expect(at([{ day: dayName(30), close: 90 }])).toMatchObject({ day: dayName(30), price: 90, mean: (2400 + 90) / 25, judged: false, behind: false });
+    // two days on: the close between is not known here, and what is said is not of now
+    expect(at([{ day: dayName(30), close: 90 }, { day: dayName(31), close: 60 }])).toMatchObject({ day: dayName(30), price: 95, behind: true });
     const over = answer(days);
-    expect(dev25Now(over, candles([...days, { day: dayName(31), close: 60 }]))).toMatchObject({ day: dayName(31), price: 60, judged: false });
-    expect(dev25Now(over, candles([...days, { day: dayName(31), close: 60 }, { day: dayName(32), close: 61 }]))).toMatchObject({ day: dayName(30), price: 95, judged: true });
+    expect(dev25Now(over, candles([...days, { day: dayName(31), close: 60 }]))).toMatchObject({ day: dayName(31), price: 60, judged: false, behind: false });
+    expect(dev25Now(over, candles([...days, { day: dayName(31), close: 60 }, { day: dayName(32), close: 61 }]))).toMatchObject({ day: dayName(30), price: 95, judged: true, behind: true });
     // a price at half the close before: no line of it
     expect(dev25Now(over, candles([...days, { day: dayName(31), close: 40 }]))).toMatchObject({ mean: null, line: null, gap: null, odd: dayName(31) });
     expect(dev25Now(r, [])).toMatchObject({ day: dayName(30), price: 95 });
@@ -481,7 +481,7 @@ describe("what the browser works out of it, at the price the chart shows", () =>
     const r = dev25Read(rows, at(dayName(31), "11:00"), { price: 76, at: at(dayName(31), "10:45") }, false, 121)!;
     expect(r).toMatchObject({ to: dayName(29), missing: dayName(30) });
     const cs = candles([...days.slice(0, 30), days[31]]);
-    expect(dev25Now(r, cs)).toMatchObject({ day: dayName(29), price: 100, judged: true, mean: 100 });
+    expect(dev25Now(r, cs)).toMatchObject({ day: dayName(29), price: 100, judged: true, mean: 100, behind: true });
     expect(dev25Says(r, dev25Now(r, cs))).toEqual(["none"]);
     expect(dev25Draw(r, cs).line.slice(-2)).toEqual([80, null]);
     // the missing day itself is spoken of at the ticker's price
@@ -879,7 +879,8 @@ describe("live-chart answers it with a Tokyo share's daily bars, and with nothin
   // (by a variable: the app's own type check has no Deno)
   const INDEX = "../../supabase/functions/live-chart/index.ts";
   const asked = async (nowMs: number, answers: { long?: () => Response; short?: () => Response; one?: () => Response }, bodies: Record<string, unknown>[]) => {
-    vi.useFakeTimers({ toFake: ["Date"], now: nowMs });
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(nowMs);
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     let handler: ((req: Request) => Promise<Response>) | null = null;
     vi.stubGlobal("Deno", {
