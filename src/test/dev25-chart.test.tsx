@@ -185,11 +185,21 @@ describe("the 25-day-average method on the chart (PriceChart)", () => {
 
   describe("at a phone's width", () => {
     const size = { w: 390, h: 0 };
+    // (each observer that was started, to be told again of a new size)
+    const again: Array<() => void> = [];
+    // where the legend at the top left lies: the test's page lays nothing out
+    const PLACE = ["offsetLeft", "offsetTop", "offsetWidth", "offsetHeight"] as const;
+    const real = PLACE.map((k) => [k, Object.getOwnPropertyDescriptor(HTMLElement.prototype, k)!] as const);
+    const legendAt = (...box: [left: number, top: number, w: number, h: number]) =>
+      PLACE.forEach((k, i) => Object.defineProperty(HTMLElement.prototype, k, { configurable: true, get(this: HTMLElement) { return this.dataset.testid === "chart-overlay-legend" ? box[i] : 0; } }));
     beforeEach(() => {
+      again.length = 0;
       (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = class {
         constructor(private cb: (e: Array<{ contentRect: { width: number; height: number } }>) => void) {}
         observe() {
-          this.cb([{ contentRect: { width: size.w, height: size.h } }]);
+          const tell = () => this.cb([{ contentRect: { width: size.w, height: size.h } }]);
+          again.push(tell);
+          tell();
         }
         unobserve() {}
         disconnect() {}
@@ -197,6 +207,7 @@ describe("the 25-day-average method on the chart (PriceChart)", () => {
     });
     afterEach(() => {
       delete (globalThis as unknown as { ResizeObserver?: unknown }).ResizeObserver;
+      for (const [k, d] of real) Object.defineProperty(HTMLElement.prototype, k, d);
     });
 
     it("keeps every mark and every name inside the plot, whatever the prices (30 made-up shares, both languages)", () => {
@@ -227,6 +238,67 @@ describe("the 25-day-average method on the chart (PriceChart)", () => {
       }
       expect(marks).toBeGreaterThan(40);
     }, 60_000);
+
+    it("keeps the marks and the names out from under the legend at the top left, and the names off the marks' beaks", () => {
+      type Box = { x: number; y: number; w: number; h: number };
+      const over = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+      const count = () => {
+        let [marks, names, beaks, all] = [0, 0, 0, 0];
+        const box = { x: 4, y: 4, w: 260, h: 60 };
+        for (let seed = 1; seed <= 30; seed++) {
+          const days = walk(seed, 400);
+          const ui = render(chartOf(days, answer(days), 120));
+          const g = screen.getByTestId("chart-dev25");
+          const rects = [...g.querySelectorAll("rect")].map((r) => ({ x: +r.getAttribute("x")!, y: +r.getAttribute("y")!, w: +r.getAttribute("width")!, h: +r.getAttribute("height")! }));
+          const texts = [...g.querySelectorAll('[data-testid^="chart-dev25-name-"]')].map((t) => {
+            const size = Number(t.getAttribute("font-size"));
+            return { x: +t.getAttribute("x")!, y: +t.getAttribute("y")! - size * 0.8, w: [...t.textContent!].reduce((a, c) => a + (c > "\u3000" ? 1 : 0.6), 0) * size, h: size * 0.9 };
+          });
+          const tips = [...g.querySelectorAll("polygon")].map((p) => {
+            const at = p.getAttribute("points")!.split(" ").map((q) => q.split(",").map(Number));
+            const [xs, ys] = [at.map((q) => q[0]), at.map((q) => q[1])];
+            return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+          });
+          all += rects.length;
+          marks += rects.filter((r) => over(r, box)).length;
+          names += texts.filter((r) => over(r, box)).length;
+          beaks += texts.filter((r) => tips.some((b) => over(r, b))).length;
+          ui.unmount();
+        }
+        return { marks, names, beaks, all };
+      };
+      legendAt(0, 0, 0, 0);
+      const before = count();
+      expect(before.marks + before.names).toBeGreaterThan(0);
+      legendAt(4, 4, 260, 60);
+      // (eight marks beside one another leave one name no place clear of them all)
+      expect(count()).toEqual({ marks: 0, names: 0, beaks: 1, all: before.all });
+    }, 60_000);
+
+    it("while a candle is read, the legend's longer text moves no mark", () => {
+      const days = made([...flat(60, 1000), 790, { o: 950, c: 960 }, ...flat(20, 1000)]);
+      legendAt(4, 4, 90, 14);
+      render(chartOf(days, answer(days), 60));
+      const svg = screen.getByTestId("chart-price");
+      const [, , W, H] = svg.getAttribute("viewBox")!.split(" ").map(Number);
+      svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: W, height: H, right: W, bottom: H, x: 0, y: 0, toJSON() {} }) as DOMRect;
+      const places = () => [...screen.getByTestId("chart-dev25").querySelectorAll("rect")].map((r) => `${r.getAttribute("x")},${r.getAttribute("y")}`).join(" ");
+      const tell = () => act(() => again.forEach((f) => f()));
+      const before = places();
+      expect(before).not.toBe("");
+      fireEvent.mouseMove(svg, { clientX: W * 0.3, clientY: H / 2 });
+      expect(text("chart-legend-dev25")).toMatch(/^買いの線 \d+\.\d$/);
+      // the reading takes more room, over where a mark stands
+      const [bx, by] = before.split(" ")[0].split(",").map(Number);
+      legendAt(bx, by, 12, 8);
+      tell();
+      expect(places()).toBe(before);
+      // (the same box without the crosshair does move them)
+      fireEvent.mouseLeave(svg);
+      expect(text("chart-legend-dev25")).toContain("（あと");
+      tell();
+      expect(places()).not.toBe(before);
+    });
   });
 
   it("moves nothing else on the chart while its line is off the scale; then its name points to it", () => {
@@ -382,6 +454,16 @@ describe("under the chart: what it stands at, and the past signals (Dev25Panel)"
     // never a win rate
     expect(text("live-dev25-listnote")).toContain("勝率は出しません");
     expect(screen.getByTestId("live-dev25").textContent).not.toMatch(/必ず戻/);
+  });
+
+  it("a held trade's deepest loss follows the candle's low, though its price stands where it was", () => {
+    const days = made([...flat(60, 1000), 790, { o: 800, c: 800 }, { o: 796, l: 792, c: 796 }]);
+    const r = answer(days, "10:00", "09:45");
+    const at = (low: number) => <Dev25Panel dev25={r} candles={[...bars(days.slice(0, -1)), { ...bars(days.slice(-1))[0], low }]} pricedAt={null} />;
+    const ui = render(at(792));
+    expect(text("live-dev25-now")).toContain("途中のいちばん深い含み損 −1.0%");
+    ui.rerender(<LocaleProvider initial="ja">{at(776)}</LocaleProvider>);
+    expect(text("live-dev25-now")).toContain("途中のいちばん深い含み損 −3.0%");
   });
 
   it("shows the newest three and the rest on a tap; a trade beside a jump is told apart, never dropped", () => {
@@ -625,6 +707,47 @@ describe("the live chart with it (LiveChart)", () => {
     });
     expect(text("live-dev25-now")).toContain("いまの 928.0円から");
     expect(text("live-dev25-asof")).toContain("13:54 の値段で");
+  });
+
+  it("once the bars are read again, the price and its time are the answer's own", async () => {
+    const days = made([...wave(200, 100), 1000]);
+    const last = days[200].day;
+    vi.useFakeTimers({ shouldAdvanceTime: true, now: at(last, "15:40:00") });
+    open("9999.T", "1day");
+    let t = tick(last, "15:25:00", 990, true);
+    const loadBars = async () => (Date.now() < at(last, "15:46:00") ? readOf(days, "15:40", "15:24") : readOf(days, "15:50", "15:30"));
+    render(<LiveChart loadBars={loadBars} loadTicks={async () => t} loadHistory={async () => []} loadDow={async () => []} />);
+    await waitFor(() => expect(text("live-dev25-asof")).toContain("15:25 の値段で"));
+    t = {};
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(370_000);
+    });
+    await waitFor(() => expect(text("live-dev25-now")).toContain("いまの 1000.0円から"));
+    expect(text("live-dev25-asof")).toContain("15:30 の値段で");
+  });
+
+  it("a day judged by the clock is asked for again as soon as its closing price is there", async () => {
+    // 780 at 15:10 is under the line, 810 at the close is over it
+    const days = made([...flat(200, 1000), 780]);
+    const last = days[200].day;
+    vi.useFakeTimers({ shouldAdvanceTime: true, now: at(last, "16:32:00") });
+    open("9999.T", "1day");
+    let t = tick(last, "15:10:00", 780, false);
+    const loadBars = vi.fn(async () => (Date.now() < at(last, "16:40:00") ? readOf(days, "16:32", "15:10") : readOf(made([...flat(200, 1000), { l: 780, c: 810 }]), "16:42", "15:30")));
+    render(<LiveChart loadBars={loadBars} loadTicks={async () => t} loadHistory={async () => []} loadDow={async () => []} />);
+    await waitFor(() => expect(text("live-dev25-now")).toContain("買いの合図が出ました"));
+    expect(text("live-dev25-now")).toContain("16:30に時刻で区切って");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(480_000);
+    });
+    expect(loadBars).toHaveBeenCalledTimes(1);
+    t = tick(last, "15:30:00", 810, false);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    await waitFor(() => expect(text("live-dev25-now")).toContain("いまは合図なし。"));
+    expect(text("live-dev25-now")).not.toContain("16:30に時刻で区切って");
+    expect(loadBars).toHaveBeenCalledTimes(2);
   });
 
   it("a day Yahoo has a price of and no row: the candle, the numbers and the time are the price's, the market shut or not", async () => {

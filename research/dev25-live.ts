@@ -85,6 +85,13 @@ const one = async (symbol: string) => {
   const once = newestWhole(long.body, nowMs);
   const whole = once.lacking ? newestWhole(long.body, nowMs, (await ask(yahooQuoteUrl(symbol)))?.body ?? null) : once;
   count(filled, whole.lacking ? "lacking" : once.lacking ? "from the answer of that day alone" : whole.body === long.body ? "whole as it came" : "its close from the last price");
+  // a day's close lies between its lowest and its highest price: does the last price, where the row has no close?
+  const came = yahooDays(long.body);
+  const bare = came?.priced.at ? came.rows.find((x) => x.day === tokyoDay(came.priced.at!) && x.close === null && x.high !== null && x.low !== null) : undefined;
+  if (bare && came?.priced.price) {
+    const [off, p] = [Math.max(bare.low! / came.priced.price, came.priced.price / bare.high!) - 1, came.priced.price];
+    count(within, off <= 1e-6 ? "yes" : off <= 0.01 ? "off by a hundredth at most" : off <= 0.1 ? "off by a tenth at most" : `no: ${p > bare.high! ? "over" : "under"} by more`);
+  }
   // the chart's candles: the newest 800 of either answer (of the old one as the released function read it)
   const [a, b] = [whole.body, short.body].map((x) => parseYahooChart(symbol, x, "1day", nowMs)?.bars ?? []);
   const from = [a, b].map((x) => x[Math.max(0, x.length - 800)]?.datetime ?? "").sort()[1];
@@ -124,6 +131,7 @@ const one = async (symbol: string) => {
 };
 const longer = new Map<string, number>();
 const [prior, bits, single] = Array.from({ length: 3 }, () => new Map<string, number>());
+const within = new Map<string, number>();
 const weeks = async (symbol: string) => {
   const [day1, all] = [(await ask(yahooQuoteUrl(symbol)))?.body, (await ask(yahooDaysUrl(symbol, Date.now())))?.body];
   const said1 = (day1 as { chart?: { result?: { meta?: Record<string, unknown> }[] } } | undefined)?.chart?.result?.[0]?.meta;
@@ -161,7 +169,7 @@ await Promise.all(Array.from({ length: 4 }, async () => {
 }));
 console.log(`asked for now (${new Date().toISOString().slice(0, 16)} UTC): ${asked} Tokyo shares answered, ${none} did not`);
 console.log(`   the long answer: ${Math.round(middle(kbs, 0.5))} KB and ${Math.round(middle(mss, 0.5))} ms in the middle, ${Math.round(middle(kbs, 1))} KB and ${Math.round(middle(mss, 1))} ms at most`);
-console.log(`   the day of the last price: ${said(filled)}`);
+console.log(`   the day of the last price: ${said(filled)}; that price within the row's low and high: ${said(within)}`);
 console.log(`2. the chart's 800 newest candles in the long answer and in the ten years: ${said(candles)}`);
 if (rowsOff.size) console.log(`   the days that differ: ${said(rowsOff)}; by share: ${said(where)}`);
 console.log(`   the list of past signals, counted on ten years only: ${said(lists)}`);

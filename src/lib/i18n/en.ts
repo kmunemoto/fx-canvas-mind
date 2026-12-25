@@ -439,7 +439,7 @@ export const en: Dict = {
         "\"Buy signal\" marks a day whose close is at or under the line after a close over it the day before; the count buys at the next trading day's open. \"Sell signal\" marks a later day whose close is at or over both the 25-day average and the price paid; the count sells at the next trading day's open, or holds on (\"Not sold\") if that open is under the price paid. " +
         "Back at the average but under the price paid, the first such day is marked \"Still a loss\". When a close goes to the line or under it again while the share is held, it is marked \"Not bought\" (nothing is added). There is no stop. " +
         "Marks are decided by the close, so they appear after the day's session (about 15:50 JST, since prices come about 15 minutes late; about 16:30 for a share with no trade at the close). Only \"Not sold\" is decided by the open and appears in the morning. The thin line of the 25-day average is drawn only from a buy signal to its sell signal. " +
-        "The \"price paid\" belongs to this count, not to your own trades. Shown only: no order is placed and no email is sent. The state now and the past signals are under the daily chart.",
+        "The \"price paid\" belongs to this count, not to your own trades. Shown only: no order is placed and no email is sent. The state now, the past signals and what a count on 420 Tokyo shares gave are under the daily chart.",
 
       // the panel under the chart
       title: "Trading by the 25-day average −20% signals: a count",
@@ -497,7 +497,7 @@ export const en: Dict = {
       older: "Bought more than ten years ago.",
       backRow: (d: string, close: string, pl: string) => `Back at the 25-day average on ${d}, still a loss (close ¥${close}, ${pl}%)`,
       passedRow: (days: string[]) => `${days.length} signal${days.length === 1 ? "" : "s"} while held (${days.join(", ")}), not bought`,
-      refusedRow: (sig: string, d: string, open: string) => `The sell signal of ${sig} was not sold: the open of ${d}, ¥${open}, was under the price paid`,
+      refusedRow: (sig: string, d: string, open: string) => `The sell signal of ${sig} was not carried out: the open of ${d}, ¥${open}, was under the price paid`,
       oddRow: (jump: string) =>
         `* Contains a day on which the price jumped (${jump}: a fall of more than 45% or a rise of more than 80% from the day before). Whether it is a split not adjusted for or a real move cannot be told. The totals state it apart.`,
       thinRow: "* On the day it was bought or sold there was no volume, or one single price all day. It may not have been possible to buy (or sell) at that price.",

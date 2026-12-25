@@ -43,7 +43,7 @@ import { WVP_DEFAULTS, weightedVolumeProfile } from "@/lib/weightedVolumeProfile
 import { ZS_DEFAULTS, zoneShift } from "@/lib/zoneShift";
 import { MA_DEEP_FROM, MA_DEFAULTS, MA_MAX, MA_PRESETS, MA_SLOTS, MA_TYPES, type MaLine, crossPair, maLabel, maShortfall, maValues, measuredMa } from "@/lib/emaLines";
 import { QT_DEFAULTS, anchoredStart, barStepMs, qTrend, qTrendTrades } from "@/lib/qTrend";
-import { clearest, placeEdgeLabels } from "@/lib/edgeLabels";
+import { clearest, placeEdgeLabels, type LabelBox } from "@/lib/edgeLabels";
 import { blsh as blshOf, tripleConfirm } from "@/lib/blsh";
 import { ULTRA_COLORS, pctOf, ultra as ultraOf, ultraParamsFor } from "@/lib/ultra";
 import { SWEEPX_MIN_WINDOW, sweepCrossMarks, sweepPip } from "@/lib/sweepCross";
@@ -434,6 +434,12 @@ const PriceChart = ({
   // chart has — as state, so the observer follows it from one to the other
   const [boxEl, setBoxEl] = useState<HTMLDivElement | null>(null);
   const [measured, setMeasured] = useState<{ w: number; h: number } | null>(null);
+  // docs §8.172: the legend over the plot's top left, measured while the
+  // 25-day method is drawn, whose marks and names keep clear of it
+  const [legendEl, setLegendEl] = useState<HTMLDivElement | null>(null);
+  const [legendBox, setLegendBox] = useState<LabelBox | null>(null);
+  const reading = useRef(false);
+  reading.current = hover !== null;
   const [view, setView] = useState<ChartView | null>(null);
   const [full, setFull] = useState(false);
   // #118: the bottom sheet open in full screen, if any
@@ -516,6 +522,17 @@ const PriceChart = ({
     observer.observe(boxEl);
     return () => observer.disconnect();
   }, [boxEl]);
+  // (as it is without the crosshair: no mark moves while a candle is read)
+  useEffect(() => {
+    if (!legendEl || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      if (reading.current) return;
+      const now = { left: legendEl.offsetLeft, top: legendEl.offsetTop, w: legendEl.offsetWidth, h: legendEl.offsetHeight };
+      setLegendBox((was) => (was && was.left === now.left && was.top === now.top && was.w === now.w && was.h === now.h ? was : now));
+    });
+    observer.observe(legendEl);
+    return () => observer.disconnect();
+  }, [legendEl]);
 
   // #160: another pair has its own drawings, and its own undo
   const lastPair = useRef(pair);
@@ -2557,8 +2574,9 @@ const PriceChart = ({
   }
 
   // docs §8.172: the 25-day method's marks — under the candle for a buy signal,
-  // over it for the rest — and its lines' names, placed after every other
-  // label, which stay where they are without them, and kept inside the plot
+  // over it for the rest — and its lines' names, kept inside the plot. They are
+  // placed after the other labels, which stay where they are without them; only
+  // the words of the trend lines and the bands come later and make room for them
   const devFsz = (narrow ? 7.5 : 8.5) * fs;
   const devTitle = (m: Dev25Mark) => {
     const w = t.chart.dev25.markTitles;
@@ -2583,8 +2601,11 @@ const PriceChart = ({
       };
     });
     const names: Array<{ key: string; text: string; x: number; y: number; w: number }> = [];
-    if (!dev) return { devLabels: labels, devSpots: new Map<string, { top: number; under: boolean }>(), devNames: names };
-    const boxes = [
+    // (each mark's place, and its beak from the candle to its near edge)
+    const spots = new Map<string, { top: number; beak: string }>();
+    if (!dev) return { devLabels: labels, devSpots: spots, devNames: names };
+    const boxes: LabelBox[] = [
+      ...(legendEl && legendBox ? [legendBox] : []),
       ...qtLabels.map((l) => ({ left: l.x - l.w / 2, top: qtPlaced.get(l.key)!.top, w: l.w, h: l.h })),
       ...flagLayout.map((o) => ({ ...o, h: labelH })),
       ...[...boxAt.values()].map((o) => ({ ...o, w: boxW, h: boxH })),
@@ -2600,7 +2621,6 @@ const PriceChart = ({
     ];
     // (a mark on its own side of the candle, up to four rows out, else on the
     // other side; one that covers a label a little stays by its candle)
-    const spots = new Map<string, { top: number; under: boolean }>();
     for (const l of labels) {
       const side = (under: boolean, rows: number) => Array.from({ length: rows }, (_, k) => ({
         left: l.x - l.w / 2,
@@ -2612,8 +2632,12 @@ const PriceChart = ({
       const fits = l.buy ? l.lowY + l.off + l.h <= plotBottom : l.highY - l.off - l.h >= plotTop;
       const own = fits ? l.buy : !l.buy;
       const box = clearest([...side(own, 4), ...side(!own, 2)], boxes);
-      boxes.push(box);
-      spots.set(l.key, box);
+      const tip = box.under ? l.lowY + 2 * fs : l.highY - 2 * fs;
+      const base = box.under ? box.top : box.top + l.h;
+      const foot = Math.max(l.x - l.w / 2 + 4 * fs, Math.min(l.x + l.w / 2 - 4 * fs, l.cx));
+      const [x0, x1] = [Math.min(l.cx, foot - 3 * fs), Math.max(l.cx, foot + 3 * fs)];
+      boxes.push(box, { left: x0, top: Math.min(tip, base), w: x1 - x0, h: Math.abs(base - tip) });
+      spots.set(l.key, { top: box.top, beak: `${l.cx},${tip} ${foot - 3 * fs},${base} ${foot + 3 * fs},${base}` });
     }
 
     // the names, each beside its line: at the first of its places clear of the
@@ -3626,6 +3650,7 @@ const PriceChart = ({
   })();
   const overlayLegend = emas || legendNames.length > 0 || ohlcLine || ichiSide || devRead ? (
     <div
+      ref={dev ? setLegendEl : undefined}
       className={`pointer-events-none absolute left-1 top-1 z-10 ${ohlcLine ? "max-w-[94%]" : "max-w-[78%]"} rounded bg-background/70 px-1.5 py-0.5 text-[10px] leading-snug`}
       data-testid="chart-overlay-legend"
     >
@@ -4780,6 +4805,9 @@ const PriceChart = ({
                 />
               ))}
             </g>
+            {/* the beaks before the names and the marks: none hides a digit, and
+                with two marks on one candle the farther one's runs behind the nearer */}
+            {devLabels.map((l) => <polygon key={`beak-${l.key}`} points={devSpots.get(l.key)!.beak} fill={devColor} />)}
             {devNames.map((d) => (
               <text
                 key={d.key} x={d.x} y={d.y} fontSize={devFsz} fontWeight="700" fill={devColor}
@@ -4789,14 +4817,10 @@ const PriceChart = ({
               </text>
             ))}
             {devLabels.map((l) => {
-              const { top, under } = devSpots.get(l.key)!;
-              const tip = under ? l.lowY + 2 * fs : l.highY - 2 * fs;
-              const base = under ? top : top + l.h;
-              const bx = Math.max(l.x - l.w / 2 + 4 * fs, Math.min(l.x + l.w / 2 - 4 * fs, l.cx));
+              const { top } = devSpots.get(l.key)!;
               return (
                 <g key={l.key} data-testid={`chart-dev25-mark-${l.kind}`}>
                   <title>{l.title}</title>
-                  <polygon points={`${l.cx},${tip} ${bx - 3 * fs},${base} ${bx + 3 * fs},${base}`} fill={devColor} />
                   <rect x={l.x - l.w / 2} y={top} width={l.w} height={l.h} rx={2 * fs} fill="hsl(var(--background))" stroke={devColor} strokeWidth={1.4 * fs} />
                   <text x={l.x} y={top + l.h / 2 + devFsz * 0.36} fontSize={devFsz} textAnchor="middle" fill="hsl(var(--foreground))" fontWeight="700">{l.text}</text>
                 </g>
@@ -4919,7 +4943,8 @@ const PriceChart = ({
             const [t0, t1] = sp.up ? [sp.tip - sp.tri, sp.tip] : [sp.tip, sp.tip + sp.tri];
             taken.push({ x0: sp.cx - sp.tri, x1: sp.cx + sp.tri, y0: t0, y1: t1, soft: true });
           }
-          // docs §8.172: the 25-day method's names and marks
+          // docs §8.172: the 25-day method's names and marks (a word without a
+          // place clear of them is not drawn, as with the other hard ones)
           for (const d of devNames) taken.push({ x0: d.x, x1: d.x + d.w, y0: d.y - devFsz * 0.85, y1: d.y + devFsz * 0.25 });
           for (const l of devLabels) {
             const top = devSpots.get(l.key)!.top;

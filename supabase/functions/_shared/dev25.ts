@@ -298,12 +298,14 @@ export const dev25Read = (rows: ReadonlyArray<Dev25Row>, readMs: number, priced:
   // study. Without a time of the last price: a row nothing was traded on yet.)
   const end = days[days.length - 1];
   if (end && end.day >= readDay && (pricedDay !== null ? pricedDay < end.day : end.day > readDay || !end.volume)) days = days.slice(0, -1);
-  // a day gone by that has an open and still no close (newestWhole could not
-  // give it one): it will have one. Counted without it, the 25 closes would be
-  // others, and a signal given today could be taken back tomorrow — so the count
-  // waits at the day before it, and says which day is not there
-  const inMean = days[days.length - N]?.day ?? "";
-  const half = rows.filter((r) => r.open !== null && r.close === null && r.day > inMean && r.day < readDay).map((r) => r.day);
+  // a day gone by, right before the newest one or the newest itself, that has an
+  // open and still no close (newestWhole could not give it one): it will have
+  // one. Counted without it, the 25 closes would be others, and a signal given
+  // today could be taken back tomorrow — so the count waits at the day before it,
+  // and says which day is not there. (An older row without a close is no day, as
+  // in the study: one that never gets it would stop the count for 25 days.)
+  const prior = days[days.length - 2]?.day ?? "";
+  const half = rows.filter((r) => r.open !== null && r.close === null && r.day > prior && r.day < readDay).map((r) => r.day);
   const hole = half.length === 0 ? null : half.reduce((a, b) => (b < a ? b : a));
   if (hole !== null) days = days.filter((d) => d.day < hole);
   const n = days.length;

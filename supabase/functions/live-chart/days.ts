@@ -44,7 +44,9 @@ const dayAt = (s: unknown, offsetMs: number): string | null => {
 // that still has none the next morning. `lacking`: one of the two is not there.
 // (Yahoo's rows are in single precision, 150.10000610351562 where meta says
 // 150.1: a price put into a row is made so too, or it would be under the same
-// price paid on another day.)
+// price paid on another day. And on the morning of a share split the rows may
+// be divided already while the last price is not: one far off its day's own
+// prices is of another size, and is not taken for that day's close.)
 const parts = (body: unknown) => {
   const chart = rec(rec(body)?.chart);
   const r = first(chart?.result);
@@ -65,18 +67,20 @@ export const newestWhole = (body: unknown, nowMs: number, oneDay: unknown = null
   const day = b.day;
   const o = parts(oneDay);
   let lacking = false;
+  const fits = (p: number, lows: number[], highs: number[]) => p >= 0.9 * Math.min(...lows) && p <= 1.1 * Math.max(...highs);
   // (high and low hold the close it is given)
   const closing = (v: (number | null)[], close: number) => [v[0], Math.max(v[1] ?? close, close), Math.min(v[2] ?? close, close), close, v[4]];
   const same = (x: (number | null)[], y: (number | null)[]) => x.every((v, i) => v === y[i]);
 
   const own = b.rows.filter((x) => x.day === day);
-  const all = [...own, ...(o?.rows.filter((x) => x.day === day) ?? [])].map((x) => x.v);
-  const of = (k: number) => all.map((v) => v[k]).filter((v): v is number => v !== null);
+  // (the one-day answer's row only where the long answer's is no whole one)
+  const all = [0, 1, 2].every((k) => own.some((x) => x.v[k] !== null)) ? own : [...own, ...(o?.rows.filter((x) => x.day === day) ?? [])];
+  const of = (k: number) => all.map((x) => x.v[k]).filter((v): v is number => v !== null);
   const [open, highs, lows, closes, volumes] = [of(0), of(1), of(2), of(3), of(4)];
+  const close = b.dayOf(nowMs / 1000) === day ? price : closes[closes.length - 1] ?? (fits(price, lows, highs) ? price : null);
   let rows = b.rows;
-  if (!open.length || !highs.length || !lows.length) lacking = true;
+  if (!open.length || !highs.length || !lows.length || close === null) lacking = true;
   else {
-    const close = b.dayOf(nowMs / 1000) === day ? price : closes[closes.length - 1] ?? price;
     const v = closing([open[0], Math.max(...highs), Math.min(...lows), null, volumes.length ? Math.max(...volumes) : null], close);
     if (own.length !== 1 || !same(own[0].v, v)) {
       const rest = rows.filter((x) => x.day !== day);
@@ -88,9 +92,10 @@ export const newestWhole = (body: unknown, nowMs: number, oneDay: unknown = null
   const past = rows.filter((x) => x.day !== null && x.day < day && x.v.some((y) => y !== null));
   const before = past[past.length - 1];
   if (before && before.v[0] !== null && before.v[3] === null) {
-    const close = o && o.day === day ? num(o.meta.chartPreviousClose) : null;
-    if (close === null || close <= 0) lacking = true;
-    else rows = rows.map((x) => (x === before ? { ...x, v: closing(x.v, Math.fround(close)) } : x));
+    const said = o && o.day === day ? num(o.meta.chartPreviousClose) : null;
+    const seen = before.v.slice(0, 3).filter((v): v is number => v !== null);
+    if (said === null || !fits(said, seen, seen)) lacking = true;
+    else rows = rows.map((x) => (x === before ? { ...x, v: closing(x.v, Math.fround(said)) } : x));
   }
   if (rows === b.rows) return { body, lacking };
   const quote = { ...b.q, ...Object.fromEntries(PRICES.map((k, i) => [k, rows.map((x) => x.v[i])])) };

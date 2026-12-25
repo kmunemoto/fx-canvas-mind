@@ -163,13 +163,14 @@ export const dev25Now = (r: Dev25Read, candles: ReadonlyArray<Dev25Candle>): Dev
 };
 
 // What the ticker's price already knows and the answer does not: that Tokyo
-// opened a day the answer has not got, or closed the one it still had trading.
+// opened a day the answer has not got, or closed the one it still had trading
+// (or had to judge by the clock, at a price from before the close).
 // A name for it, to ask again by; null when there is nothing new.
 export const dev25Late = (r: Dev25Read, pricedMs: number): string | null => {
   const d = tokyoDay(pricedMs);
   const newest = r.today ?? r.to;
   if (newest === null || d > newest) return `${d} open`;
-  return d === r.today && pricedMs >= Date.parse(`${d}T15:30:00+09:00`) ? `${d} close` : null;
+  return d === newest && (r.today !== null || !r.sure) && pricedMs >= Date.parse(`${d}T15:30:00+09:00`) ? `${d} close` : null;
 };
 
 // ---- every trade at that price ---------------------------------------------------------------

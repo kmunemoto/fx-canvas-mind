@@ -297,7 +297,7 @@ describe("what the function answers with the bars (dev25Read)", () => {
     expect(answer(days, "20:00", null, { on: d30 })).toMatchObject({ to: d30, today: null, order: { side: "buy" }, trades: [] });
   });
 
-  it("a day gone by with an open and no close is waited for: nothing after it is judged, and it is named", () => {
+  it("the day before the newest one, with an open and no close, is waited for: nothing after it is judged, and it is named", () => {
     // the 31st day gives the buy signal; Yahoo's row of it has no close yet when the 32nd trades (nor after its close)
     const days = made([...flat(30), 75, { o: 78, c: 74 }, 73]);
     const [d29, d30, d31] = [dayName(29), dayName(30), dayName(31)];
@@ -310,9 +310,13 @@ describe("what the function answers with the bars (dev25Read)", () => {
     expect(read(rows([]), "11:00", d31, "10:45")).toMatchObject({ to: d30, missing: null, today: d31, trades: [{ signal: { day: d30 }, bought: d31, paid: 78 }] });
     // of two such days, the first
     expect(read(rows([d30, d31], 33), "10:00", dayName(32), "09:45")).toMatchObject({ to: d29, missing: d30 });
-    // one older than the 25 days of the mean is no day, as in the study
-    const long = made(flat(60)).map((d, i) => (i === 20 ? { ...d, close: null } : d));
-    expect(dev25Read(long, at(dayName(59), "20:00"), { price: 100, at: at(dayName(59), "15:30") }, false, 121)).toMatchObject({ to: dayName(59), days: 59, missing: null });
+    // an older one is no day, as in the study: a row that never gets its close must not stop the count
+    expect(read(rows([d30], 33), "10:00", dayName(32), "09:45")).toMatchObject({ to: d31, days: 31, missing: null, today: dayName(32) });
+    expect(read(rows([d30], 33), "20:00", dayName(32), "15:30")).toMatchObject({ to: dayName(32), days: 32, missing: null });
+    const old = made([...flat(60), 75]).map((d, i) => (i === 50 ? { ...d, close: null } : d));
+    expect(dev25Read(old, at(dayName(60), "20:00"), { price: 75, at: at(dayName(60), "15:30") }, false, 121)).toMatchObject({ to: dayName(60), days: 60, missing: null, order: { side: "buy" } });
+    // today's own row before today's first price has no close either, and is not waited for: the day before stands
+    expect(dev25Read(rows([d31]), at(d31, "09:05"), { price: 75, at: at(d30, "15:30") }, false, 121)).toMatchObject({ to: d30, today: null, missing: null, order: { side: "buy" } });
   });
 
   it("the time of the price is said only of that price", () => {
@@ -602,6 +606,10 @@ describe("what the browser works out of it, at the price the chart shows", () =>
     expect(dev25Late(trading, at("09:00", dayName(31)))).toBe(`${dayName(31)} open`);
     const over = answer(made(flat(31)));
     expect(dev25Late(over, at("15:30"))).toBeNull();
+    // judged by the clock at 16:30, at a price of 15:10: the closing price has come after all
+    const clock = answer(made(flat(31)), "16:31", "15:10");
+    expect(clock).toMatchObject({ to: day, today: null, sure: false });
+    expect([dev25Late(clock, at("15:10")), dev25Late(clock, at("15:30"))]).toEqual([null, `${day} close`]);
     expect(dev25Late(over, at("09:00", dayName(31)))).toBe(`${dayName(31)} open`);
     // a price of a day before (Yahoo's own is late before the open): nothing new
     expect(dev25Late(over, at("15:30", dayName(29)))).toBeNull();
@@ -695,6 +703,29 @@ describe("Yahoo's newest days, made whole (live-chart/days.ts newestWhole)", () 
     const early = yahoo("X", days, at(last.day, "15:30"), { left: ["close"] });
     early.chart.result[0].timestamp = days.map((d) => at(d.day, "00:00") / 1000);
     expect(dayBars(rowsOf(whole(early).body))).toEqual(days);
+  });
+
+  it("on the morning of a split the last price is of another size than the rows: it is no close of that day, nor is the one-day answer's row", () => {
+    // the rows already halved (98 to 103), the last price not yet: 190, and the close before
+    const body = yahoo("X", days, at(last.day, "15:30"), { left: ["close"], price: 190 });
+    const one = yahoo("X", [{ ...last, open: 196, high: 206, low: 182, close: 190 }], at(last.day, "15:30"));
+    for (const got of [whole(body), whole(body, one)]) {
+      expect(got).toEqual({ body, lacking: true });
+      expect(rowsOf(got.body)[3]).toMatchObject({ open: 98, high: 103, low: 91, close: null });
+    }
+    // the method waits at the day before it, and says so
+    expect(dev25Read(rowsOf(body), later, yahooDays(body)!.priced, false, 121)).toMatchObject({ to: days[2].day, missing: last.day, price: 100 });
+    // the day before the last price's likewise
+    const nowMs = at(last.day, "09:20");
+    const morning = yahoo("X", days, at(last.day, "09:05"));
+    morning.chart.result[0].indicators.quote[0].close[2] = null;
+    const { chart } = yahoo("X", [last], at(last.day, "09:06"));
+    const said = (before: number) => ({ chart: { ...chart, result: [{ ...chart.result[0], meta: { ...chart.result[0].meta, chartPreviousClose: before } }] } });
+    expect(whole(morning, said(200), nowMs).lacking).toBe(true);
+    expect(rowsOf(whole(morning, said(200), nowMs).body)[2].close).toBeNull();
+    expect(rowsOf(whole(morning, said(100), nowMs).body)[2].close).toBe(100);
+    // while it is that day in Japan the row may lag far behind the price
+    expect(rowsOf(whole(body, null, at(last.day, "11:00")).body)[3]).toMatchObject({ high: 190, close: 190 });
   });
 
   it("a whole row is left alone, and so is one of another day than the last price's", () => {
