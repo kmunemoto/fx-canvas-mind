@@ -52,7 +52,7 @@ Added after the first run, whose trades came out better than chance, to doubt th
  a total loss, for every 100 it would take to bring the real days down to the best round.
  A sale at exactly the price paid counts as not won everywhere in this print; real prices stand on ticks and have such sales, tossed ones hardly ever, so here the win rate stands
  also without the trades at exactly the price paid, sold or still open: that is the one to compare. One row alone says little: where there is nothing to find, about 1 row in 100 shows 0 of 100 all the same.
-OTHER DROPS (chosen before their numbers were seen; they decide nothing): the shares at -10, -15, -25, -30% (is -20% a lucky number?), and the app's six currency pairs and gold at -5%,
+OTHER DROPS (chosen before their numbers were seen; they decide nothing): the shares at -10, -15, -25, -30% (is -20% a lucky number?), and the six currency pairs the app's mails watch and gold at -5%,
  because -20% was met there once in some 20 years (second run); -5% is this file's choice, not the picture's. Rules close and wait, no stop. FX and gold: buying only, no swap,
  no spread.
 FILLS (added after the third run)  trades bought or sold on a day without volume; on a day of one single price on the wrong side (locked at the limit: up when buying, down when selling);

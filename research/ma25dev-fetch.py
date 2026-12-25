@@ -3,7 +3,7 @@
 usage: python3 -I ma25dev-fetch.py DIR_A DIR_B CODES DIR_F DIR_C TICKERS
  DIR_A  the 22 shares the app lists (all must come)
  DIR_B  CODES Tokyo codes from 1300 to 9999 drawn at random (seed 25), kept when Yahoo has one as a share (instrumentType EQUITY). No list of listed shares is used.
- DIR_F  the app's currency pairs and gold (Yahoo's gold is the New York future, not the spot price the app shows)
+ DIR_F  the six currency pairs the app's mails watch, and gold (Yahoo's gold is the New York future, not the spot price the app shows)
  DIR_C  TICKERS strings of three letters drawn at random (seed 26), kept when Yahoo has one as a share on a US exchange (not over the counter)
 A symbol is taken as "no share" only on a plain answer (HTTP 400 or 404, another kind of instrument, or a name without daily bars: counted by kind, since some of these may be companies
 that are gone); any other answer is asked for again, and if it stays the run fails.
