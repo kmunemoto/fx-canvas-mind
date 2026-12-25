@@ -180,6 +180,14 @@ def table(name, u):
             x = [r[6] for r in d if a <= r[2][:4] <= b]
             if x:
                 print(f"   bought {a}-{b}: {len(x)} trades, won {100 * sum(v > 0 for v in x) / len(x):.0f}%, a trade {pc(st.mean(x))}, median {pc(st.median(x))}")
+        for a, b in ((0, 10), (11, 20), (21, 30), (31, 60), (61, 10**6)):
+            x = [r[6] for r in d if a <= r[7] <= b]
+            if x:
+                print(f"   back at the average within {a}-{b if b < 10**6 else 'more'} days: {len(x)} trades, won {100 * sum(v > 0 for v in x) / len(x):.0f}%, a trade {pc(st.mean(x))}")
+        x = [r[6] for r in d]
+        if x:
+            q = [sum(v <= -k / 100 for v in x) for k in (10, 20, 30, 50)]
+            print(f"   lost 10% or more: {q[0]} of {len(x)}, 20%: {q[1]}, 30%: {q[2]}, 50%: {q[3]}; won 10% or more: {sum(v >= 0.1 for v in x)}, 20%: {sum(v >= 0.2 for v in x)}")
 
 
 def as_yahoo(rows, offset=32400):
