@@ -1,0 +1,50 @@
+# The owner's picture (2026-12-25): buy a share 20% under its 25-day average, sell when it is back at the average. Counted
+# on Yahoo's daily bars from 2000 on: the 22 shares the app lists, and Tokyo shares drawn at random. The rule, the two
+# universes and what is printed are in research/ma25dev.py; research/ma25dev-check.ts, written apart, must find every
+# trade the same before a number is printed.
+#
+# Read-only: public files fetched, counts and percentages printed (no price, no symbol of a result: this repository and
+# its logs are public, and Yahoo's data must not be passed on). Nothing is kept: no artifact, no cache, no secret.
+name: Research ma25dev
+
+on:
+  push:
+    branches:
+      - claude/app-confirmation-jvmk03
+    paths:
+      - research/ma25dev*
+      - .github/workflows/ma25dev.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  count:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      D: /tmp/ma25dev
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.6
+      - name: The rule on cases worked out by hand, and both programs on made-up walks
+        run: |
+          set -euo pipefail
+          python3 -I research/ma25dev.py selftest
+          python3 -I research/ma25dev.py walks $D/w 60 5
+          python3 -I research/ma25dev.py trades $D/w $D/w.json
+          deno run --allow-read research/ma25dev-check.ts $D/w $D/w.json
+      - name: Yahoo's daily bars
+        run: python3 -I research/ma25dev-fetch.py $D/a $D/b 1000
+      - name: Every trade, by both programs
+        run: |
+          set -euo pipefail
+          for x in a b; do
+            python3 -I research/ma25dev.py trades $D/$x $D/$x.json
+            deno run --allow-read research/ma25dev-check.ts $D/$x $D/$x.json
+          done
+      - name: The numbers
+        run: python3 -I research/ma25dev.py report $D/a.json $D/b.json | tee -a "$GITHUB_STEP_SUMMARY"
