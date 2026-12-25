@@ -79,14 +79,18 @@ def bars_of(j):
     return [out[d] for d in sorted(out)]
 
 
-def trades(bars, mode, stop, drop=20):
+def averages(bars):
+    """the mean of the last 25 closes, the day's own included, and the sum of the 24 before the day. Each summed anew: in a running total a share whose old prices, adjusted for its
+    many joinings, stand millions of times over today's would lose its last digits"""
+    c = [b[4] for b in bars]
+    return [None if t < 24 else math.fsum(c[t - 24:t + 1]) / 25 for t in range(len(c))], [None if t < 24 else math.fsum(c[t - 24:t]) for t in range(len(c))]
+
+
+def trades(bars, mode, stop, drop=20, known=None):
     """every trade of one share: (buy day's index, sale day's index, paid, sold, lowest reached / paid - 1, still open)"""
     n, f = len(bars), (100 - drop) / 100
     o, h, l, c = ([b[k] for b in bars] for k in (1, 2, 3, 4))
-    cum = [0.0]
-    for x in c:
-        cum.append(cum[-1] + x)
-    sma = [None if t < 24 else (cum[t + 1] - cum[t - 24]) / 25 for t in range(n)]
+    sma, before = known or averages(bars)
     out, pos, order = [], None, None  # pos: [buy index, paid, lowest]; order: "buy" / "sell" at the next open
 
     def close_at(t, price):
@@ -117,7 +121,7 @@ def trades(bars, mode, stop, drop=20):
             if not pos and c[t - 1] > f * sma[t - 1] * UP and c[t] <= f * sma[t] * UP:
                 order = "buy"
         else:
-            s24 = cum[t] - cum[t - 24]
+            s24 = before[t]
             if pos:
                 cut = pos[1] * (1 - stop / 100) if stop else None
                 if cut is not None and l[t] <= cut * UP:
@@ -152,9 +156,9 @@ def study(bars, drop=None):
     upto = [0] * (len(bars) + 1)  # odd days before index i
     for i in range(len(bars)):
         upto[i + 1] = upto[i] + (i in odd)
-    rows, base = [], {}
+    rows, base, known = [], {}, averages(bars)
     for mode, stop in VARIANTS if drop is None else PLAIN:
-        for b, s, paid, sold, low, is_open in trades(bars, mode, stop, drop or 20):
+        for b, s, paid, sold, low, is_open in trades(bars, mode, stop, drop or 20, known):
             bad = next((f"{'fall' if c[i] < c[i - 1] else 'rise'} {'before' if i < b else 'held'}" for i in odd if b - 25 <= i <= s), "")
             k = s - b
             if k not in base:
