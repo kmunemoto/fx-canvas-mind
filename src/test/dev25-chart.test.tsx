@@ -13,7 +13,7 @@ import LiveChart from "../components/LiveChart";
 import Dev25Panel from "../components/Dev25Panel";
 import { getChartPrefs, resetChartPrefsCache, setChartPrefs } from "../lib/chartPrefs";
 import { dev25Draw, dev25Now, yenLine, type Dev25Day, type Dev25Read } from "../lib/dev25";
-import { clearest } from "../lib/edgeLabels";
+import { clearest, covered } from "../lib/edgeLabels";
 import { LiveChartError, normalizeLiveRead, type LiveRead, type Tick } from "../lib/liveChart";
 import { fallbackRead } from "../../supabase/functions/live-chart/logic";
 import { answer, dayName, flat, made, walk, type Spec } from "./dev25-days";
@@ -118,6 +118,28 @@ describe("the 25-day-average method on the chart (PriceChart)", () => {
     expect(read([...flat(60, 1000), ...flat(3, 480)])[0]).toBe("買いの線 —");
     // too few days
     expect(read(flat(20, 1000))[0]).toBe("買いの線 —");
+  });
+
+  it("and the price paid, on each candle the count holds the share at — said there though its line is off the scale", () => {
+    // bought at 950 on the 62nd day, sold at 960 on the 92nd
+    const sold = made(SOLD);
+    const ui = render(chartOf(sold, answer(sold), 60));
+    expect(screen.queryByTestId("chart-legend-dev25-paid")).toBeNull();
+    const svg = screen.getByTestId("chart-price");
+    const [, , W, H] = svg.getAttribute("viewBox")!.split(" ").map(Number);
+    svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: W, height: H, right: W, bottom: H, x: 0, y: 0, toJSON() {} }) as DOMRect;
+    const paidAt = (at: number) => {
+      fireEvent.mouseMove(svg, { clientX: W * at, clientY: H / 2 });
+      return screen.queryByTestId("chart-legend-dev25-paid")?.textContent ?? null;
+    };
+    expect([0.1, 0.5, 0.7].map(paidAt)).toEqual([null, "買った値段（計算）950.0", "買った値段（計算）950.0"]);
+    ui.unmount();
+    // bought at 800, at 100 for months: the chart has no 800 on its scale
+    const long = made([...flat(60, 1000), 790, { o: 800, c: 700 }, 400, 200, ...wave(200, 5).map((v) => (v as number) - 900)]);
+    render(chartOf(long));
+    expect(Math.max(...scale())).toBeLessThan(200);
+    expect(screen.queryByTestId(/chart-dev25-name-paid/)).toBeNull();
+    expect(text("chart-legend-dev25-paid")).toBe("買った値段（計算）800.0");
   });
 
   it("at the crosshair on a past candle: that day's line, and nothing of now", () => {
@@ -271,8 +293,46 @@ describe("the 25-day-average method on the chart (PriceChart)", () => {
       const before = count();
       expect(before.marks + before.names).toBeGreaterThan(0);
       legendAt(4, 4, 260, 60);
-      // (eight marks beside one another leave one name no place clear of them all)
-      expect(count()).toEqual({ marks: 0, names: 0, beaks: 1, all: before.all });
+      expect(count()).toEqual({ marks: 0, names: 0, beaks: 0, all: before.all });
+    }, 60_000);
+
+    it("without a clear place the mean's name and the price paid are left out — a price with a figure hidden reads as another", () => {
+      const days = made(STUCK);
+      const names = () => screen.queryAllByTestId(/chart-dev25-name/).map((t) => t.textContent);
+      legendAt(4, 4, 200, 60);
+      const ui = render(chartOf(days, answer(days), 60));
+      expect(names()).toEqual(["買いの線", "25日平均", "買った値段（計算）800.0"]);
+      ui.unmount();
+      legendAt(0, 0, 390, 400);
+      render(chartOf(days, answer(days), 60));
+      expect(names()).toEqual(["買いの線"]);
+    });
+
+    it("moves nothing else on the chart — no word of the trend lines or of the other overlays — with its marks on it", () => {
+      legendAt(4, 4, 239, 73);
+      // (a signal of the app's own that is off the screen: the chart keeps room for labels with the method and without it)
+      const away = { datetime: "2019-01-01", barsAgo: 900, side: "BUY" as const, rule: "level_reject", level: 1, entry: 1, stop: 1, target: 1, stop_atr: 1, outcome: "open" as const, bars: null, mfe_r: null };
+      let [marks, words] = [0, 0];
+      for (let seed = 1; seed <= 30; seed++) {
+        const days = walk(seed, 400);
+        const draw = (r: Dev25Read) => {
+          const ui = render(<PriceChart candles={bars(days.slice(-120))} pair="9999.T" marks={[away]} dev25={r} />);
+          const [mine, guide] = [screen.queryAllByTestId(/^chart-dev25-mark/).length, screen.queryByTestId("chart-trendguide")?.querySelectorAll("text").length ?? 0];
+          screen.getByTestId("chart-dev25").remove();
+          const html = screen.getByTestId("chart-price").innerHTML.replace(/:r[0-9a-z]+:/g, "");
+          ui.unmount();
+          return { mine, guide, html };
+        };
+        const r = answer(days);
+        // (the same line, and so the same scale, with nothing bought)
+        const [bare, full] = [draw({ ...r, trades: [], order: null }), draw(r)];
+        expect(bare.mine).toBe(0);
+        expect(full.html).toBe(bare.html);
+        marks += full.mine;
+        words += full.guide;
+      }
+      expect(marks).toBeGreaterThan(40);
+      expect(words).toBeGreaterThan(40);
     }, 60_000);
 
     it("while a candle is read, the legend's longer text moves no mark", () => {
@@ -326,6 +386,24 @@ describe("the 25-day-average method on the chart (PriceChart)", () => {
     expect(text("chart-dev25-name-line")).toBe("買いの線");
     expect(own[0]).toBeGreaterThan(880);
     expect(scale()[0]).toBeLessThan(800);
+    // a finger's small drag to the left opens room beside the newest candle, every candle still there: the scale stays
+    const svg = screen.getByTestId("chart-price");
+    const whole = scale();
+    const finger = (type: string, clientX: number) => {
+      const e = new MouseEvent(type, { bubbles: true, clientX, clientY: 60, button: 0 });
+      Object.defineProperties(e, { pointerType: { value: "touch" }, pointerId: { value: 1 } });
+      act(() => void svg.dispatchEvent(e));
+    };
+    const [, , W, H] = svg.getAttribute("viewBox")!.split(" ").map(Number);
+    svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: W, height: H, right: W, bottom: H, x: 0, y: 0, toJSON() {} }) as DOMRect;
+    const wide = () => Number(svg.querySelector('[data-testid="chart-candles"] rect')!.getAttribute("width"));
+    const slot = wide();
+    finger("pointerdown", 300);
+    finger("pointermove", 200);
+    finger("pointerup", 200);
+    expect(wide()).toBeLessThan(slot);
+    expect(scale()).toEqual(whole);
+    expect(text("chart-dev25-name-line")).toBe("買いの線");
     // zoomed in, the scale is the candles' own
     fireEvent.click(screen.getByTestId("chart-zoom-in"));
     const zoomed = scale();
@@ -378,12 +456,56 @@ describe("the 25-day-average method on the chart (PriceChart)", () => {
     expect(said).not.toMatch(/[\u3000-\u9fff]/);
   });
 
+  it("a line that ends at a jump in the prices, and a mean of a day or two, have their names too", () => {
+    // halved 10 days ago: no line since, as the closes before the jump are in every mean
+    const split = made([...wave(90, 100), ...flat(10, 480)]);
+    const ui = render(chartOf(split, answer(split), 60));
+    expect(text("chart-legend-dev25")).toBe("買いの線 —");
+    const name = screen.getByTestId("chart-dev25-name-line");
+    expect(name.textContent).toBe("買いの線");
+    const xs = screen.getByTestId("chart-dev25-line").getAttribute("d")!.trim().split(/\s+/).map((p) => Number(p.slice(1).split(",")[0]));
+    expect(Number(name.getAttribute("x"))).toBeLessThan(Math.max(...xs));
+    ui.unmount();
+    // the signal came yesterday: the mean is two candles long
+    const fresh = made([...flat(60, 1000), 790, { o: 800, c: 800 }]);
+    render(chartOf(fresh, answer(fresh), 60));
+    expect(pathYs("chart-dev25-mean")).toHaveLength(2);
+    expect(text("chart-dev25-name-mean")).toBe("25日平均");
+  });
+
+  it("scrolled back, a line off the scale is pointed to as well", () => {
+    const days = made(wave(200, 5));
+    render(chartOf(days));
+    fireEvent.click(screen.getByTestId("chart-zoom-in"));
+    fireEvent.click(screen.getByTestId("chart-zoom-in"));
+    expect(text("chart-legend-dev25")).toMatch(/^買いの線 \d+\.\d（あと\d+\.\d%）$/);
+    const svg = screen.getByTestId("chart-price");
+    const [, , W, H] = svg.getAttribute("viewBox")!.split(" ").map(Number);
+    svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: W, height: H, right: W, bottom: H, x: 0, y: 0, toJSON() {} }) as DOMRect;
+    const candles = () => screen.getByTestId("chart-candles").innerHTML;
+    const before = candles();
+    for (const [type, clientX] of [["pointerdown", 100], ["pointermove", 400], ["pointerup", 400]] as const) {
+      const e = new MouseEvent(type, { bubbles: true, clientX, clientY: 60, button: 0 });
+      Object.defineProperties(e, { pointerType: { value: "touch" }, pointerId: { value: 1 } });
+      act(() => void svg.dispatchEvent(e));
+    }
+    expect(candles()).not.toBe(before);
+    expect(text("chart-legend-dev25")).toMatch(/^買いの線 \d+\.\d$/);
+    expect(text("chart-dev25-name-line")).toBe("↓ 買いの線");
+  });
+
   it("a name goes to the first place clear of the boxes, else where it covers the least of them", () => {
     const at = (left: number, top: number) => ({ left, top, w: 10, h: 10 });
     const box = { left: 0, top: 0, w: 20, h: 20 };
     expect(clearest([at(0, 0), at(40, 0), at(80, 0)], [box])).toEqual(at(40, 0));
     expect(clearest([at(0, 0), at(15, 0), at(5, 5)], [box])).toEqual(at(15, 0));
     expect(clearest([at(3, 4)], [box])).toEqual(at(3, 4));
+    // (a box ten times as bad to cover: rather the whole of another than a part of it)
+    const heavy = { left: 100, top: 0, w: 20, h: 20, weight: 10 };
+    expect(clearest([at(115, 0), at(0, 0)], [box, heavy])).toEqual(at(0, 0));
+    expect(clearest([at(115, 0), at(0, 0)], [box, { ...heavy, weight: 1 }])).toEqual(at(115, 0));
+    expect(covered(at(0, 0), [box])).toBe(121);
+    expect(covered(at(40, 0), [box, heavy])).toBe(0);
   });
 });
 
@@ -454,6 +576,15 @@ describe("under the chart: what it stands at, and the past signals (Dev25Panel)"
     // never a win rate
     expect(text("live-dev25-listnote")).toContain("勝率は出しません");
     expect(screen.getByTestId("live-dev25").textContent).not.toMatch(/必ず戻/);
+  });
+
+  it("a hair under the price paid is a loss, and never one of 0.0", () => {
+    const days = made([...flat(60, 1000), 790, { o: 950, c: 949.9 }, ...flat(26, 949.9)]);
+    render(<Dev25Panel dev25={answer(days)} candles={bars(days.slice(-120))} pricedAt={null} />);
+    expect(text("live-dev25-now")).toContain("いま 949.9円で、含み損 −0.1%。途中のいちばん深い含み損 −0.1%。");
+    expect(text("live-dev25-now")).toContain("買った値段より下なので「まだ損」です");
+    expect(text("live-dev25-list")).toContain("（終値 949.9円、−0.1%）");
+    expect(text("live-dev25-list")).not.toContain("途中の含み損なし");
   });
 
   it("a held trade's deepest loss follows the candle's low, though its price stands where it was", () => {
@@ -877,6 +1008,80 @@ describe("the live chart with it (LiveChart)", () => {
     });
     await waitFor(() => expect(loadBars).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(text("live-dev25-asof")).toContain(`${Number(last.slice(5, 7))}/${Number(last.slice(8))} の終値まで`));
+  });
+
+  it("while Yahoo's answer stays the one before, asks again every five minutes, not every minute", async () => {
+    const days = made([...wave(200, 100), 1000]);
+    const last = days[200].day;
+    vi.useFakeTimers({ shouldAdvanceTime: true, now: at(last, "15:40:00") });
+    open("9999.T", "1day");
+    // (the function keeps its answer of 15:40 while Yahoo refuses: the time to ask in it stays 15:46)
+    const loadBars = vi.fn(async () => readOf(days, "15:40", "15:25"));
+    render(<LiveChart loadBars={loadBars} loadTicks={async () => ({})} loadHistory={async () => []} loadDow={async () => []} />);
+    await waitFor(() => expect(loadBars).toHaveBeenCalledTimes(1));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(365_000);
+    });
+    await waitFor(() => expect(loadBars).toHaveBeenCalledTimes(2));
+    for (const more of [3, 4, 5]) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(290_000);
+      });
+      expect(loadBars).toHaveBeenCalledTimes(more - 1);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(15_000);
+      });
+      await waitFor(() => expect(loadBars).toHaveBeenCalledTimes(more));
+    }
+  });
+
+  it("back on the screen while the day trades, reads the day's candle again for the low made meanwhile", async () => {
+    const days = made([...flat(199, 1000), 790, { o: 800, c: 797.5 }]);
+    const later = [...days.slice(0, 200), { ...days[200], low: 776, close: 806 }];
+    const last = days[200].day;
+    let shown: DocumentVisibilityState = "visible";
+    vi.spyOn(document, "visibilityState", "get").mockImplementation(() => shown);
+    const see = (v: DocumentVisibilityState) => act(() => {
+      shown = v;
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    const run = async (days2: typeof days, h: string, on = true) => {
+      vi.useFakeTimers({ shouldAdvanceTime: true, now: at(last, `${h}:00`) });
+      resetChartPrefsCache();
+      localStorage.clear();
+      open("9999.T", "1day");
+      setChartPrefs({ overlays: { ...getChartPrefs().overlays, dev25: on } });
+      const from = Date.now();
+      const loadBars = vi.fn(async () => (Date.now() < from + 600_000 ? readOf(days, h, h === "09:20" ? "09:05" : "15:30") : readOf(days2, h === "09:20" ? "10:04" : h, h === "09:20" ? "09:49" : "15:30")));
+      const ui = render(<LiveChart loadBars={loadBars} loadTicks={async () => ({})} loadHistory={async () => []} loadDow={async () => []} />);
+      await waitFor(() => expect(loadBars).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(screen.getByTestId("chart-price")).toBeTruthy());
+      return { ui, loadBars };
+    };
+    const { ui, loadBars } = await run(later, "09:20");
+    await waitFor(() => expect(text("live-dev25-now")).toContain("途中のいちばん深い含み損 −0.3%"));
+    // (within a minute of the read: nothing to ask for)
+    see("hidden");
+    see("visible");
+    expect(loadBars).toHaveBeenCalledTimes(1);
+    see("hidden");
+    vi.setSystemTime(at(last, "10:04:00"));
+    see("visible");
+    await waitFor(() => expect(loadBars).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(text("live-dev25-now")).toContain("途中のいちばん深い含み損 −3.0%"));
+    ui.unmount();
+    // the day judged, or the method switched off: as the released chart, only once a candle has closed
+    for (const [h, on] of [["17:00", true], ["09:20", false]] as const) {
+      const quiet = await run(days, h, on);
+      see("hidden");
+      vi.setSystemTime(Date.now() + 1_800_000);
+      see("visible");
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1_000);
+      });
+      expect(quiet.loadBars).toHaveBeenCalledTimes(1);
+      quiet.ui.unmount();
+    }
   });
 
   it("goes on asking after two failures of the same name", async () => {

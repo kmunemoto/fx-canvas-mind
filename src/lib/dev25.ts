@@ -360,9 +360,10 @@ export const yenMean = (v: number, close: number | null = null): string => {
   return close !== null && atOrOver(close, v) && Number(said) > Number(yen(close)) ? yen(close) : said;
 };
 const tenth = (part: number): number => Math.round(part * 1000) / 10;
-// +5.2, −8.3, 0.0
+// +5.2, −8.3, 0.0 — a loss is never said to be 0.0 (a millionth under the price
+// paid is that price in single precision, PAID)
 export const signed = (part: number): string => {
-  const v = tenth(part);
+  const v = part < PAID - 1 ? Math.min(-0.1, tenth(part)) : tenth(part);
   return `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(1)}`;
 };
 // how far to the line: never 0.0 while it is over it

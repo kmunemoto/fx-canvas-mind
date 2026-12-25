@@ -43,7 +43,7 @@ import { WVP_DEFAULTS, weightedVolumeProfile } from "@/lib/weightedVolumeProfile
 import { ZS_DEFAULTS, zoneShift } from "@/lib/zoneShift";
 import { MA_DEEP_FROM, MA_DEFAULTS, MA_MAX, MA_PRESETS, MA_SLOTS, MA_TYPES, type MaLine, crossPair, maLabel, maShortfall, maValues, measuredMa } from "@/lib/emaLines";
 import { QT_DEFAULTS, anchoredStart, barStepMs, qTrend, qTrendTrades } from "@/lib/qTrend";
-import { clearest, placeEdgeLabels, type LabelBox } from "@/lib/edgeLabels";
+import { clearest, covered, placeEdgeLabels, type LabelBox } from "@/lib/edgeLabels";
 import { blsh as blshOf, tripleConfirm } from "@/lib/blsh";
 import { ULTRA_COLORS, pctOf, ultra as ultraOf, ultraParamsFor } from "@/lib/ultra";
 import { SWEEPX_MIN_WINDOW, sweepCrossMarks, sweepPip } from "@/lib/sweepCross";
@@ -329,7 +329,8 @@ const SPIKE_DOWN = "#DC2626";
 // from the lines and labels drawn by default as a colour can be there, and
 // readable as print (6:1)
 const DEV25_COLORS = { dark: "#A0943C", light: "#7D5E07" };
-// the candles keep at least this part of the height with its line in the scale
+// its line is in the scale while the candles are at least this part of the
+// height they and the line take together
 const DEV25_SHARE = 0.5;
 // #393: the horizontal zones' blue
 const SR_BLUE = "#2563EB";
@@ -1303,11 +1304,12 @@ const PriceChart = ({
         max = Math.max(max, af.f.up[h]);
       }
     }
-    // docs §8.172: the 25-day method's buy line, on the whole chart (zoomed
-    // in or moved, the scale is the candles' own) and while the candles keep
-    // half the height with it in. By the closed candles alone, so that the
-    // price moving never switches it in and out; out, its name points to it
-    if (dev && view === null) {
+    // docs §8.172: the 25-day method's buy line, while every candle is on
+    // screen (zoomed in, the scale is the candles' own) and while they are at
+    // least half as high as they and the line are together. By the closed
+    // candles alone, so that the price moving never switches it in and out;
+    // out, its name points to it
+    if (dev && from === 0 && to === candles.length) {
       let [cLo, cHi, lLo, lHi] = [Infinity, -Infinity, Infinity, -Infinity];
       for (let i = from; i < Math.min(to, candles.length - tail); i++) {
         cLo = Math.min(cLo, candles[i].low);
@@ -2573,10 +2575,294 @@ const PriceChart = ({
     }
   }
 
+  // #394: the owner's ① ② ④ and #393's band labels, over the candles. ①
+  // solid and ② dashed from their first point to the bars' right edge (not
+  // over the price tags' column), a ring on each point they run through and
+  // on the close that broke them ("①を上抜け"), and ④ at the end of the move
+  // with the line the other way once a higher low (lower high) holds it.
+  // Every label sits inside the bars' part of the plot (a number inward
+  // from its line's first point) and covers no other label, box or price
+  // tag on the chart and no ring: each goes to the free place nearest its
+  // own (a row or a few away from its point, the other side of it, or a
+  // little along the row), ④'s price and its note as one block. With no
+  // free place near its point, it may cover the other overlays' labels and
+  // boxes (never the guide's own, a ring or a price tag); with none even
+  // so, it is left out, its mark still drawn
+  // docs §8.172: laid out before the 25-day method's marks, which keep clear of
+  // all of it (`boxes`), so none of these words moves for them
+  const guideLayer = guide || (srBands && srBands.length > 0) || dev ? (() => {
+    const fsz = (narrow ? 7.5 : 8.5) * fs;
+    const halo = { stroke: "hsl(var(--background))", strokeWidth: 2.5 * fs, strokeLinejoin: "round" as const, paintOrder: "stroke" as const };
+    // soft: another overlay's label or box, covered only when nothing nearer is free
+    // (under: one the 25-day method's names would be drawn over)
+    type Box = { x0: number; x1: number; y0: number; y1: number; soft?: boolean; under?: boolean };
+    // the room taken: the other overlays' labels and boxes, the price tags,
+    // then the guide's rings and each label as it is placed (a text from its
+    // top to just under its last baseline)
+    const taken: Box[] = [];
+    const gap = 5 * fs;
+    const xMin = PAD_LEFT + 2 * fs;
+    const xMax = PAD_LEFT + barsW - 2 * fs;
+    const yMin = PAD_TOP + 2 * fs;
+    const yMax = H - PAD_BOTTOM - 2 * fs;
+    // a circled number about 1.5em (Inter's, at a small size), a full-width glyph
+    // (CJK, full-width forms) 1em, a space 0.32em, the rest 0.66em: never less
+    // than drawn (measured in Chromium with Inter, IPA Gothic and DejaVu Sans)
+    const textW = (text: string, size: number) =>
+      [...text].reduce((s, ch) => {
+        const c = ch.codePointAt(0) ?? 0;
+        return s + (c >= 0x2460 && c <= 0x24ff ? 1.5 : (c >= 0x3000 && c <= 0x9fff) || (c >= 0xff00 && c <= 0xffef) ? 1 : c === 0x20 ? 0.32 : 0.66);
+      }, 0) * size;
+    // the other overlays drawn on the plot (their own layouts, as they are drawn)
+    for (const l of qtLabels) {
+      const sp = qtPlaced.get(l.key);
+      if (!sp) continue;
+      taken.push({ x0: l.x - l.w / 2, x1: l.x + l.w / 2, y0: sp.top - 3, y1: sp.top + l.h + 3, soft: true, under: true });
+      // and its pointer to the candle
+      const [a, b] = sp.under ? [l.lowY + 2, sp.top] : [sp.top + l.h, l.highY - 2];
+      if (b > a) taken.push({ x0: l.x - 3, x1: l.x + 3, y0: a, y1: b, soft: true, under: true });
+    }
+    for (const box of [ulBox, qtBox])
+      for (const g of box?.tags ?? []) taken.push({ x0: box!.x1 - ulTagW(g.label), x1: box!.x1, y0: g.cy - tagH / 2, y1: g.cy + tagH / 2 });
+    if (ul) {
+      const hf = (narrow ? 6.5 : 7.5) * fs;
+      for (const tr of ul.trades) {
+        tr.tpAt.forEach((at, k) => {
+          if (at === null || !onScreen(at)) return;
+          const w = `★TP${k + 1}`.length * hf * 0.62 + 5;
+          const hh = hf + 4;
+          const cy = Math.min(Math.max(y(tr.tps[k]), plotTop + hh / 2), plotBottom - hh / 2);
+          taken.push({ x0: x(at) - w / 2, x1: x(at) + w / 2, y0: cy - hh / 2, y1: cy + hh / 2, soft: true, under: true });
+        });
+        if (tr.result === "SL" && tr.slAt !== null && onScreen(tr.slAt)) {
+          const r = 3 * fs;
+          const cy = Math.min(Math.max(y(tr.sl), plotTop + r), plotBottom - r);
+          taken.push({ x0: x(tr.slAt) - r, x1: x(tr.slAt) + r, y0: cy - r, y1: cy + r, soft: true, under: true });
+        }
+      }
+    }
+    shown.forEach((f, n) => {
+      const o = flagLayout[n];
+      taken.push({ x0: o.left, x1: o.left + o.w, y0: o.top, y1: o.top + labelH, soft: true });
+      const b = boxAt.get(n);
+      if (b) taken.push({ x0: b.left, x1: b.left + boxW, y0: b.top, y1: b.top + boxH, soft: true });
+    });
+    if (autoLines)
+      for (const k of ["up", "down"] as const) {
+        const l = autoLines[k];
+        if (!l || l.brokenAt === null || !onScreen(l.brokenAt)) continue;
+        const tf = (narrow ? 7 : 8) * fs;
+        const w = textW(t.chart.trendBreak[k], tf);
+        const yb = y(lineAt(l, l.brokenAt)) + (k === "up" ? tf + 4 : -4);
+        taken.push({ x0: x(l.brokenAt) - w / 2, x1: x(l.brokenAt) + w / 2, y0: yb - tf * 0.8, y1: yb + tf * 0.25, soft: true });
+      }
+    if (zs)
+      for (const r of zs.retests) {
+        const i = r.i - zs.off;
+        if (!onScreen(i)) continue;
+        const sz = (narrow ? 3.5 : 4) * fs;
+        const cy = r.up ? y(candles[i].low) + sz + 3 : y(candles[i].high) - sz - 3;
+        taken.push({ x0: x(i) - sz, x1: x(i) + sz, y0: cy - sz, y1: cy + sz, soft: true, under: true });
+      }
+    // #395: the sharp rises' and falls' words and triangles
+    for (const sp of spikeLabels) {
+      taken.push({ x0: sp.tx, x1: sp.tx + sp.w, y0: sp.ty - spikeFsz * 0.8, y1: sp.ty + spikeFsz * 0.25, soft: true });
+      const [t0, t1] = sp.up ? [sp.tip - sp.tri, sp.tip] : [sp.tip, sp.tip + sp.tri];
+      taken.push({ x0: sp.cx - sp.tri, x1: sp.cx + sp.tri, y0: t0, y1: t1, soft: true });
+    }
+    if (amd)
+      for (const lb of amd.labels) {
+        const px = x(lb.x - amd.off);
+        const py = y(lb.y);
+        const w = [...lb.text].length * labelSize * 0.62 + 8;
+        const h = labelSize + 6;
+        const rx = lb.style === "label_left" ? px + 4 : px - w / 2;
+        const ry = lb.style === "label_down" ? py - 4 - h : lb.style === "label_up" ? py + 4 : py - h / 2;
+        taken.push({ x0: rx, x1: rx + w, y0: ry, y1: ry + h, soft: true, under: true });
+      }
+    // place a label of one line or more (each a row under the one before),
+    // its first baseline wanted at ly (at flip on the other side of its point)
+    // and its start (or end) at lx; `away` the way (+1 down, −1 up) from the
+    // point. Tried: its own row and up to three rows farther, then the other
+    // side and up to two rows farther, each at its own x or just past what is
+    // in the way, along the row by up to `reach`; the nearest free place is
+    // taken (a row costs as much as about 16 px along one); failing that, the
+    // nearest place clear of all but the other overlays' labels and boxes.
+    // Null when none is
+    const place = (texts: string[], lx: number, ly: number, flip: number, anchor: "start" | "end", away: 1 | -1, size = fsz) => {
+      const w = Math.max(...texts.map((s) => textW(s, size)));
+      if (w > xMax - xMin) return null;
+      const row = size + 2 * fs;
+      const down = (texts.length - 1) * row;
+      const boxOf = (x0: number, yb: number): Box => ({ x0, x1: x0 + w, y0: yb - size * 0.8, y1: yb + down + size * 0.25 });
+      const want = anchor === "end" ? lx - w : lx;
+      const here = Math.max(xMin, Math.min(xMax - w, want));
+      const reach = Math.max(30 * fs, Math.min(w, 60 * fs));
+      const rows: Array<[number, number]> = [];
+      for (let k = 0; k <= 3; k++) rows.push([ly + away * k * row, k * row * 1.5]);
+      for (let k = 0; k <= 2; k++) rows.push([flip - away * k * row, (k + 1.5) * row * 1.5]);
+      let best: { x0: number; yb: number; cost: number } | null = null;
+      for (const hardOnly of [false, true]) {
+        for (const [yb, rowCost] of rows) {
+          if (yb - size * 0.8 < yMin || yb + down + size * 0.25 > yMax) continue;
+          // what is in this row (the rest cannot be in the way anywhere along it)
+          const band = boxOf(here, yb);
+          const near = taken.filter((p) => (!hardOnly || !p.soft) && p.y0 < band.y1 + fs && p.y1 + fs > band.y0);
+          const xs = [here];
+          for (const p of near) xs.push(p.x1 + gap + 0.01, p.x0 - gap - w - 0.01);
+          for (const x0 of xs) {
+            if (x0 < xMin || x0 + w > xMax || (x0 !== here && Math.abs(x0 - here) > reach)) continue;
+            const cost = rowCost + Math.abs(x0 - here);
+            if (best && cost >= best.cost) continue;
+            if (!near.some((p) => x0 < p.x1 + gap && x0 + w + gap > p.x0)) best = { x0, yb, cost };
+          }
+        }
+        if (best) break;
+      }
+      if (!best) return null;
+      taken.push(boxOf(best.x0, best.yb));
+      // drawn from the side it was asked for: the estimate is never narrower than the glyphs drawn
+      return { x: anchor === "end" ? best.x0 + w : best.x0, y: best.yb, anchor, row };
+    };
+    const edge = from + (barsW - slot / 2) / slot;
+    const g = guide;
+    const down = g ? g.dir === "down" : true;
+    const lineColor = down ? GUIDE_DOWN : GUIDE_UP;
+    const otherColor = down ? GUIDE_UP : GUIDE_DOWN;
+    const ink = "hsl(var(--foreground))";
+    const ring = (i: number, price: number, color: string, key: string) => (
+      <circle key={key} cx={x(i)} cy={y(price)} r={4 * fs} fill="none" stroke={color} strokeWidth={1.6 * fs} />
+    );
+    // fromHigh: the line starts at a high (its number goes under it) or at a low (over it)
+    // dash: ② dashed, ④'s provisional line dotted (2026-12-02), the others solid
+    const lines: Array<{ l: GuideLine; num: string; color: string; dash?: string; fromHigh: boolean; counter: boolean; provisional: boolean; id: string }> = [];
+    if (g?.main) lines.push({ l: g.main, num: "①", color: lineColor, fromHigh: down, counter: false, provisional: false, id: "main" });
+    if (g?.steep) lines.push({ l: g.steep, num: "②", color: lineColor, dash: "6 4", fromHigh: down, counter: false, provisional: false, id: "steep" });
+    if (g?.counter) lines.push({ l: g.counter, num: "④", color: otherColor, fromHigh: !down, counter: true, provisional: false, id: "counter" });
+    if (g?.provisional) lines.push({ l: g.provisional, num: "④", color: otherColor, dash: "2 3", fromHigh: !down, counter: true, provisional: true, id: "provisional" });
+    // the rings first, so no label lands on one
+    const ringAt = (i: number, price: number, r: number) => taken.push({ x0: x(i) - r, x1: x(i) + r, y0: y(price) - r, y1: y(price) + r });
+    for (const ln of lines) {
+      ringAt(ln.l.a, ln.l.pa, 4 * fs);
+      ringAt(ln.l.b, ln.l.pb, 4 * fs);
+      if (ln.l.brokenAt !== null) ringAt(ln.l.brokenAt, guideAt(ln.l, ln.l.brokenAt), 6 * fs);
+    }
+    if (g) ringAt(g.extreme.i, g.extreme.price, 4 * fs);
+    // a line's number by its first point, inward (under a high, over a low)
+    const numAt = lines.map((ln) => {
+      const py = y(ln.l.pa);
+      const [under, over] = [py + fsz + 6 * fs, py - 6 * fs];
+      return ln.fromHigh
+        ? place([ln.num], x(ln.l.a) + 6 * fs, under, over, "start", 1)
+        : place([ln.num], x(ln.l.a) + 6 * fs, over, under, "start", -1);
+    });
+    // a line from a high breaks upward: its text under the ring; from a low, over it
+    const brText = lines.map((ln) => t.chart.trendGuideBreak(ln.num, ln.fromHigh, ln.counter, ln.provisional));
+    const brAt = lines.map((ln, k) => {
+      if (ln.l.brokenAt === null) return null;
+      const by = y(guideAt(ln.l, ln.l.brokenAt));
+      const [under, over] = [by + fsz + 10 * fs, by - 10 * fs];
+      return ln.fromHigh
+        ? place([brText[k]], x(ln.l.brokenAt) - 8 * fs, under, over, "end", 1)
+        : place([brText[k]], x(ln.l.brokenAt) - 8 * fs, over, under, "end", -1);
+    });
+    // ④'s price, and under it while the line from ④ waits a note (or, with only
+    // the provisional line drawn, that it is dotted until the swing is
+    // confirmed): one block, over the low of a down move (under the top of an
+    // up move), on the ring's side; without room for both, the price alone
+    const exText = g ? t.chart.trendGuideExtreme(down, g.extreme.price.toFixed(decimals)) : "";
+    const waitText = g && g.counter === null ? (g.provisional ? t.chart.trendGuideProvisional(down) : t.chart.trendGuideWaiting(down)) : null;
+    const exRight = g ? x(g.extreme.i) > PAD_LEFT + barsW / 2 : false;
+    const exBlock = (() => {
+      if (!g) return null;
+      const lx = x(g.extreme.i) + (exRight ? -8 : 8) * fs;
+      const py = y(g.extreme.price);
+      const anchor = exRight ? "end" : "start";
+      for (const texts of waitText ? [[exText, waitText], [exText]] : [[exText]]) {
+        const more = (texts.length - 1) * (fsz + 2 * fs);
+        const [over, under] = [py - 8 * fs - more, py + fsz + 8 * fs];
+        const at = down ? place(texts, lx, over, under, anchor, -1) : place(texts, lx, under, over, anchor, 1);
+        if (at) return { ...at, texts };
+      }
+      return null;
+    })();
+    const bandAt = (srBands ?? []).map((z) => {
+      const first = z.touches[0].i;
+      if (first >= to) return null;
+      const lo = z.lo.toFixed(decimals);
+      const hi = z.hi.toFixed(decimals);
+      const text = t.chart.srZoneLabel(lo, hi, z.touches.length);
+      const size = fsz * 0.94;
+      const [over, under] = [Math.min(y(z.hi), y(z.lo) - 2 * fs) - 3 * fs, Math.max(y(z.lo), y(z.hi) + 2 * fs) + size + 3 * fs];
+      const at = place([text], Math.max(PAD_LEFT, x(Math.max(first, from)) - slot / 2) + 3 * fs, over, under, "start", -1, size);
+      return at ? { text, ...at } : null;
+    });
+    return {
+      boxes: taken.map((b): LabelBox => ({ left: b.x0, top: b.y0, w: b.x1 - b.x0, h: b.y1 - b.y0, weight: b.under ? 1 : 10 })),
+      node: (
+        <>
+          {bandAt.some((b) => b) && (
+            <g data-testid="chart-srzone-labels" clipPath={`url(#${clipId})`}>
+              {bandAt.map((b, k) =>
+                b ? (
+                  <text key={`srl-${k}`} x={b.x} y={b.y} textAnchor={b.anchor} fontSize={fsz * 0.94} fontWeight="700" fill={SR_BLUE} {...halo} data-testid="chart-srzone-label">
+                    {b.text}
+                  </text>
+                ) : null,
+              )}
+            </g>
+          )}
+          {g && (
+            <g data-testid="chart-trendguide" clipPath={`url(#${clipId})`}>
+              {lines.map((ln, k) => (
+                <g key={ln.id} data-testid={`chart-trendguide-${ln.id}`}>
+                  <title>{t.chart.overlayNames.trendGuide}</title>
+                  <line
+                    x1={x(ln.l.a)} y1={y(ln.l.pa)} x2={x(edge)} y2={y(guideAt(ln.l, edge))}
+                    stroke={ln.color} strokeWidth={1.6 * fs} strokeDasharray={ln.dash} opacity="0.9"
+                  />
+                  {ring(ln.l.a, ln.l.pa, ln.color, "a")}
+                  {ring(ln.l.b, ln.l.pb, ln.color, "b")}
+                  {numAt[k] && (
+                    <text x={numAt[k]!.x} y={numAt[k]!.y} textAnchor={numAt[k]!.anchor} fontSize={fsz} fontWeight="800" fill={ln.color} {...halo} data-testid={`chart-trendguide-${ln.id}-num`}>
+                      {ln.num}
+                    </text>
+                  )}
+                  {ln.l.brokenAt !== null && (
+                    <g data-testid={`chart-trendguide-${ln.id}-break`}>
+                      <title>{brText[k]}</title>
+                      <circle cx={x(ln.l.brokenAt)} cy={y(guideAt(ln.l, ln.l.brokenAt))} r={6 * fs} fill="none" stroke={ink} strokeWidth={1.6 * fs} />
+                      {brAt[k] && (
+                        <text x={brAt[k]!.x} y={brAt[k]!.y} textAnchor={brAt[k]!.anchor} fontSize={fsz} fontWeight="700" fill={ink} {...halo}>
+                          {brText[k]}
+                        </text>
+                      )}
+                    </g>
+                  )}
+                </g>
+              ))}
+              <g data-testid="chart-trendguide-extreme">
+                <title>{waitText ? `${exText}${waitText}` : exText}</title>
+                {ring(g.extreme.i, g.extreme.price, otherColor, "x")}
+                {exBlock?.texts.map((s, k) => (
+                  <text
+                    key={k} x={exBlock.x} y={exBlock.y + k * exBlock.row} textAnchor={exBlock.anchor} fontSize={fsz} fontWeight="700" fill={otherColor} {...halo}
+                    data-testid={k === 1 ? "chart-trendguide-waiting" : undefined}
+                  >
+                    {s}
+                  </text>
+                ))}
+              </g>
+            </g>
+          )}
+        </>
+      ),
+    };
+  })() : null;
+
   // docs §8.172: the 25-day method's marks — under the candle for a buy signal,
   // over it for the rest — and its lines' names, kept inside the plot. They are
-  // placed after the other labels, which stay where they are without them; only
-  // the words of the trend lines and the bands come later and make room for them
+  // placed after every other label, which stay where they are without them
   const devFsz = (narrow ? 7.5 : 8.5) * fs;
   const devTitle = (m: Dev25Mark) => {
     const w = t.chart.dev25.markTitles;
@@ -2604,25 +2890,23 @@ const PriceChart = ({
     // (each mark's place, and its beak from the candle to its near edge)
     const spots = new Map<string, { top: number; beak: string }>();
     if (!dev) return { devLabels: labels, devSpots: spots, devNames: names };
+    // in their way: the legend (nothing is seen under it), the other overlays'
+    // labels and boxes with the guide's and the bands' words, and each GC / DC
+    // with its dot (ten times: what is drawn over the method's names, or has
+    // prices of its own)
     const boxes: LabelBox[] = [
-      ...(legendEl && legendBox ? [legendBox] : []),
-      ...qtLabels.map((l) => ({ left: l.x - l.w / 2, top: qtPlaced.get(l.key)!.top, w: l.w, h: l.h })),
-      ...flagLayout.map((o) => ({ ...o, h: labelH })),
-      ...[...boxAt.values()].map((o) => ({ ...o, w: boxW, h: boxH })),
-      ...[ulBox, qtBox].flatMap((box) => (box?.tags ?? []).map((g) => ({ left: box!.x1 - ulTagW(g.label), top: g.cy - tagH / 2, w: ulTagW(g.label), h: tagH }))),
-      ...spikeLabels.map((sp) => ({ left: sp.tx, top: sp.ty - spikeFsz * 0.8, w: sp.w, h: spikeFsz * 1.05 })),
-      ...(["up", "down"] as const).flatMap((k) => {
-        const l = autoLines?.[k];
-        if (!l || l.brokenAt === null || !onScreen(l.brokenAt)) return [];
-        const size = (narrow ? 7 : 8) * fs;
-        const w = spikeW(t.chart.trendBreak[k], size);
-        return [{ left: x(l.brokenAt) - w / 2, top: y(lineAt(l, l.brokenAt)) + (k === "up" ? size + 4 : -4) - size * 0.8, w, h: size * 1.05 }];
+      ...(legendEl && legendBox ? [{ ...legendBox, weight: 100 }] : []),
+      ...(guideLayer?.boxes ?? []),
+      ...(maCrosses ?? []).filter((c) => onScreen(c.i)).map((c) => {
+        const size = (narrow ? 7.5 : 8.5) * fs;
+        const top = c.side === "GC" ? y(c.price) - 6 * fs - size * 0.8 : y(c.price) - 3 * fs;
+        return { left: x(c.i) - size * 0.75, top, w: size * 1.5, h: size * 0.8 + 9 * fs, weight: 10 };
       }),
     ];
     // (a mark on its own side of the candle, up to four rows out, else on the
-    // other side; one that covers a label a little stays by its candle)
+    // other side, else farther out; without a clear place, where it covers least)
     for (const l of labels) {
-      const side = (under: boolean, rows: number) => Array.from({ length: rows }, (_, k) => ({
+      const side = (under: boolean, first: number, rows: number) => Array.from({ length: rows }, (_, i) => first + i).map((k) => ({
         left: l.x - l.w / 2,
         top: Math.min(Math.max(under ? l.lowY + l.off + k * (l.h + 2) : l.highY - l.off - l.h - k * (l.h + 2), plotTop), plotBottom - l.h),
         w: l.w,
@@ -2631,20 +2915,24 @@ const PriceChart = ({
       }));
       const fits = l.buy ? l.lowY + l.off + l.h <= plotBottom : l.highY - l.off - l.h >= plotTop;
       const own = fits ? l.buy : !l.buy;
-      const box = clearest([...side(own, 4), ...side(!own, 2)], boxes);
+      const box = clearest([...side(own, 0, 4), ...side(!own, 0, 2), ...side(own, 4, 5), ...side(!own, 2, 5)], boxes);
       const tip = box.under ? l.lowY + 2 * fs : l.highY - 2 * fs;
       const base = box.under ? box.top : box.top + l.h;
       const foot = Math.max(l.x - l.w / 2 + 4 * fs, Math.min(l.x + l.w / 2 - 4 * fs, l.cx));
       const [x0, x1] = [Math.min(l.cx, foot - 3 * fs), Math.max(l.cx, foot + 3 * fs)];
-      boxes.push(box, { left: x0, top: Math.min(tip, base), w: x1 - x0, h: Math.abs(base - tip) });
+      boxes.push({ ...box, weight: 10 }, { left: x0, top: Math.min(tip, base), w: x1 - x0, h: Math.abs(base - tip) });
       spots.set(l.key, { top: box.top, beak: `${l.cx},${tip} ${foot - 3 * fs},${base} ${foot + 3 * fs},${base}` });
     }
 
-    // the names, each beside its line: at the first of its places clear of the
-    // labels, else where it covers the least of them
+    // the names, each beside its line or up to two rows farther from it: at
+    // the first of its places clear of the labels, else where it covers least.
+    // But the mean's and the price paid are left out (the legend has both)
+    // where little of them would be clear — a price with a figure hidden reads
+    // as another
     const [xMin, xMax] = [PAD_LEFT + 2 * fs, PAD_LEFT + barsW - 2 * fs];
     const rise = devFsz * 0.85;
-    const put = (key: string, text: string, at: Array<[number, number]>) => {
+    const row = devFsz * 1.1 + 2 * fs;
+    const put = (key: string, text: string, at: Array<[number, number]>, always = false) => {
       if (at.length === 0) return;
       const w = spikeW(text, devFsz);
       const box = clearest(at.map(([left, base]) => ({
@@ -2653,13 +2941,15 @@ const PriceChart = ({
         w,
         h: devFsz * 1.1,
       })), boxes);
-      boxes.push(box);
+      if (!always && covered(box, boxes) > 0.3 * box.w * box.h) return;
+      boxes.push({ ...box, weight: 10 });
       names.push({ key, text, x: box.left, y: box.top + rise, w });
     };
     // from the line's right end back along it, over it or under it where it
-    // runs there (and only where it is on the scale)
+    // runs there (and only where it is on the scale); beside the end of a line
+    // shorter than its name
     const along = (values: ReadonlyArray<number | null>, end: number, w: number, over: boolean) => {
-      const out: Array<[number, number]> = [];
+      const runs: Array<{ left: number; ys: number[] }> = [];
       const step = x(1) - x(0);
       for (let right = x(end); right - w >= xMin; right -= w * 0.7) {
         const ys: number[] = [];
@@ -2668,32 +2958,54 @@ const PriceChart = ({
           if (x(i) >= right + step) continue;
           ys.push(v !== null && inDomain(v) ? y(v) : NaN);
         }
-        if (ys.length === 0 || ys.some(Number.isNaN)) continue;
-        const rows: Array<[number, number]> = [[right - w, Math.min(...ys) - 4 * fs], [right - w, Math.max(...ys) + devFsz + 3 * fs]];
-        out.push(...(over ? rows : rows.reverse()));
+        if (ys.length > 0 && !ys.some(Number.isNaN)) runs.push({ left: right - w, ys });
       }
-      return out;
+      if (runs.length === 0) {
+        const ys: number[] = [];
+        for (let i = end; i >= from; i--) {
+          const v = values[i];
+          if (v === null || !inDomain(v)) break;
+          ys.push(y(v));
+        }
+        if (ys.length > 0) runs.push({ left: x(end) - w, ys });
+      }
+      return [0, row, 2 * row].flatMap((far) => runs.flatMap(({ left, ys }) => {
+        const rows: Array<[number, number]> = [[left, Math.min(...ys) - 4 * fs - far], [left, Math.max(...ys) + devFsz + 3 * fs + far]];
+        return over ? rows : rows.reverse();
+      }));
     };
-    const end = Math.min(to, n) - 1;
+    // (the last candle on screen with a value: a jump in the prices ends a line)
+    const lastOf = (values: ReadonlyArray<number | null>) => {
+      let i = Math.min(to, n) - 1;
+      while (i > from && values[i] === null) i--;
+      return i;
+    };
+    const end = lastOf(dev.line);
     const line = dev.line[end] ?? null;
-    if (line !== null && end === n - 1 && !inDomain(line)) {
-      // the newest candle's line off the scale: said at the edge it is beyond
+    if (line !== null && end === Math.min(to, n) - 1 && !inDomain(line)) {
+      // the last candle's line off the scale: said at the edge it is beyond
       const up = line > geometry.max;
       const text = `${up ? "↑" : "↓"} ${t.chart.dev25.line}`;
       const w = spikeW(text, devFsz);
-      put("line", text, [0, 1, 2, 3, 4, 5].map((k) => [xMax - w - k * w * 0.7, up ? plotTop + devFsz : plotBottom - 2 * fs]));
-    } else if (line !== null) put("line", t.chart.dev25.line, along(dev.line, end, spikeW(t.chart.dev25.line, devFsz), candles[end].close < line));
-    let last = end;
-    while (last > from && dev.mean[last] === null) last--;
+      put("line", text, [0, 1, 2, 3, 4, 5].map((k) => [xMax - w - k * w * 0.7, up ? plotTop + devFsz : plotBottom - 2 * fs]), true);
+    } else if (line !== null) put("line", t.chart.dev25.line, along(dev.line, end, spikeW(t.chart.dev25.line, devFsz), candles[end].close < line), true);
+    const last = lastOf(dev.mean);
     const mean = dev.mean[last] ?? null;
     if (mean !== null) put("mean", t.chart.dev25.meanName, along(dev.mean, last, spikeW(t.chart.dev25.meanName, devFsz), candles[last].close <= mean));
     for (const p of dev.paid) {
       if (p.to < from || p.from >= to || !inDomain(p.price)) continue;
       const text = t.chart.dev25.paid(yen(p.price));
       const [left, w] = [Math.max(xMin, x(Math.max(p.from, from))), spikeW(text, devFsz)];
-      const right = p.open ? xMax : Math.max(left + w, x(Math.min(p.to, to - 1)));
+      const right = p.open ? xMax : x(Math.min(p.to, to - 1));
+      const [over, under] = [y(p.price) - 4 * fs, y(p.price) + devFsz + 3 * fs];
       const at: Array<[number, number]> = [];
-      for (let k = left; at.length === 0 || k + w <= right; k += w * 0.35) at.push([k, y(p.price) - 4 * fs], [k, y(p.price) + devFsz + 3 * fs]);
+      for (let k = left; k === left || k + w <= right; k += w * 0.35) at.push([k, over], [k, under]);
+      // (else past its ends, or farther from it)
+      const beside = [left - w - 4 * fs, ...(p.open ? [] : [right + 4 * fs])].filter((k) => k >= xMin && k + w <= xMax);
+      at.push(...beside.map((k): [number, number] => [k, y(p.price) + devFsz * 0.35]));
+      for (const far of [row, 2 * row]) {
+        for (const k of [left, ...beside]) at.push([k, over - far], [k, under + far]);
+      }
       put(`paid-${p.from}`, text, at);
     }
     return { devLabels: labels, devSpots: spots, devNames: names };
@@ -3636,16 +3948,19 @@ const PriceChart = ({
   const ichiSide = ichi && candles[legendAt] ? cloudSide(candles[legendAt].close, ichi.spanA[legendAt] ?? null, ichi.spanB[legendAt] ?? null) : null;
   // docs §8.172: the 25-day method's buy line there — on the newest candle with
   // how far the price now is over it (also while the count holds the share) —
-  // and the mean while it is drawn
+  // and the mean and the price paid while they are drawn (the price paid can be
+  // off the scale, or under this legend, once the share is long held)
   const devRead = (() => {
     if (!dev || !dev25 || dev25 === "elsewhere") return null;
     const newest = legendAt === n - 1;
     const line = newest ? dev.now.line : dev.line[legendAt] ?? null;
     const mean = dev.mean[legendAt] ?? null;
+    const held = dev.paid.find((p) => p.from <= legendAt && legendAt <= p.to);
     const state = !newest || dev25.order_odd !== null ? null : dev25.order?.side === "buy" ? "signal" as const : dev.now.under ? "under" as const : "gap" as const;
     return {
       line: line === null ? `${t.chart.dev25.line} —` : t.chart.dev25.legend(yenLine(line), state, dev.now.gap === null ? "" : gapOf(dev.now.gap)),
       mean: mean === null ? null : t.chart.dev25.mean(yenMean(mean)),
+      paid: held ? t.chart.dev25.paid(yen(held.price)) : null,
     };
   })();
   const overlayLegend = emas || legendNames.length > 0 || ohlcLine || ichiSide || devRead ? (
@@ -3671,6 +3986,7 @@ const PriceChart = ({
         <div className="flex flex-wrap gap-x-2 font-mono" style={{ color: devColor }}>
           <span data-testid="chart-legend-dev25">{devRead.line}</span>
           {devRead.mean && <span data-testid="chart-legend-dev25-mean">{devRead.mean}</span>}
+          {devRead.paid && <span data-testid="chart-legend-dev25-paid">{devRead.paid}</span>}
         </div>
       )}
       {ichiSide && (
@@ -4851,291 +5167,8 @@ const PriceChart = ({
             ))}
           </g>
         )}
-        {/* #394: the owner's ① ② ④ and #393's band labels, over the candles. ①
-            solid and ② dashed from their first point to the bars' right edge (not
-            over the price tags' column), a ring on each point they run through and
-            on the close that broke them ("①を上抜け"), and ④ at the end of the move
-            with the line the other way once a higher low (lower high) holds it.
-            Every label sits inside the bars' part of the plot (a number inward
-            from its line's first point) and covers no other label, box or price
-            tag on the chart and no ring: each goes to the free place nearest its
-            own (a row or a few away from its point, the other side of it, or a
-            little along the row), ④'s price and its note as one block. With no
-            free place near its point, it may cover the other overlays' labels and
-            boxes (never the guide's own, a ring or a price tag); with none even
-            so, it is left out, its mark still drawn */}
-        {(guide || (srBands && srBands.length > 0)) && (() => {
-          const fsz = (narrow ? 7.5 : 8.5) * fs;
-          const halo = { stroke: "hsl(var(--background))", strokeWidth: 2.5 * fs, strokeLinejoin: "round" as const, paintOrder: "stroke" as const };
-          // soft: another overlay's label or box, covered only when nothing nearer is free
-          type Box = { x0: number; x1: number; y0: number; y1: number; soft?: boolean };
-          // the room taken: the other overlays' labels and boxes, the price tags,
-          // then the guide's rings and each label as it is placed (a text from its
-          // top to just under its last baseline)
-          const taken: Box[] = [];
-          const gap = 5 * fs;
-          const xMin = PAD_LEFT + 2 * fs;
-          const xMax = PAD_LEFT + barsW - 2 * fs;
-          const yMin = PAD_TOP + 2 * fs;
-          const yMax = H - PAD_BOTTOM - 2 * fs;
-          // a circled number about 1.5em (Inter's, at a small size), a full-width glyph
-          // (CJK, full-width forms) 1em, a space 0.32em, the rest 0.66em: never less
-          // than drawn (measured in Chromium with Inter, IPA Gothic and DejaVu Sans)
-          const textW = (text: string, size: number) =>
-            [...text].reduce((s, ch) => {
-              const c = ch.codePointAt(0) ?? 0;
-              return s + (c >= 0x2460 && c <= 0x24ff ? 1.5 : (c >= 0x3000 && c <= 0x9fff) || (c >= 0xff00 && c <= 0xffef) ? 1 : c === 0x20 ? 0.32 : 0.66);
-            }, 0) * size;
-          // the other overlays drawn on the plot (their own layouts, as they are drawn)
-          for (const l of qtLabels) {
-            const sp = qtPlaced.get(l.key);
-            if (!sp) continue;
-            taken.push({ x0: l.x - l.w / 2, x1: l.x + l.w / 2, y0: sp.top - 3, y1: sp.top + l.h + 3, soft: true });
-            // and its pointer to the candle
-            const [a, b] = sp.under ? [l.lowY + 2, sp.top] : [sp.top + l.h, l.highY - 2];
-            if (b > a) taken.push({ x0: l.x - 3, x1: l.x + 3, y0: a, y1: b, soft: true });
-          }
-          for (const box of [ulBox, qtBox])
-            for (const g of box?.tags ?? []) taken.push({ x0: box!.x1 - ulTagW(g.label), x1: box!.x1, y0: g.cy - tagH / 2, y1: g.cy + tagH / 2 });
-          if (ul) {
-            const hf = (narrow ? 6.5 : 7.5) * fs;
-            for (const tr of ul.trades) {
-              tr.tpAt.forEach((at, k) => {
-                if (at === null || !onScreen(at)) return;
-                const w = `★TP${k + 1}`.length * hf * 0.62 + 5;
-                const hh = hf + 4;
-                const cy = Math.min(Math.max(y(tr.tps[k]), plotTop + hh / 2), plotBottom - hh / 2);
-                taken.push({ x0: x(at) - w / 2, x1: x(at) + w / 2, y0: cy - hh / 2, y1: cy + hh / 2, soft: true });
-              });
-              if (tr.result === "SL" && tr.slAt !== null && onScreen(tr.slAt)) {
-                const r = 3 * fs;
-                const cy = Math.min(Math.max(y(tr.sl), plotTop + r), plotBottom - r);
-                taken.push({ x0: x(tr.slAt) - r, x1: x(tr.slAt) + r, y0: cy - r, y1: cy + r, soft: true });
-              }
-            }
-          }
-          shown.forEach((f, n) => {
-            const o = flagLayout[n];
-            taken.push({ x0: o.left, x1: o.left + o.w, y0: o.top, y1: o.top + labelH, soft: true });
-            const b = boxAt.get(n);
-            if (b) taken.push({ x0: b.left, x1: b.left + boxW, y0: b.top, y1: b.top + boxH, soft: true });
-          });
-          if (autoLines)
-            for (const k of ["up", "down"] as const) {
-              const l = autoLines[k];
-              if (!l || l.brokenAt === null || !onScreen(l.brokenAt)) continue;
-              const tf = (narrow ? 7 : 8) * fs;
-              const w = textW(t.chart.trendBreak[k], tf);
-              const yb = y(lineAt(l, l.brokenAt)) + (k === "up" ? tf + 4 : -4);
-              taken.push({ x0: x(l.brokenAt) - w / 2, x1: x(l.brokenAt) + w / 2, y0: yb - tf * 0.8, y1: yb + tf * 0.25, soft: true });
-            }
-          if (zs)
-            for (const r of zs.retests) {
-              const i = r.i - zs.off;
-              if (!onScreen(i)) continue;
-              const sz = (narrow ? 3.5 : 4) * fs;
-              const cy = r.up ? y(candles[i].low) + sz + 3 : y(candles[i].high) - sz - 3;
-              taken.push({ x0: x(i) - sz, x1: x(i) + sz, y0: cy - sz, y1: cy + sz, soft: true });
-            }
-          // #395: the sharp rises' and falls' words and triangles
-          for (const sp of spikeLabels) {
-            taken.push({ x0: sp.tx, x1: sp.tx + sp.w, y0: sp.ty - spikeFsz * 0.8, y1: sp.ty + spikeFsz * 0.25, soft: true });
-            const [t0, t1] = sp.up ? [sp.tip - sp.tri, sp.tip] : [sp.tip, sp.tip + sp.tri];
-            taken.push({ x0: sp.cx - sp.tri, x1: sp.cx + sp.tri, y0: t0, y1: t1, soft: true });
-          }
-          // docs §8.172: the 25-day method's names and marks (a word without a
-          // place clear of them is not drawn, as with the other hard ones)
-          for (const d of devNames) taken.push({ x0: d.x, x1: d.x + d.w, y0: d.y - devFsz * 0.85, y1: d.y + devFsz * 0.25 });
-          for (const l of devLabels) {
-            const top = devSpots.get(l.key)!.top;
-            taken.push({ x0: l.x - l.w / 2, x1: l.x + l.w / 2, y0: top, y1: top + l.h });
-          }
-          if (amd)
-            for (const lb of amd.labels) {
-              const px = x(lb.x - amd.off);
-              const py = y(lb.y);
-              const w = [...lb.text].length * labelSize * 0.62 + 8;
-              const h = labelSize + 6;
-              const rx = lb.style === "label_left" ? px + 4 : px - w / 2;
-              const ry = lb.style === "label_down" ? py - 4 - h : lb.style === "label_up" ? py + 4 : py - h / 2;
-              taken.push({ x0: rx, x1: rx + w, y0: ry, y1: ry + h, soft: true });
-            }
-          // place a label of one line or more (each a row under the one before),
-          // its first baseline wanted at ly (at flip on the other side of its point)
-          // and its start (or end) at lx; `away` the way (+1 down, −1 up) from the
-          // point. Tried: its own row and up to three rows farther, then the other
-          // side and up to two rows farther, each at its own x or just past what is
-          // in the way, along the row by up to `reach`; the nearest free place is
-          // taken (a row costs as much as about 16 px along one); failing that, the
-          // nearest place clear of all but the other overlays' labels and boxes.
-          // Null when none is
-          const place = (texts: string[], lx: number, ly: number, flip: number, anchor: "start" | "end", away: 1 | -1, size = fsz) => {
-            const w = Math.max(...texts.map((s) => textW(s, size)));
-            if (w > xMax - xMin) return null;
-            const row = size + 2 * fs;
-            const down = (texts.length - 1) * row;
-            const boxOf = (x0: number, yb: number): Box => ({ x0, x1: x0 + w, y0: yb - size * 0.8, y1: yb + down + size * 0.25 });
-            const want = anchor === "end" ? lx - w : lx;
-            const here = Math.max(xMin, Math.min(xMax - w, want));
-            const reach = Math.max(30 * fs, Math.min(w, 60 * fs));
-            const rows: Array<[number, number]> = [];
-            for (let k = 0; k <= 3; k++) rows.push([ly + away * k * row, k * row * 1.5]);
-            for (let k = 0; k <= 2; k++) rows.push([flip - away * k * row, (k + 1.5) * row * 1.5]);
-            let best: { x0: number; yb: number; cost: number } | null = null;
-            for (const hardOnly of [false, true]) {
-              for (const [yb, rowCost] of rows) {
-                if (yb - size * 0.8 < yMin || yb + down + size * 0.25 > yMax) continue;
-                // what is in this row (the rest cannot be in the way anywhere along it)
-                const band = boxOf(here, yb);
-                const near = taken.filter((p) => (!hardOnly || !p.soft) && p.y0 < band.y1 + fs && p.y1 + fs > band.y0);
-                const xs = [here];
-                for (const p of near) xs.push(p.x1 + gap + 0.01, p.x0 - gap - w - 0.01);
-                for (const x0 of xs) {
-                  if (x0 < xMin || x0 + w > xMax || (x0 !== here && Math.abs(x0 - here) > reach)) continue;
-                  const cost = rowCost + Math.abs(x0 - here);
-                  if (best && cost >= best.cost) continue;
-                  if (!near.some((p) => x0 < p.x1 + gap && x0 + w + gap > p.x0)) best = { x0, yb, cost };
-                }
-              }
-              if (best) break;
-            }
-            if (!best) return null;
-            taken.push(boxOf(best.x0, best.yb));
-            // drawn from the side it was asked for: the estimate is never narrower than the glyphs drawn
-            return { x: anchor === "end" ? best.x0 + w : best.x0, y: best.yb, anchor, row };
-          };
-          const edge = from + (barsW - slot / 2) / slot;
-          const g = guide;
-          const down = g ? g.dir === "down" : true;
-          const lineColor = down ? GUIDE_DOWN : GUIDE_UP;
-          const otherColor = down ? GUIDE_UP : GUIDE_DOWN;
-          const ink = "hsl(var(--foreground))";
-          const ring = (i: number, price: number, color: string, key: string) => (
-            <circle key={key} cx={x(i)} cy={y(price)} r={4 * fs} fill="none" stroke={color} strokeWidth={1.6 * fs} />
-          );
-          // fromHigh: the line starts at a high (its number goes under it) or at a low (over it)
-          // dash: ② dashed, ④'s provisional line dotted (2026-12-02), the others solid
-          const lines: Array<{ l: GuideLine; num: string; color: string; dash?: string; fromHigh: boolean; counter: boolean; provisional: boolean; id: string }> = [];
-          if (g?.main) lines.push({ l: g.main, num: "①", color: lineColor, fromHigh: down, counter: false, provisional: false, id: "main" });
-          if (g?.steep) lines.push({ l: g.steep, num: "②", color: lineColor, dash: "6 4", fromHigh: down, counter: false, provisional: false, id: "steep" });
-          if (g?.counter) lines.push({ l: g.counter, num: "④", color: otherColor, fromHigh: !down, counter: true, provisional: false, id: "counter" });
-          if (g?.provisional) lines.push({ l: g.provisional, num: "④", color: otherColor, dash: "2 3", fromHigh: !down, counter: true, provisional: true, id: "provisional" });
-          // the rings first, so no label lands on one
-          const ringAt = (i: number, price: number, r: number) => taken.push({ x0: x(i) - r, x1: x(i) + r, y0: y(price) - r, y1: y(price) + r });
-          for (const ln of lines) {
-            ringAt(ln.l.a, ln.l.pa, 4 * fs);
-            ringAt(ln.l.b, ln.l.pb, 4 * fs);
-            if (ln.l.brokenAt !== null) ringAt(ln.l.brokenAt, guideAt(ln.l, ln.l.brokenAt), 6 * fs);
-          }
-          if (g) ringAt(g.extreme.i, g.extreme.price, 4 * fs);
-          // a line's number by its first point, inward (under a high, over a low)
-          const numAt = lines.map((ln) => {
-            const py = y(ln.l.pa);
-            const [under, over] = [py + fsz + 6 * fs, py - 6 * fs];
-            return ln.fromHigh
-              ? place([ln.num], x(ln.l.a) + 6 * fs, under, over, "start", 1)
-              : place([ln.num], x(ln.l.a) + 6 * fs, over, under, "start", -1);
-          });
-          // a line from a high breaks upward: its text under the ring; from a low, over it
-          const brText = lines.map((ln) => t.chart.trendGuideBreak(ln.num, ln.fromHigh, ln.counter, ln.provisional));
-          const brAt = lines.map((ln, k) => {
-            if (ln.l.brokenAt === null) return null;
-            const by = y(guideAt(ln.l, ln.l.brokenAt));
-            const [under, over] = [by + fsz + 10 * fs, by - 10 * fs];
-            return ln.fromHigh
-              ? place([brText[k]], x(ln.l.brokenAt) - 8 * fs, under, over, "end", 1)
-              : place([brText[k]], x(ln.l.brokenAt) - 8 * fs, over, under, "end", -1);
-          });
-          // ④'s price, and under it while the line from ④ waits a note (or, with only
-          // the provisional line drawn, that it is dotted until the swing is
-          // confirmed): one block, over the low of a down move (under the top of an
-          // up move), on the ring's side; without room for both, the price alone
-          const exText = g ? t.chart.trendGuideExtreme(down, g.extreme.price.toFixed(decimals)) : "";
-          const waitText = g && g.counter === null ? (g.provisional ? t.chart.trendGuideProvisional(down) : t.chart.trendGuideWaiting(down)) : null;
-          const exRight = g ? x(g.extreme.i) > PAD_LEFT + barsW / 2 : false;
-          const exBlock = (() => {
-            if (!g) return null;
-            const lx = x(g.extreme.i) + (exRight ? -8 : 8) * fs;
-            const py = y(g.extreme.price);
-            const anchor = exRight ? "end" : "start";
-            for (const texts of waitText ? [[exText, waitText], [exText]] : [[exText]]) {
-              const more = (texts.length - 1) * (fsz + 2 * fs);
-              const [over, under] = [py - 8 * fs - more, py + fsz + 8 * fs];
-              const at = down ? place(texts, lx, over, under, anchor, -1) : place(texts, lx, under, over, anchor, 1);
-              if (at) return { ...at, texts };
-            }
-            return null;
-          })();
-          const bandAt = (srBands ?? []).map((z) => {
-            const first = z.touches[0].i;
-            if (first >= to) return null;
-            const lo = z.lo.toFixed(decimals);
-            const hi = z.hi.toFixed(decimals);
-            const text = t.chart.srZoneLabel(lo, hi, z.touches.length);
-            const size = fsz * 0.94;
-            const [over, under] = [Math.min(y(z.hi), y(z.lo) - 2 * fs) - 3 * fs, Math.max(y(z.lo), y(z.hi) + 2 * fs) + size + 3 * fs];
-            const at = place([text], Math.max(PAD_LEFT, x(Math.max(first, from)) - slot / 2) + 3 * fs, over, under, "start", -1, size);
-            return at ? { text, ...at } : null;
-          });
-          return (
-            <>
-              {bandAt.some((b) => b) && (
-                <g data-testid="chart-srzone-labels" clipPath={`url(#${clipId})`}>
-                  {bandAt.map((b, k) =>
-                    b ? (
-                      <text key={`srl-${k}`} x={b.x} y={b.y} textAnchor={b.anchor} fontSize={fsz * 0.94} fontWeight="700" fill={SR_BLUE} {...halo} data-testid="chart-srzone-label">
-                        {b.text}
-                      </text>
-                    ) : null,
-                  )}
-                </g>
-              )}
-              {g && (
-                <g data-testid="chart-trendguide" clipPath={`url(#${clipId})`}>
-                  {lines.map((ln, k) => (
-                    <g key={ln.id} data-testid={`chart-trendguide-${ln.id}`}>
-                      <title>{t.chart.overlayNames.trendGuide}</title>
-                      <line
-                        x1={x(ln.l.a)} y1={y(ln.l.pa)} x2={x(edge)} y2={y(guideAt(ln.l, edge))}
-                        stroke={ln.color} strokeWidth={1.6 * fs} strokeDasharray={ln.dash} opacity="0.9"
-                      />
-                      {ring(ln.l.a, ln.l.pa, ln.color, "a")}
-                      {ring(ln.l.b, ln.l.pb, ln.color, "b")}
-                      {numAt[k] && (
-                        <text x={numAt[k]!.x} y={numAt[k]!.y} textAnchor={numAt[k]!.anchor} fontSize={fsz} fontWeight="800" fill={ln.color} {...halo} data-testid={`chart-trendguide-${ln.id}-num`}>
-                          {ln.num}
-                        </text>
-                      )}
-                      {ln.l.brokenAt !== null && (
-                        <g data-testid={`chart-trendguide-${ln.id}-break`}>
-                          <title>{brText[k]}</title>
-                          <circle cx={x(ln.l.brokenAt)} cy={y(guideAt(ln.l, ln.l.brokenAt))} r={6 * fs} fill="none" stroke={ink} strokeWidth={1.6 * fs} />
-                          {brAt[k] && (
-                            <text x={brAt[k]!.x} y={brAt[k]!.y} textAnchor={brAt[k]!.anchor} fontSize={fsz} fontWeight="700" fill={ink} {...halo}>
-                              {brText[k]}
-                            </text>
-                          )}
-                        </g>
-                      )}
-                    </g>
-                  ))}
-                  <g data-testid="chart-trendguide-extreme">
-                    <title>{waitText ? `${exText}${waitText}` : exText}</title>
-                    {ring(g.extreme.i, g.extreme.price, otherColor, "x")}
-                    {exBlock?.texts.map((s, k) => (
-                      <text
-                        key={k} x={exBlock.x} y={exBlock.y + k * exBlock.row} textAnchor={exBlock.anchor} fontSize={fsz} fontWeight="700" fill={otherColor} {...halo}
-                        data-testid={k === 1 ? "chart-trendguide-waiting" : undefined}
-                      >
-                        {s}
-                      </text>
-                    ))}
-                  </g>
-                </g>
-              )}
-            </>
-          );
-        })()}
+        {/* #394: the owner's ① ② ④ and #393's band labels (laid out above) */}
+        {guideLayer?.node}
         {/* #150: the trend lines — through the latest two rising swing lows
             (green) and falling swing highs (red), to the close that broke
             them ("割れ" / "抜け") or on to the newest candle */}

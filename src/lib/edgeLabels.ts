@@ -45,16 +45,18 @@ export const placeEdgeLabels = (
 };
 
 // docs §8.172: of some places for a label, the first that covers none of the
-// boxes there, else the one that covers the least of them (a pixel kept clear)
-export interface LabelBox { left: number; top: number; w: number; h: number }
-export const clearest = <T extends LabelBox>(places: ReadonlyArray<T>, boxes: ReadonlyArray<LabelBox>): T => {
-  const cover = (a: LabelBox, b: LabelBox): number =>
+// boxes there, else the one that covers the least of them (a pixel kept
+// clear). `weight`: how much worse than another it is to cover this one
+export interface LabelBox { left: number; top: number; w: number; h: number; weight?: number }
+export const covered = (a: LabelBox, boxes: ReadonlyArray<LabelBox>): number =>
+  boxes.reduce((sum, b) => sum + (b.weight ?? 1) *
     Math.max(0, Math.min(a.left + a.w, b.left + b.w) - Math.max(a.left, b.left) + 1) *
-    Math.max(0, Math.min(a.top + a.h, b.top + b.h) - Math.max(a.top, b.top) + 1);
+    Math.max(0, Math.min(a.top + a.h, b.top + b.h) - Math.max(a.top, b.top) + 1), 0);
+export const clearest = <T extends LabelBox>(places: ReadonlyArray<T>, boxes: ReadonlyArray<LabelBox>): T => {
   let best = places[0];
   let least = Infinity;
   for (const p of places) {
-    const c = boxes.reduce((sum, b) => sum + cover(p, b), 0);
+    const c = covered(p, boxes);
     if (c < least) [best, least] = [p, c];
     if (least === 0) break;
   }

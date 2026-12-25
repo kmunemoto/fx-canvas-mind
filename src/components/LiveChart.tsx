@@ -67,6 +67,10 @@ const AFTER_CLOSE_MS = 4_000;
 // an outage) or while no bar is forming (the market is shut): never every
 // few seconds for a whole weekend
 const RETRY_MS = 60_000;
+// docs §8.172: and this often while Yahoo's answer still has not the closing
+// price it was asked for (the function keeps the answer before while Yahoo
+// refuses)
+const ASK_AGAIN_MS = 5 * RETRY_MS;
 // #129: the Dow reading is asked for this often while it is on (the
 // function reads each timeframe again only once a newer bar has closed)
 const DOW_POLL_MS = 60_000;
@@ -300,7 +304,9 @@ const LiveChart = ({
     };
     const wait = Math.min(
       ...(read?.nextClose ? [waitFor(Date.parse(read.nextClose) + AFTER_CLOSE_MS)] : []),
-      ...(askAt !== null ? [waitFor(askAt)] : []),
+      // (a time already past, while Yahoo's answer stays the one before: five
+      // minutes on, as the function asks for them itself)
+      ...(askAt !== null ? [askAt > Date.now() ? waitFor(askAt) : ASK_AGAIN_MS] : []),
     );
     const id = window.setTimeout(() => void load(pair, interval), wait);
     return () => window.clearTimeout(id);
@@ -376,12 +382,17 @@ const LiveChart = ({
   useEffect(() => {
     const onVisible = () => {
       if (document.visibilityState !== "visible" || !read) return;
-      const due = Math.min(read.nextClose ? Date.parse(read.nextClose) + AFTER_CLOSE_MS : Infinity, askAt ?? Infinity);
+      const due = Math.min(
+        read.nextClose ? Date.parse(read.nextClose) + AFTER_CLOSE_MS : Infinity,
+        askAt ?? Infinity,
+        // docs §8.172: and while the day still trades, for the low it made meanwhile
+        method?.today ? Date.parse(read.at) + RETRY_MS : Infinity,
+      );
       if (Date.now() >= due && Date.now() - Date.parse(read.at) > AFTER_CLOSE_MS) void load(pair, interval);
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
-  }, [read, askAt, pair, interval, load]);
+  }, [read, method, askAt, pair, interval, load]);
 
   // #124: the closed bars before the chart's, for Zone Shift's 200-bar
   // average — read while it is on, again for another pair or timeframe or

@@ -624,7 +624,9 @@ describe("what the browser works out of it, at the price the chart shows", () =>
     // the line down, the mean up: 793.38 is not said to be 793.4, which would be over it
     expect([yenLine(793.388), yenLine(800), yenMean(991.25), yenMean(1000)]).toEqual(["793.3", "800.0", "991.3", "1000.0"]);
     expect([yenLine(0.8 * 1000.1), yenMean((2400.3 + 100) / 25)]).toEqual(["800.0", "100.1"]);
-    expect([signed(0.0521), signed(-0.0826), signed(-0.0002), signed(0)]).toEqual(["+5.2", "−8.3", "0.0", "0.0"]);
+    // (a loss is never said to be 0.0 — but the price paid in single precision is no loss)
+    expect([signed(0.0521), signed(-0.0826), signed(0.0002), signed(0)]).toEqual(["+5.2", "−8.3", "0.0", "0.0"]);
+    expect([signed(-0.0002), signed(-0.0012), signed(150.1 / Math.fround(150.1) - 1)]).toEqual(["−0.1", "−0.1", "0.0"]);
     expect([gapOf(0.2), gapOf(0.0001)]).toEqual(["20.0", "0.1"]);
     expect(underOf({ day: "2026-12-25", close: 75, mean: 99 })).toBe("24.2");
   });
