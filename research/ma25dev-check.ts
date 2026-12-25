@@ -2,21 +2,21 @@
 // way out, where the Python walks day by day with a position. Reads the same files and the Python's trades, and says only
 // whether every trade is the same.
 // usage: deno run --allow-read research/ma25dev-check.ts DIR OUT.json
-type Bar = { d: string; o: number; h: number; l: number; c: number };
+type Bar = { d: string; o: number; h: number; l: number; c: number; v: number };
 type Trade = { b: number; s: number; paid: number; sold: number; low: number; open: boolean };
 const END = "2026-12-24";
 const A_BIT = 1e-9;
 
 const read = (path: string): Bar[] => {
   const r = JSON.parse(Deno.readTextFileSync(path)).chart.result[0];
-  const { open, high, low, close } = r.indicators.quote[0];
+  const { open, high, low, close, volume } = r.indicators.quote[0];
   const byDay = new Map<string, Bar>();
   (r.timestamp ?? []).forEach((t: number, i: number) => {
     const four = [open[i], high[i], low[i], close[i]];
     if (!four.every((x) => typeof x === "number" && x > 0)) return;
     const d = new Date((t + (r.meta.gmtoffset ?? 0)) * 1000).toISOString().slice(0, 10);
     if (d > END) return;
-    byDay.set(d, { d, o: four[0], h: Math.max(...four), l: Math.min(...four), c: four[3] });
+    byDay.set(d, { d, o: four[0], h: Math.max(...four), l: Math.min(...four), c: four[3], v: volume?.[i] ?? 0 });
   });
   return [...byDay.values()].sort((a, b) => (a.d < b.d ? -1 : 1));
 };
@@ -125,12 +125,18 @@ if (import.meta.main) {
           const days = m.s - m.b;
           let base = 0;
           if (days > 0) {
-            for (let i = 0; i + days < bars.length; i++) base += bars[i + days].o / bars[i].o - 1;
-            base /= bars.length - days;
+            let stretches = 0;
+            for (let i = 0; i + days < bars.length; i++) {
+              if (odd.some((x) => x >= i && x <= i + days)) continue;
+              base += bars[i + days].o / bars[i].o - 1;
+              stretches++;
+            }
+            if (stretches > 0) base /= stretches;
           }
           const left = odd.some((i) => i >= m.b - 25 && i <= m.s);
+          const turn = bars.slice(m.b - 25, m.b).map((x) => x.c * x.v).sort((x, y) => x - y)[12];
           const ok = r !== undefined && r[0] === (touch ? "touch" : "close") && r[1] === stop && r[2] === bars[m.b].d && r[3] === bars[m.s].d && same(r[4] as number, m.paid) && same(r[5] as number, m.sold) &&
-            same(r[6] as number, m.sold / m.paid - 1) && r[7] === days && same(r[8] as number, m.low) && r[9] === m.open && r[10] === left && same(r[11] as number, base);
+            same(r[6] as number, m.sold / m.paid - 1) && r[7] === days && same(r[8] as number, m.low) && r[9] === m.open && r[10] === left && same(r[11] as number, base) && same(r[12] as number, turn);
           if (!ok) wrong++;
         }
       }

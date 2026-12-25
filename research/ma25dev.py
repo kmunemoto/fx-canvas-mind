@@ -12,12 +12,18 @@ UNIVERSES  A: the 22 shares the app lists (today's big companies: chosen with hi
  Both hold only shares listed today: companies that failed are missing, which flatters a rule that buys falls.
 ODD DATA  a close more than 45% under or 80% over the close before it (a split not adjusted, a wrong row): a trade whose bars, from 25 before the buy to the sale, hold one is left
  out and counted.
-COMPARISON  each closed trade against the mean over all days of the same share's change over the same number of days, open to open (what holding it at any time gave).
+COMPARISON  each closed trade against the mean over all days of the same share's change over the same number of days, open to open (what holding it at any time gave), stretches
+ that hold an odd day left out (the first run, 51756650106, had them in: B's comparison was too high, some +5% for 18 days).
+Added after the first run, whose trades came out better than chance, to doubt them: SHUFFLED, the same shares with their days (each day's moves from the close before) put in a
+ random order, odd days out: same moves, same drift, no memory; what the rule makes of them is what it makes of nothing. TURNOVER, the median of close x volume over the 25 days
+ before the buy. MONTHS, the mean of each month's trades, months counted alike.
 Every "reaches" and "back at" is taken with a billionth to spare (1e-9), so that rounding decides nothing.
 Printed: counts and percentages over all shares of a universe, never a price, a symbol or a share's own result. ma25dev-check.ts, written apart, must give the same trades.
 
 usage: python3 -I ma25dev.py trades DIR OUT.json      every trade (not to be printed or kept)
-       python3 -I ma25dev.py report A.json B.json     the tables
+       python3 -I ma25dev.py report A.json B.json SA.json SB.json     the tables (SA, SB: shuffled)
+       python3 -I ma25dev.py shuffle DIR OUT_DIR TIMES SEED           shuffled files in Yahoo's form
+       python3 -I ma25dev.py fx DIR                   currency pairs and gold: does a close ever stand 20% under the average?
        python3 -I ma25dev.py selftest                 cases worked out by hand
        python3 -I ma25dev.py walks DIR N SEED         made-up files in Yahoo's form
 """
@@ -37,7 +43,7 @@ VARIANTS = [(m, s) for m in ("close", "touch") for s in STOPS]
 
 
 def bars_of(j):
-    """[(date, open, high, low, close)] of a Yahoo answer, up to END, a day once"""
+    """[(date, open, high, low, close, volume)] of a Yahoo answer, up to END, a day once"""
     r = j["chart"]["result"][0]
     off = r["meta"].get("gmtoffset", 0)
     q = r["indicators"]["quote"][0]
@@ -49,7 +55,7 @@ def bars_of(j):
         o, h, l, c = v
         d = dt.datetime.fromtimestamp(t + off, dt.timezone.utc).date()
         if d <= END:
-            out[d] = (d, o, max(o, h, l, c), min(o, h, l, c), c)
+            out[d] = (d, o, max(o, h, l, c), min(o, h, l, c), c, (q.get("volume") or {i: 0})[i] or 0)
     return [out[d] for d in sorted(out)]
 
 
@@ -108,22 +114,32 @@ def trades(bars, mode, stop):
     return out
 
 
+def odd_days(bars):
+    c = [b[4] for b in bars]
+    return [i for i in range(1, len(c)) if not 0.55 <= c[i] / c[i - 1] <= 1.8]
+
+
 def study(bars):
-    c, o = [b[4] for b in bars], [b[1] for b in bars]
-    odd = [i for i in range(1, len(c)) if not 0.55 <= c[i] / c[i - 1] <= 1.8]
-    rows = []
+    o = [b[1] for b in bars]
+    odd = odd_days(bars)
+    upto = [0] * (len(bars) + 1)  # odd days before index i
+    for i in range(len(bars)):
+        upto[i + 1] = upto[i] + (i in odd)
+    rows, at = [], []
     for mode, stop in VARIANTS:
         for b, s, paid, sold, low, is_open in trades(bars, mode, stop):
             bad = any(b - 25 <= i <= s for i in odd)
             days = s - b
             rows.append([mode, stop or 0, str(bars[b][0]), str(bars[s][0]), paid, sold, sold / paid - 1, days, low, is_open, bad])
+            at.append(b)
     base = {}
-    for r in rows:
+    for r, b0 in zip(rows, at):
         k = r[7]
         if k not in base:
-            w = [o[i + k] / o[i] - 1 for i in range(len(o) - k)] if 0 < k < len(o) else []
+            w = [o[i + k] / o[i] - 1 for i in range(len(o) - k) if upto[i + k + 1] == upto[i]] if 0 < k < len(o) else []
             base[k] = sum(w) / len(w) if w else 0.0
         r.append(base[k])
+        r.append(st.median(x[4] * x[5] for x in bars[b0 - 25:b0]))
     return rows
 
 
@@ -187,13 +203,47 @@ def table(name, u):
         x = [r[6] for r in d]
         if x:
             q = [sum(v <= -k / 100 for v in x) for k in (10, 20, 30, 50)]
+            m = collections.defaultdict(list)
+            for r in d:
+                m[r[2][:7]].append(r[6])
+            mm = [st.mean(v) for v in m.values()]
+            print(f"   by month bought: {len(mm)} months, {sum(v > 0 for v in mm)} with a gain on average, the mean of the months {pc(st.mean(mm))}, their median {pc(st.median(mm))}")
+            if name.startswith("B"):
+                for a, b, w in ((0, 1e7, "under 10 million yen a day"), (1e7, 1e8, "10 to 100 million"), (1e8, 1e18, "100 million or more")):
+                    v = [r for r in d if a <= r[12] < b]
+                    if v:
+                        print(f"   turnover {w}: {len(v)} trades, won {100 * sum(r[6] > 0 for r in v) / len(v):.0f}%, a trade {pc(st.mean([r[6] for r in v]))}, median {pc(st.median([r[6] for r in v]))}, "
+                              f"against holding at any time {pc(st.mean([r[6] - r[11] for r in v]))}")
+            else:
+                for w, f in (("US", lambda i: not i.split("_")[0].endswith(".T")), ("Tokyo", lambda i: i.split("_")[0].endswith(".T"))):
+                    v = [r[6] for s in u["shares"] if f(s["id"]) for r in s["rows"] if r[0] == mode and r[1] == 0 and not r[9] and not r[10]]
+                    if v:
+                        print(f"   {w}: {len(v)} trades, won {100 * sum(x > 0 for x in v) / len(v):.0f}%, a trade {pc(st.mean(v))}, median {pc(st.median(v))}")
             print(f"   lost 10% or more: {q[0]} of {len(x)}, 20%: {q[1]}, 30%: {q[2]}, 50%: {q[3]}; won 10% or more: {sum(v >= 0.1 for v in x)}, 20%: {sum(v >= 0.2 for v in x)}")
+
+
+def fx(d):
+    """how far under its 25-day average each pair's close has stood: percentages and dates, no price"""
+    print("\n## Currency pairs and gold: the close against its 25-day average")
+    for f in sorted(os.listdir(d)):
+        bars = bars_of(json.load(open(os.path.join(d, f))))
+        c = [b[4] for b in bars]
+        dev = [(c[t] / (sum(c[t - 24:t + 1]) / 25) - 1, bars[t][0]) for t in range(24, len(c))]
+        low = []
+        for v, day in sorted(dev):
+            if all(abs((day - x[1]).days) > 60 for x in low):
+                low.append((v, day))
+            if len(low) == 4:
+                break
+        print(f"{f[:-5]}: {len(bars)} days from {bars[0][0]} to {bars[-1][0]}; days at -20% or lower {sum(v <= -0.2 for v, _ in dev)}, -15% {sum(v <= -0.15 for v, _ in dev)}, "
+              f"-10% {sum(v <= -0.1 for v, _ in dev)}, -5% {sum(v <= -0.05 for v, _ in dev)}; the lowest (60 days apart): {', '.join(f'{pc(v)} on {day}' for v, day in low)}; "
+              f"buys at -20% {len(trades(bars, 'close', None))}")
 
 
 def as_yahoo(rows, offset=32400):
     """[(date, o, h, l, c)] in Yahoo's form (tests and walks)"""
     ts = [int(dt.datetime(r[0].year, r[0].month, r[0].day, tzinfo=dt.timezone.utc).timestamp()) for r in rows]
-    q = {k: [r[i] for r in rows] for i, k in ((1, "open"), (2, "high"), (3, "low"), (4, "close"))}
+    q = {k: [r[i] if len(r) > i else 1000 for r in rows] for i, k in ((1, "open"), (2, "high"), (3, "low"), (4, "close"), (5, "volume"))}
     return {"chart": {"result": [{"meta": {"gmtoffset": offset, "instrumentType": "EQUITY"}, "timestamp": ts, "indicators": {"quote": [q]}}]}}
 
 
@@ -236,13 +286,38 @@ def selftest():
     t = trades(b5, "close", None)
     assert len(t) == 1 and not t[0][5] and t[0][3] == 74.0 and t[0][2] == 74.0, t
     r = study(bars_of(as_yahoo(b)))
-    assert len(r) == 8 and all(len(x) == 12 for x in r)
+    assert len(r) == 8 and all(len(x) == 13 for x in r) and r[0][12] == 100000.0, r[0]
+    # an odd day (a split not adjusted) is in no stretch of the comparison: flat before and after, so 0
+    b6 = bars_of(as_yahoo(mk([(95.0, 95.0, 79.0, 79.0), (78.0, 91.0, 77.0, 90.0), (90.0, 99.5, 89.0, 99.0), (97.0, 98.0, 96.0, 97.0)] + [(97.0, 97.0, 97.0, 97.0)] * 30 + [(970.0, 970.0, 970.0, 970.0)] * 60)))
+    assert odd_days(b6) == [74] and abs(study(b6)[0][11]) < 0.02, study(b6)[0]
     # Yahoo's gaps: a row of nulls is no day, a later row of the same date replaces the first, a day after END is left out
     j = as_yahoo(b)
     q = j["chart"]["result"][0]["indicators"]["quote"][0]
     q["close"][3] = None
     assert len(bars_of(j)) == len(b) - 1
     print("self-test: all right")
+
+
+def shuffle(d, out, times, seed):
+    """each share's days in a random order, `times` times: the moves from the close before, odd days out, the dates and the first close kept"""
+    rnd = random.Random(seed)
+    os.makedirs(out, exist_ok=True)
+    n = 0
+    for f in sorted(os.listdir(d)):
+        bars = bars_of(json.load(open(os.path.join(d, f))))
+        if len(bars) < 250:
+            continue
+        odd = set(odd_days(bars))
+        moves = [tuple(bars[i][k] / bars[i - 1][4] for k in (1, 2, 3, 4)) + (bars[i][5],) for i in range(1, len(bars)) if i not in odd]
+        for t in range(times):
+            rnd.shuffle(moves)
+            p, rows = bars[0][4], []
+            for day, m in zip((b[0] for b in bars[1:]), moves):
+                rows.append((day, p * m[0], p * m[1], p * m[2], p * m[3], m[4]))
+                p *= m[3]
+            json.dump(as_yahoo(rows, 0), open(os.path.join(out, f"{f[:-5]}_{t}.json"), "w"))
+            n += 1
+    print(f"{n} shuffled series")
 
 
 def walks(d, n, seed):
@@ -266,6 +341,10 @@ if __name__ == "__main__":
         selftest()
     elif a[:1] == ["walks"]:
         walks(a[1], int(a[2]), int(a[3]))
+    elif a[:1] == ["fx"]:
+        fx(a[1])
+    elif a[:1] == ["shuffle"]:
+        shuffle(a[1], a[2], int(a[3]), int(a[4]))
     elif a[:1] == ["trades"]:
         shares, short = [], 0
         for f in sorted(os.listdir(a[1])):
@@ -277,7 +356,7 @@ if __name__ == "__main__":
         json.dump({"shares": shares, "note": f"{short} more with fewer than 250 bars left out"}, open(a[2], "w"))
         print(f"{len(shares)} shares, {sum(len(s['rows']) for s in shares)} rows, {short} too short")
     elif a[:1] == ["report"]:
-        for name, p in (("A, the 22 shares the app lists", a[1]), ("B, Tokyo shares at random", a[2])):
+        for name, p in (("A, the 22 shares the app lists", a[1]), ("B, Tokyo shares at random", a[2]), ("shuffled A", a[3]), ("shuffled B", a[4])):
             table(name, json.load(open(p)))
     else:
         sys.exit(__doc__)
