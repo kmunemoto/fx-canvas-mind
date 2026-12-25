@@ -23,7 +23,7 @@ permissions:
 jobs:
   count:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 90
     env:
       D: /tmp/ma25dev
     steps:
@@ -63,16 +63,17 @@ jobs:
             both $s 20 && rm -r "$D/$s"
           }
           export -f coins
-          printf '%s\n' "b 0 5 22" "b 5 5 22" "b 10 5 22" "b 15 5 22" "c 0 10 23" "c 10 10 23" "a 0 20 21" | xargs -P 4 -L 1 bash -c 'coins "$@"' _
+          { for i in $(seq 0 5 95); do echo "b $i 5 22"; done; for i in $(seq 0 10 90); do echo "c $i 10 23"; done; for i in $(seq 0 20 80); do echo "a $i 20 21"; done; } |
+            xargs -P 4 -L 1 bash -c 'coins "$@"' _
       - name: The numbers
         run: |
           set -euo pipefail
           python3 -I research/ma25dev.py report "A, the 22 shares the app lists=$D/a.json" "B, Tokyo shares at random=$D/b.json" "C, US shares at random=$D/c.json" \
             "shuffled A=$D/sa.json" "shuffled B=$D/sb.json" "shuffled C=$D/sc.json" \
             "A, the signs tossed=$D/ga.json" "Random Tokyo shares, the signs tossed=$D/gb.json" "Random US shares, the signs tossed=$D/gc.json" | tee -a "$GITHUB_STEP_SUMMARY"
-          python3 -I research/ma25dev.py rounds "A, the 22 shares the app lists=$D/a.json" $D/ta0-20.json | tee -a "$GITHUB_STEP_SUMMARY"
-          python3 -I research/ma25dev.py rounds "B, Tokyo shares at random=$D/b.json" $D/tb0-20.json $D/tb5-20.json $D/tb10-20.json $D/tb15-20.json | tee -a "$GITHUB_STEP_SUMMARY"
-          python3 -I research/ma25dev.py rounds "C, US shares at random=$D/c.json" $D/tc0-20.json $D/tc10-20.json | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 -I research/ma25dev.py rounds "A, the 22 shares the app lists=$D/a.json" $D/ta*-20.json | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 -I research/ma25dev.py rounds "B, Tokyo shares at random=$D/b.json" $D/tb*-20.json | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 -I research/ma25dev.py rounds "C, US shares at random=$D/c.json" $D/tc*-20.json | tee -a "$GITHUB_STEP_SUMMARY"
           python3 -I research/ma25dev.py fx $D/fx $D/fx.json | tee -a "$GITHUB_STEP_SUMMARY"
           python3 -I research/ma25dev.py report "FX and gold=$D/fx-5.json" "FX and gold shuffled=$D/sfx-5.json" "FX and gold, the signs tossed=$D/gfx-5.json" \
             "A, the 22 shares the app lists=$D/a-10.json" "A, the 22 shares the app lists=$D/a-15.json" "A, the 22 shares the app lists=$D/a-25.json" "A, the 22 shares the app lists=$D/a-30.json" \

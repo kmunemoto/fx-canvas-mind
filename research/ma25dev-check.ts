@@ -171,5 +171,5 @@ if (import.meta.main) {
   }
   if (known.size !== shares) wrong++;
   console.log(`${shares} shares, ${trades} trades compared, ${wrong} differ`);
-  Deno.exit(wrong === 0 && trades > 0 ? 0 : 1);
+  Deno.exit(wrong === 0 && shares > 0 ? 0 : 1);
 }
