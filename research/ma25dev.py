@@ -38,7 +38,8 @@ Added after the first run, whose trades came out better than chance, to doubt th
  what the US did the day before. Close and wait only: the range of the rounds, and how many of them did as well as the real days. In the fifth run (51778288128, 20 rounds) a move x became
  2 - x, which takes away the rise of the shares over the years, so that a market that only rises could look like a rule that works. Since the sixth run it becomes g - x, g being twice
  the share's own mean day (all but the odd days, those that cannot be tossed too): the rise stays, the direction from day to day is chance. 100 rounds; of A the US and the Tokyo
- shares apart too.
+ shares apart too. A sale at exactly the price paid counts as not won everywhere in this print; real prices stand on ticks and have such sales, tossed ones hardly ever, so here the
+ win rate stands also with them left out: that is the one to compare. One row alone says little: where there is nothing to find, about 1 row in 100 shows 0 of 100 all the same.
 OTHER DROPS (chosen before their numbers were seen; they decide nothing): the shares at -10, -15, -25, -30% (is -20% a lucky number?), and the app's six currency pairs and gold at -5%,
  because -20% was met there once in some 20 years (second run); -5% is this file's choice, not the picture's. Rules close and wait, no stop. FX and gold: buying only, no swap,
  no spread.
@@ -222,7 +223,7 @@ qt = lambda v, p: sorted(v)[min(len(v) - 1, max(0, math.ceil(p * len(v)) - 1))]
 
 
 LEGEND = """How to read the tables. Won, win rate and "a trade" are of the trades sold; "all" has the open ones too, at the last close. wait never sells under the price paid, so its win rate and its mean say
-nothing by themselves: read "still open" and "all", and since it holds longer and a rising market lifts it more, read it against the shuffled days, not against close. Days are trading days (245 a year). "now" is a mean, at the last close. Companies that are no longer traded are missing, which flatters every row, and
+nothing by themselves: read "still open" and "all", and since it holds longer and a rising market lifts it more, read it against the shuffled days and the coin's rounds, not against close. "Added up" grows with the number of shares, and a made-up set holds each share several times: compare it only within a set. Days are trading days (245 a year). "now" is a mean, at the last close. Companies that are no longer traded are missing, which flatters every row, and
 wait most of all. A trade with a close more than 45% under or 80% over the one before, from 25 days before the buy to the sale, is left out: it stands in the last column and in the
 lines that say so, nowhere else."""
 HEAD = ("timing | stop | sold | won | win rate | a trade, mean [95% by month; none for wait, or under ten months] | median | won, mean | lost, mean | worst, best | "
@@ -275,9 +276,9 @@ def sold_within(d, op, days=(20, 60, 245, 735, 1225)):
 
 
 def within(d, op, days=(20, 60, 245, 735, 1225)):
-    """sold_within in words; no figure for a time that no trade was watched for, as long as one is open"""
+    """sold_within in words; as long as a trade is open, no figure for a time that no trade was watched for, and none that says all were sold"""
     n = [sum(r[7] >= k for r in d + op) for k in days]
-    return ", ".join(f"{k} days {part(round(1e6 * x), 10**6) if m or not op else '-'} ({m})" for k, x, m in zip(days, sold_within(d, op, days), n))
+    return ", ".join(f"{k} days {'-' if op and (not m or x == 1) else part(round(1e6 * x), 10**6)} ({m})" for k, x, m in zip(days, sold_within(d, op, days), n))
 
 
 def passed(u):
@@ -367,8 +368,8 @@ def table(name, u):
               f"the results of all added up, the open ones at the last close: {100 * sum(r[6] for r in ok) / years:+.1f}% of the stake of one trade a share a year")
         if mode == "wait":
             n, p, q = passed(u)
-            print(f"- {p} of the {n} buys of close were let pass because the share was still held, {q} of them behind a trade left out for odd data; still held on the last day "
-                  f"{sum(r[9] for r in a)} of the {len(u['shares'])} shares (those left out too), the most at once {'%d, on %s' % most_held(u)}")
+            print(f"- (in this line those left out for odd data are counted too) {p} of the {n} buys of close were let pass because the share was still held, {q} of them behind a trade left out for odd "
+                  f"data; still held on the last day {sum(r[9] for r in a)} of the {len(u['shares'])} shares, the most at once {'%d, on %s' % most_held(u)}")
             print("- held on average, the open ones for as long as they have been held: " + (f"{st.mean([r[7] for r in ok]):.0f} days" if ok else "none without odd data")
                   + (f"; with those left out for odd data in, {st.mean([r[7] for r in a]):.0f} days" if out else ""))
             print("- of those bought, how many were sold within so many days, the open ones counted for as long as they were watched (in brackets how many were watched so long): "
@@ -414,6 +415,7 @@ def rounds(name, real, files):
             r[s["id"].rsplit("_", 1)[1]].append(s)
     shares = json.load(open(real))["shares"]
     rate, one = lambda v: sum(x > EVEN for x in v) / len(v), lambda x: part(round(1e6 * x), 10**6)
+    moved = lambda v: rate([x for x in v if abs(x) > EVEN] or [0])  # the win rate without those at the price paid
 
     def gains(v, mode, still, back=None, share=None):
         a = [x for s in v if share is None or share(s["id"]) for x in s["rows"] if x[0] == mode and x[1] == 0 and (still or not x[9])]
@@ -425,7 +427,7 @@ def rounds(name, real, files):
             ("close, all, with those back in that met an odd day while held, at the last close before it", "close", True, "before", None), ("close, the same as they stand", "close", True, "stand", None),
             ("wait, all, with those back in that met an odd day while held, at the last close before it", "wait", True, "before", None), ("wait, the same as they stand", "wait", True, "stand", None)]
     for w, mode, still, back, share in rows + [(f"{m}, all with the open ones, {g}", m, True, None, share) for g, share, _ in groups(name) if share for m in ("close", "wait")]:
-        for what, f, say in (("win rate", rate, one), ("a trade", st.mean, pc)):
+        for what, f, say in (("win rate", rate, one), ("win rate without those at the price paid", moved, one), ("a trade", st.mean, pc)):
             a, b = gains(shares, mode, still, back, share), [gains(v, mode, still, back, share) for v in r.values()]
             if not a or not all(b):
                 print(f"| {w}: {what} | - | - | no trade in {f'{sum(not v for v in b)} of the {len(b)} rounds' if a else 'the real days'} |")
@@ -437,9 +439,10 @@ def rounds(name, real, files):
     m = sorted(st.fmean(s["day"] for s in v) for v in r.values())
     print(f"- the mean day of a share, odd days out: real {100 * st.fmean(s['day'] for s in shares):+.4f}%, the rounds {100 * m[0]:+.4f}% to {100 * m[-1]:+.4f}%, their mean {100 * st.fmean(m):+.4f}%")
     even = lambda v, mode: sum(abs(x[6]) <= EVEN for s in v for x in s["rows"] if x[0] == mode and x[1] == 0 and not x[9] and not x[10])
-    print("- sold at the price paid, which counts as not won (real prices stand on ticks, tossed ones do not): "
+    print("- sold at the price paid: "
           + ", ".join(f"{mode} {even(shares, mode)} of the real ones, at most {max(even(v, mode) for v in r.values())} in a round" for mode in ("close", "wait")))
-    print("- no round holds an odd day, so for wait the rows with the trades back in are the like for like ones; as they stand: each of their gains cut at +100%")
+    print("- to compare like with like: the win rate without those at the price paid (real prices stand on ticks, tossed ones do not), and for wait the rows with the trades back in (no round holds an odd day; "
+          "as they stand: each of their gains cut at +100%)")
 
 
 def fx(d, out):
@@ -458,7 +461,7 @@ def fx(d, out):
                 break
         print(f"{f[:-5]}: {len(bars)} days from {bars[0][0]} to {bars[-1][0]}; days at -20% or lower {sum(v <= -0.2 for v, _ in dev)}, -15% {sum(v <= -0.15 for v, _ in dev)}, "
               f"-10% {sum(v <= -0.1 for v, _ in dev)}, -5% {sum(v <= -0.05 for v, _ in dev)}; the lowest (60 days apart): {', '.join(f'{pc(v)} on {day}' for v, day in low)}; "
-              f"buys at -20% {buys[f[:-5]]}")
+              f"buys at -20% {buys.get(f[:-5], '- (under 250 days)')}")
 
 
 def as_yahoo(rows, offset=32400):
@@ -533,6 +536,9 @@ def selftest():
     assert len(t) == 1 and near(t[0], (41, 1242, 74.0, 75.0, 69.0 / 74.0 - 1, False)), t
     # of three bought, one sold after 10 days, one after 30, one held for 20 so far: a third within 20 days, all within 30
     k = lambda n: [0] * 7 + [n]
+    # three sold after 3, 4 and 60 days, one open after 10: no figure that says all were sold, and none for a time nobody was watched for
+    assert within([k(3), k(4), k(60)], [k(10)], (4, 20, 60, 70)) == "4 days 50.0% (3), 20 days 50.0% (1), 60 days - (1), 70 days - (0)" and within([k(3)], [], (2, 9)) == "2 days 0.0% (1), 9 days 100.0% (0)"
+    assert within([k(3)], [k(10)], (9, 11)) == "9 days 50.0% (1), 11 days - (0)"
     assert near(sold_within([k(10), k(30)], [k(20)], (5, 20, 30)), (0.0, 1 / 3, 1.0))
     assert [part(*x) for x in ((99999, 100000), (1, 100000), (0, 5), (5, 5), (2, 3))] == ["99.9%", "0.1%", "0.0%", "100.0%", "66.7%"]
     m = mirrored((1.0, 1.02, 0.95, 0.96, 7))
