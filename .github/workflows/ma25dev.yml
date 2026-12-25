@@ -56,14 +56,14 @@ jobs:
           export -f both
           printf '%s\n' gb sb b gc sc c ga sa a "sb 10" "b 10" "sb 15" "b 15" "sb 25" "b 25" "sb 30" "b 30" "a 10" "a 15" "a 25" "a 30" "sfx 5" "gfx 5" "fx 5" fx |
             xargs -P 4 -L 1 bash -c 'both "$@"' _
-          # one coin a day for all shares, rules close and wait: SERIES FIRST ROUNDS SEED; the series themselves are not kept
+          # one coin a day for all shares, rules close and wait: SERIES FIRST ROUNDS SEED (round -1: no day turned); the series themselves are not kept
           coins() {
             local s="t$1$2"
             python3 -I research/ma25dev.py together "$D/$1" "$D/$s" $3 $4 $2 > /dev/null || { echo "$s: no series"; return 1; }
             both $s 20 && rm -r "$D/$s"
           }
           export -f coins
-          { for i in $(seq 0 5 95); do echo "b $i 5 22"; done; for i in $(seq 0 10 90); do echo "c $i 10 23"; done; for i in $(seq 0 20 80); do echo "a $i 20 21"; done; } |
+          { printf '%s\n' "b -1 1 22" "c -1 1 23" "a -1 1 21"; for i in $(seq 0 5 95); do echo "b $i 5 22"; done; for i in $(seq 0 10 90); do echo "c $i 10 23"; done; for i in $(seq 0 20 80); do echo "a $i 20 21"; done; } |
             xargs -P 4 -L 1 bash -c 'coins "$@"' _
       - name: The numbers
         run: |

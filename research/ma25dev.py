@@ -35,11 +35,21 @@ Added after the first run, whose trades came out better than chance, to doubt th
  25 days before the buy. MONTHS, the mean of each month's trades, months counted alike.
  TOSSED TOGETHER (added after the fourth run): SHUFFLED and SIGNS draw for each share apart, so the days on which all shares fall together are gone, and chance looks steadier than it is.
  Here one coin a day turns that day over for all shares of the universe or for none, each day at its own date; a Tokyo day takes the coin of the weekday before it, because Tokyo opens on
- what the US did the day before. Close and wait only: the range of the rounds, and how many of them did as well as the real days. In the fifth run (51778288128, 20 rounds) a move x became
- 2 - x, which takes away the rise of the shares over the years, so that a market that only rises could look like a rule that works. Since the sixth run it becomes g - x, g being twice
- the share's own mean day (all but the odd days, those that cannot be tossed too): the rise stays, the direction from day to day is chance. 100 rounds; of A the US and the Tokyo
- shares apart too. A sale at exactly the price paid counts as not won everywhere in this print; real prices stand on ticks and have such sales, tossed ones hardly ever, so here the
- win rate stands also with them left out: that is the one to compare. One row alone says little: where there is nothing to find, about 1 row in 100 shows 0 of 100 all the same.
+ what the US did the day before. Close and wait only: the range of 100 rounds, and how many of them did as well as the real days; of A the US and the Tokyo shares apart too.
+ As it is since the eighth run: when turned, a move x becomes g / x and the high and the low change place, g being the square of the share's own mean day in ratios: a fall of 20%
+ becomes a rise of some 25%, as many times over the mean day as it was under it. Then all days of a share in a round are moved by one small factor, so that the share ends where it
+ did: its rise over the years is the real one, only the way there is chance. A day is out if, as it is or turned, it is odd or has a low at a tenth of the close before, or comes
+ within 2% of that; g is taken from the days that are left, again until no more go. In one more round, -1, no day is turned: the real days without those that are out. It is what
+ the rounds are to be compared with, for where the direction of a day is chance, it is a round like any other. On some 5,000 made-up markets without any memory the real days
+ beat all rounds as often as is due, or less often.
+ Before that: in the fifth run (51778288128, 20 rounds) x became 2 - x, which takes away the rise of the shares, so that a market that only rises could look like a rule that works;
+ in the sixth and the seventh (51786234191, 51788881233) g - x, g being twice the mean day, which keeps the rise, but is a little kind to the rule if days are even in ratios, gives
+ each round another rise by luck, and left the days up by 45 to 80% on the real side alone.
+ WHAT THE COIN CANNOT SEE: it turns the days of shares that are still listed. If shares that have fallen far rise a little faster, as pay for the risk that they fail, and those that
+ did fail are missing, a rule without any power can beat every round (seen on made-up markets with a quarter of the companies missing). So the last column says how many trades more, each
+ a total loss, for every 100 it would take to bring the real days down to the best round.
+ A sale at exactly the price paid counts as not won everywhere in this print; real prices stand on ticks and have such sales, tossed ones hardly ever, so here the win rate stands
+ also with them left out: that is the one to compare. One row alone says little: where there is nothing to find, about 1 row in 100 shows 0 of 100 all the same.
 OTHER DROPS (chosen before their numbers were seen; they decide nothing): the shares at -10, -15, -25, -30% (is -20% a lucky number?), and the app's six currency pairs and gold at -5%,
  because -20% was met there once in some 20 years (second run); -5% is this file's choice, not the picture's. Rules close and wait, no stop. FX and gold: buying only, no swap,
  no spread.
@@ -54,8 +64,8 @@ usage: python3 -I ma25dev.py trades DIR OUT.json [DROP]   every trade (not to be
        python3 -I ma25dev.py report NAME=FILE.json ...                the tables
        python3 -I ma25dev.py shuffle DIR OUT_DIR TIMES SEED           shuffled files in Yahoo's form
        python3 -I ma25dev.py signs DIR OUT_DIR TIMES SEED             the same with the signs tossed
-       python3 -I ma25dev.py together DIR OUT_DIR TIMES SEED FIRST    one coin a day for all shares: the rounds FIRST, FIRST + 1, ...
-       python3 -I ma25dev.py rounds NAME=REAL.json OUT.json ...       the trades of these rounds beside the real ones
+       python3 -I ma25dev.py together DIR OUT_DIR TIMES SEED FIRST    one coin a day for all shares: the rounds FIRST, FIRST + 1, ...; in round -1 no day is turned
+       python3 -I ma25dev.py rounds NAME=REAL.json OUT.json ...       the trades of these rounds beside the real ones and those of round -1
        python3 -I ma25dev.py fx DIR OUT.json          currency pairs and gold: does a close ever stand 20% under the average? (OUT.json: their trades, without a DROP)
        python3 -I ma25dev.py selftest                 cases worked out by hand
        python3 -I ma25dev.py walks DIR N SEED         made-up files in Yahoo's form
@@ -408,41 +418,42 @@ def table(name, u):
 
 
 def rounds(name, real, files):
-    """the coins' rounds beside the real trades: without odd data, then with the trades back in that met their first odd day only while held (see put_back; a tossed series has none)"""
+    """the coins' rounds beside the real trades and those of round -1, in which no day is turned; sold and open trades together, those left out for odd data not"""
     r = collections.defaultdict(list)
     for f in files:
         for s in json.load(open(f))["shares"]:
             r[s["id"].rsplit("_", 1)[1]].append(s)
-    shares = json.load(open(real))["shares"]
+    shares, same = json.load(open(real))["shares"], r.pop("-1")
     rate, one = lambda v: sum(x > EVEN for x in v) / len(v), lambda x: part(round(1e6 * x), 10**6)
     moved = lambda v: rate([x for x in v if abs(x) > EVEN] or [0])  # the win rate without those at the price paid
-
-    def gains(v, mode, still, back=None, share=None):
-        a = [x for s in v if share is None or share(s["id"]) for x in s["rows"] if x[0] == mode and x[1] == 0 and (still or not x[9])]
-        return [x[6] for x in a if not x[10]] + [x[15] if back == "before" else min(x[6], 1) for x in a if back and x[15] is not None]
-
+    rows = lambda v, mode, share=None: [x for s in v if share is None or share(s["id"]) for x in s["rows"] if x[0] == mode and x[1] == 0]
+    gains = lambda *a: [x[6] for x in rows(*a) if not x[10]]
     print(f"\n## {name}: one coin a day for all shares, {len(r)} rounds ({len(shares)} shares; in a round {min(map(len, r.values()))} to {max(map(len, r.values()))})")
-    print("| | real | the rounds: lowest, median, highest | rounds that did as well as the real one, or better |\n|---|---|---|---|")
-    rows = [("close, the sold ones", "close", False, None, None), ("close, all with the open ones", "close", True, None, None), ("wait, all with the open ones", "wait", True, None, None),
-            ("close, all, with those back in that met an odd day while held, at the last close before it", "close", True, "before", None), ("close, the same as they stand", "close", True, "stand", None),
-            ("wait, all, with those back in that met an odd day while held, at the last close before it", "wait", True, "before", None), ("wait, the same as they stand", "wait", True, "stand", None)]
-    for w, mode, still, back, share in rows + [(f"{m}, all with the open ones, {g}", m, True, None, share) for g, share, _ in groups(name) if share for m in ("close", "wait")]:
+    print("| | real | real, without the days that no round holds | the rounds: lowest, median, highest | rounds that did as well as the second column, or better | "
+          "trades more, each a total loss, for every 100, that would bring the second column down to the best round |\n|---|---|---|---|---|---|")
+    for w, mode, share in [(f"{m}, all with the open ones{g and ', ' + g}", m, share) for g, share in [("", None)] + [x[:2] for x in groups(name) if x[1]] for m in ("close", "wait")]:
+        a, c, *b = [gains(v, mode, share) for v in (shares, same, *r.values())]
         for what, f, say in (("win rate", rate, one), ("win rate without those at the price paid", moved, one), ("a trade", st.mean, pc)):
-            a, b = gains(shares, mode, still, back, share), [gains(v, mode, still, back, share) for v in r.values()]
-            if not a or not all(b):
-                print(f"| {w}: {what} | - | - | no trade in {f'{sum(not v for v in b)} of the {len(b)} rounds' if a else 'the real days'} |")
+            if not a or not c or not all(b):
+                print(f"| {w}: {what} | - | - | - | no trade in {f'{sum(not v for v in b)} of the {len(b)} rounds' if a and c else 'the real days'} | - |")
                 continue
-            x, y = f(a), sorted(map(f, b))
-            print(f"| {w}: {what} | {say(x)} | {say(y[0])}, {say(st.median(y))}, {say(y[-1])} | {sum(z >= x for z in y)} of {len(y)} |")
-    n = sorted(len(gains(v, "close", True)) for v in r.values())
-    print(f"\n- trades of close, sold or open: real {len(gains(shares, 'close', True))}, the rounds {n[0]} to {n[-1]}")
+            x, z, y = f(a), f(c), sorted(map(f, b))
+            # k more at -100% make (n z - k) / (n + k) of a mean z of n trades, n z / (n + k) of a rate
+            more = None if z <= y[-1] else (z - y[-1]) / (1 + y[-1]) if f is st.mean else z / y[-1] - 1 if y[-1] else None
+            print(f"| {w}: {what} | {say(x)} | {say(z)} | {say(y[0])}, {say(st.median(y))}, {say(y[-1])} | {sum(v >= z for v in y)} of {len(y)} | {'-' if more is None else f'{100 * more:.1f}'} |")
+    kept = {s["id"].rsplit("_", 1)[0]: s["bars"] for s in same}
+    days = sum(s["bars"] - 1 for s in shares if s["id"] in kept)
+    odd = sum(bool(x[10]) for v in (same, *r.values()) for mode in ("close", "wait") for x in rows(v, mode))
+    print(f"\n- days that no round holds (odd or nearly so, as they are or turned): {days - sum(kept.values())} of {days}; trades of the rounds left out for an odd day all the same: {odd}")
+    n = sorted(len(gains(v, "close")) for v in r.values())
+    print(f"- trades of close, sold or open: real {len(gains(shares, 'close'))}, without those days {len(gains(same, 'close'))}, the rounds {n[0]} to {n[-1]}")
     m = sorted(st.fmean(s["day"] for s in v) for v in r.values())
-    print(f"- the mean day of a share, odd days out: real {100 * st.fmean(s['day'] for s in shares):+.4f}%, the rounds {100 * m[0]:+.4f}% to {100 * m[-1]:+.4f}%, their mean {100 * st.fmean(m):+.4f}%")
-    even = lambda v, mode: sum(abs(x[6]) <= EVEN for s in v for x in s["rows"] if x[0] == mode and x[1] == 0 and not x[9] and not x[10])
+    print(f"- the mean day of a share, odd days out: real {100 * st.fmean(s['day'] for s in shares):+.4f}%, without those days {100 * st.fmean(s['day'] for s in same):+.4f}%, "
+          f"the rounds {100 * m[0]:+.4f}% to {100 * m[-1]:+.4f}%, their mean {100 * st.fmean(m):+.4f}%")
+    even = lambda v, mode: sum(abs(x[6]) <= EVEN and not x[9] and not x[10] for x in rows(v, mode))
     print("- sold at the price paid: "
-          + ", ".join(f"{mode} {even(shares, mode)} of the real ones, at most {max(even(v, mode) for v in r.values())} in a round" for mode in ("close", "wait")))
-    print("- to compare like with like: the win rate without those at the price paid (real prices stand on ticks, tossed ones do not), and for wait the rows with the trades back in (no round holds an odd day; "
-          "as they stand: each of their gains cut at +100%)")
+          + ", ".join(f"{mode} {even(shares, mode)} of the real ones, {even(same, mode)} without those days, at most {max(even(v, mode) for v in r.values())} in a round" for mode in ("close", "wait")))
+    print("- to compare like with like: the second column with the rounds, and of the win rates the one without those at the price paid (real prices stand on ticks, tossed ones do not)")
 
 
 def fx(d, out):
@@ -543,32 +554,49 @@ def selftest():
     assert [part(*x) for x in ((99999, 100000), (1, 100000), (0, 5), (5, 5), (2, 3))] == ["99.9%", "0.1%", "0.0%", "100.0%", "66.7%"]
     m = mirrored((1.0, 1.02, 0.95, 0.96, 7))
     assert all(abs(x - y) < 1e-12 for x, y in zip(m, (1.0, 1.05, 0.98, 1.04, 7))), m
-    n = mirrored(mirrored(m, 2.001), 2.001)
-    assert all(abs(x - y) < 1e-12 for x, y in zip(n, m)) and abs(mirrored(m, 2.001)[3] - 0.961) < 1e-12, n
-    # one coin a day: two US shares and one of Tokyo, which moves a weekday after them; each day as it was or mirrored about the share's own mean, for all or for none
+    m = inverted((1.0, 1.25, 0.8, 0.96, 7), 1.02)
+    assert all(abs(x - y) < 1e-12 for x, y in zip(m, (1.02, 1.275, 0.816, 1.0625, 7))), m
+    # may a day be turned? among 20 days on which nothing moves: its close, its low, its high (turned, the low)
+    stays = lambda h, l, c: len(tossable([(0, (1.0, h, l, c, 1))] + [(i, (1.0, 1.0, 1.0, 1.0, 1)) for i in range(20)])[0]) == 21
+    assert [stays(max(c, 1.0), min(c, 1.0), c) for c in (0.5611, 0.5609, 1.764, 1.765)] == [True, False, True, False]
+    assert [stays(1.0, l, 1.0) for l in (0.1021, 0.1019)] + [stays(h, 1.0, 1.0) for h in (9.8, 9.81)] == [True, False, True, False]
+    # turned, 0.5612 would be odd: out; the mean of those left is higher, and now 0.58 would be odd when turned: out too
+    x = [(i, (1.0, 1.05, 0.5, c, 1)) for i, c in enumerate([0.5612, 0.58] + [1.05] * 30)]
+    assert tossable(x)[0] == x[2:] and abs(tossable(x)[1] - 1.05 ** 2) < 1e-12, tossable(x)
+    # one coin a day: two US shares and one of Tokyo, which moves a weekday after them; each day as it was or turned about the share's own mean, for all or for none; all ends where it did
     with tempfile.TemporaryDirectory() as tmp:
         rnd, d = random.Random(5), days_from(dt.date(2023, 1, 2), 400)
         news = [rnd.gauss(0.002, 0.03) for _ in d]
         for name, late, size in (("AAA", 0, 1.0), ("BBB", 0, 0.5), ("7203.T", 1, 0.8)):
             p, rows = 100.0, []
             for i, day in enumerate(d):
-                x = 1 + size * news[max(i - late, 0)]
+                # nearly odd: out; odd (a split not adjusted): out, before g is taken; with that g 0.572 may just be turned; so may 1.5
+                x = {("AAA", 100): 1.77, ("AAA", 200): 10.0, ("AAA", 250): 0.572, ("BBB", 300): 1.5}.get((name, i), 1 + size * news[max(i - late, 0)])
                 rows.append((day, p, p * max(1, x) * 1.001, p * min(1, x) * 0.999, p * x))
                 p *= x
             os.makedirs(os.path.join(tmp, "in"), exist_ok=True)
             json.dump(as_yahoo(rows), open(os.path.join(tmp, "in", name + ".json"), "w"))
         with contextlib.redirect_stdout(io.StringIO()):
             together(os.path.join(tmp, "in"), os.path.join(tmp, "out"), 3, 1, 4)
+            together(os.path.join(tmp, "in"), os.path.join(tmp, "out"), 1, 1, -1)
         move = lambda f: {y[0]: y[4] / x[4] for x, y in itertools.pairwise(bars_of(json.load(open(os.path.join(tmp, f)))))}
+        close = lambda f, i: bars_of(json.load(open(os.path.join(tmp, f))))[i][4]
         turned = {}
-        for name in ("AAA", "BBB", "7203.T"):
-            was = move(f"in/{name}.json")
-            g = 2 * st.fmean(was.values())
-            for t in (4, 5, 6):
+        for name, out in (("AAA", (d[100], d[200])), ("BBB", ()), ("7203.T", ())):
+            was = {day: x for day, x in move(f"in/{name}.json").items() if day not in out}
+            g = math.exp(2 * st.fmean(map(math.log, was.values())))
+            assert name != "AAA" or 1.8 / 1.02 * 0.572 / 1.01 < g < 1.8 / 1.02 * 0.572, g
+            for t in (-1, 4, 5, 6):
                 now_ = move(f"out/{name}_{t}.json")
-                assert all(min(abs(now_[k] - was[k]), abs(now_[k] - g + was[k])) < 1e-9 for k in now_) and len(now_) == len(was) - 1, name
-                turned[name, t] = [abs(now_[k] - was[k]) > 1e-9 for k in sorted(now_)]
-        assert turned["AAA", 4] == turned["BBB", 4] != turned["AAA", 5] and turned["AAA", 4][:-1] == turned["7203.T", 4][1:] and 120 < sum(turned["AAA", 6]) < 280, "coins"
+                a = max(now_, key=lambda day: abs(was[day] - 1))
+                small = [k for k in (now_[a] / was[a], now_[a] * was[a] / g) if all(min(abs(now_[x] / was[x] / k - 1), abs(now_[x] * was[x] / g / k - 1)) < 1e-9 for x in now_)]
+                assert list(now_) == list(was)[1:] and len(small) == 1 and (abs(small[0] - 1) < 1e-9 if t < 0 else 1e-6 < abs(small[0] - 1) < 0.01), (name, t, small)
+                assert abs(close(f"out/{name}_{t}.json", -1) / close(f"in/{name}.json", 0) / g ** (len(was) / 2) - 1) < 1e-9, "where it ends"
+                turned[name, t] = {x: abs(now_[x] / was[x] / small[0] - 1) > 1e-9 for x in now_}
+        same = lambda x, y, t: [turned[x, t][k] == turned[y, t][k] for k in turned[x, t]]
+        assert all(same("AAA", "BBB", t) == [True] * 396 for t in (-1, 4, 5, 6)) and not any(turned["BBB", -1].values()) and turned["BBB", 4] != turned["BBB", 5], "coins"
+        late = [(turned["7203.T", 4].get(k + dt.timedelta(3 if k.weekday() == 4 else 1)), v) for k, v in turned["BBB", 4].items()]
+        assert len(late) == 398 and all(x == v for x, v in late[:-1]) and all(170 < sum(turned["BBB", t].values()) < 230 for t in (4, 5, 6)), "Tokyo's coins"
     r = study(bars_of(as_yahoo(b)))
     assert len(r) == len(VARIANTS) == 10 and all(len(x) == 16 and x[15] is None for x in r) and r[0][12] == 100000.0 and r[0][13] == 0 and all(x[10] == x[14] == "" for x in r), r[0]
     assert [fair((1.0, h, 0.9, c)) for h, c in ((1.5, 1.45), (1.5, 1.46), (1.9, 1.2))] == [True, False, False]
@@ -601,14 +629,35 @@ def selftest():
     print("self-test: all right")
 
 
-def mirrored(m, g=2):
-    """a day's moves (open, high, low, close over the close before; volume) turned over: up as much as it was down; with g twice the share's mean day (1 + its mean change), as much over it as it was under it"""
-    return (g - m[0], g - m[2], g - m[1], g - m[3], m[4])
+def mirrored(m):
+    """a day's moves (open, high, low, close over the close before; volume) turned over: up as much as it was down"""
+    return (2 - m[0], 2 - m[2], 2 - m[1], 2 - m[3], m[4])
 
 
-def fair(m, g=2):
-    """may this day be tossed? mirrored, it must neither reach 0 nor be an odd day"""
-    return m[1] < g - 0.1 and m[3] <= g - 0.55
+def fair(m):
+    """may this day's sign be tossed? mirrored, it must neither reach 0 nor be an odd day"""
+    return m[1] < 1.9 and m[3] <= 1.45
+
+
+def inverted(m, g):
+    """a day's moves turned over in ratios: with g = 1 down to 4/5 becomes up to 5/4; with g the square of the share's mean day, as many times over it as it was under it"""
+    return (g / m[0], g / m[2], g / m[1], g / m[3], m[4])
+
+
+def mean_ratio(moves):
+    """so many times the close before, day after day, and the share ends where it ends"""
+    return math.exp(st.fmean(math.log(m[3]) for m in moves))
+
+
+def tossable(moves):
+    """the days (date, moves) that may be turned, and g: as it is or turned, a day must be no odd day and have no low at a tenth of the close before, with 2% to spare, because a round moves
+    all its days a little. The fewer the days, the other g is, so again until all that are left may be turned"""
+    while True:
+        g = mean_ratio([m for _, m in moves]) ** 2
+        left = [(day, m) for day, m in moves if all(x[2] > 0.1 * 1.02 and 0.55 * 1.02 <= x[3] <= 1.8 / 1.02 for x in (m, inverted(m, g)))]
+        if len(left) == len(moves):
+            return moves, g
+        moves = left
 
 
 def shuffle(d, out, times, seed, signs=False):
@@ -640,9 +689,9 @@ def shuffle(d, out, times, seed, signs=False):
 
 
 def together(d, out, times, seed, first):
-    """one coin a day for all shares: each day's moves mirrored about the share's own mean day for every share or for none, at its own date; days that are odd, or would be when mirrored, out"""
+    """one coin a day for all shares: each day's moves turned about the share's own mean day for every share or for none, at its own date, and the share ends where it did; in round -1 no day is turned"""
     os.makedirs(out, exist_ok=True)
-    coin = functools.lru_cache(None)(lambda t, day: random.Random(f"{seed} {t} {day}").random() < 0.5)
+    coin = functools.lru_cache(None)(lambda t, day: t >= 0 and random.Random(f"{seed} {t} {day}").random() < 0.5)
     before = lambda day: day - dt.timedelta({0: 3, 6: 2}.get(day.weekday(), 1))  # the weekday before
     n = 0
     for f in sorted(os.listdir(d)):
@@ -650,13 +699,14 @@ def together(d, out, times, seed, first):
         if len(bars) < 250:
             continue
         odd = set(odd_days(bars))
-        moves = [(bars[i][0], tuple(bars[i][k] / bars[i - 1][4] for k in (1, 2, 3, 4)) + (bars[i][5],)) for i in range(1, len(bars)) if i not in odd]
-        g = 2 + 2 * mean_day(bars)  # on average over the coin every day is this mean day, so the rise of the days that cannot be tossed stays in too
-        moves = [(before(day) if f.endswith(".T.json") else day, day, m) for day, m in moves if fair(m, g)]
+        moves, g = tossable([(bars[i][0], tuple(bars[i][k] / bars[i - 1][4] for k in (1, 2, 3, 4)) + (bars[i][5],)) for i in range(1, len(bars)) if i not in odd])
+        news = [before(day) if f.endswith(".T.json") else day for day, _ in moves]
         for t in range(first, first + times):
+            tossed = [inverted(m, g) if coin(t, x) else m for x, (_, m) in zip(news, moves)]
+            small = math.sqrt(g) / mean_ratio(tossed)  # without it luck would give each round another rise over the years, and the real days stand on theirs
             p, rows = bars[0][4], []
-            for news, day, m in moves:
-                m = mirrored(m, g) if coin(t, news) else m
+            for (day, _), m in zip(moves, tossed):
+                p *= small
                 rows.append((day, p * m[0], p * m[1], p * m[2], p * m[3], m[4]))
                 p *= m[3]
             json.dump(as_yahoo(rows, 0), open(os.path.join(out, f"{f[:-5]}_{t}.json"), "w"))
