@@ -19,7 +19,14 @@ const num = (v: unknown): number | null => (typeof v === "number" && Number.isFi
 const rec = (v: unknown): Rec | null => (v !== null && typeof v === "object" && !Array.isArray(v) ? (v as Rec) : null);
 const first = (v: unknown): Rec | null => rec(Array.isArray(v) ? v[0] : null);
 
-// ---- the newest day, made whole -----------------------------------------------------------
+// The exchange's own date of a time in seconds; null for what is no time
+const dayAt = (s: unknown, offsetMs: number): string | null => {
+  const v = num(s);
+  const ms = v === null ? NaN : v * 1000 + offsetMs;
+  return ms >= 0 && ms < 4_102_444_800_000 ? new Date(ms).toISOString().slice(0, 10) : null; // to the year 2100
+};
+
+// ---- the newest days, made whole ----------------------------------------------------------
 //
 // Once a Tokyo day is over Yahoo leaves its close out: in every answer longer
 // than one day the row has its open, high, low and volume and no close, for
@@ -29,10 +36,15 @@ const first = (v: unknown): Rec | null => rec(Array.isArray(v) ? v[0] : null);
 // missing from the chart and from the method — the very hours in which its
 // signal has to be seen. Its close stands in the same answer: the last price
 // (meta.regularMarketPrice), which is of that day. So of the day of the last
-// price: the rows made one, the last price its close where they have none.
-// `oneDay`: Yahoo's answer of that day alone (the ticker's request), which had
-// the whole row at the same hours; for a day the long answer lacks altogether.
-// `lacking`: the day of the last price is still not there.
+// price the rows are made one, and the last price is its close: always while it
+// is that day in Japan (the row may lag behind the price), and later where the
+// row has none. `oneDay`: Yahoo's answer of that day alone (the ticker's
+// request), which had the whole row at the same hours, for a day the long answer
+// lacks altogether; and it names the close before that day, for a day before
+// that still has none the next morning. `lacking`: one of the two is not there.
+// (Yahoo's rows are in single precision, 150.10000610351562 where meta says
+// 150.1: a price put into a row is made so too, or it would be under the same
+// price paid on another day.)
 const parts = (body: unknown) => {
   const chart = rec(rec(body)?.chart);
   const r = first(chart?.result);
@@ -41,38 +53,49 @@ const parts = (body: unknown) => {
   const ts = r?.timestamp;
   if (!chart || !r || !meta || !q || !Array.isArray(ts)) return null;
   const offsetMs = (num(meta.gmtoffset) ?? 0) * 1000;
-  const dayOf = (s: unknown): string | null => (num(s) === null ? null : new Date((s as number) * 1000 + offsetMs).toISOString().slice(0, 10));
-  return { chart, r, meta, q, ts, dayOf };
+  const rows = ts.map((s, i) => ({ s: s as unknown, day: dayAt(s, offsetMs), v: PRICES.map((k) => num((q[k] as unknown[] | undefined)?.[i])) }));
+  return { chart, r, meta, q, rows, dayOf: (s: unknown) => dayAt(s, offsetMs), day: dayAt(meta.regularMarketTime, offsetMs) };
 };
 const PRICES = ["open", "high", "low", "close", "volume"] as const;
-export const newestWhole = (body: unknown, oneDay: unknown = null): { body: unknown; lacking: boolean } => {
+export const newestWhole = (body: unknown, nowMs: number, oneDay: unknown = null): { body: unknown; lacking: boolean } => {
   const b = parts(body);
-  const price = num(b?.meta.regularMarketPrice);
-  const day = b?.dayOf(b.meta.regularMarketTime) ?? null;
-  if (!b || day === null || price === null || price <= 0) return { body, lacking: false };
-  const at = b.ts.flatMap((t, i) => (b.dayOf(t) === day ? [i] : []));
-  const has = (q: Rec, i: number) => PRICES.slice(0, 4).every((k) => num((q[k] as unknown[] | undefined)?.[i]) !== null);
-  if (at.length === 1 && has(b.q, at[0])) return { body, lacking: false };
+  const last = num(b?.meta.regularMarketPrice);
+  if (!b || b.day === null || last === null || last <= 0) return { body, lacking: false };
+  const price = Math.fround(last);
+  const day = b.day;
   const o = parts(oneDay);
-  const rows = [
-    ...at.map((i) => PRICES.map((k) => num((b.q[k] as unknown[] | undefined)?.[i]))),
-    ...(o ? o.ts.flatMap((t, i) => (o.dayOf(t) === day ? [PRICES.map((k) => num((o.q[k] as unknown[] | undefined)?.[i]))] : [])) : []),
-  ];
-  const of = (k: number) => rows.map((x) => x[k]).filter((v): v is number => v !== null);
+  let lacking = false;
+  // (high and low hold the close it is given)
+  const closing = (v: (number | null)[], close: number) => [v[0], Math.max(v[1] ?? close, close), Math.min(v[2] ?? close, close), close, v[4]];
+  const same = (x: (number | null)[], y: (number | null)[]) => x.every((v, i) => v === y[i]);
+
+  const own = b.rows.filter((x) => x.day === day);
+  const all = [...own, ...(o?.rows.filter((x) => x.day === day) ?? [])].map((x) => x.v);
+  const of = (k: number) => all.map((v) => v[k]).filter((v): v is number => v !== null);
   const [open, highs, lows, closes, volumes] = [of(0), of(1), of(2), of(3), of(4)];
-  if (!open.length || !highs.length || !lows.length) return { body, lacking: true };
-  const close = closes[closes.length - 1] ?? price;
-  const whole = [open[0], Math.max(...highs, close), Math.min(...lows, close), close, volumes.length ? Math.max(...volumes) : null];
-  const kept = b.ts.map((_, i) => i).filter((i) => !at.includes(i));
-  const place = kept.filter((i) => (b.dayOf(b.ts[i]) ?? "") < day).length;
-  const put = (a: unknown, v: unknown): unknown[] => {
-    const out: unknown[] = kept.map((i) => (a as unknown[] | undefined)?.[i] ?? null);
-    out.splice(place, 0, v);
-    return out;
-  };
-  const quote = { ...b.q, ...Object.fromEntries(PRICES.map((k, i) => [k, put(b.q[k], whole[i])])) };
-  const result = { ...b.r, timestamp: put(b.ts, at.length ? b.ts[at[0]] : b.meta.regularMarketTime), indicators: { ...rec(b.r.indicators), quote: [quote] } };
-  return { body: { ...rec(body), chart: { ...b.chart, result: [result] } }, lacking: false };
+  let rows = b.rows;
+  if (!open.length || !highs.length || !lows.length) lacking = true;
+  else {
+    const close = b.dayOf(nowMs / 1000) === day ? price : closes[closes.length - 1] ?? price;
+    const v = closing([open[0], Math.max(...highs), Math.min(...lows), null, volumes.length ? Math.max(...volumes) : null], close);
+    if (own.length !== 1 || !same(own[0].v, v)) {
+      const rest = rows.filter((x) => x.day !== day);
+      const place = rest.filter((x) => (x.day ?? "") < day).length;
+      rows = [...rest.slice(0, place), { s: own.length ? own[0].s : b.meta.regularMarketTime, day, v }, ...rest.slice(place)];
+    }
+  }
+  // the trading day before it
+  const past = rows.filter((x) => x.day !== null && x.day < day && x.v.some((y) => y !== null));
+  const before = past[past.length - 1];
+  if (before && before.v[0] !== null && before.v[3] === null) {
+    const close = o && o.day === day ? num(o.meta.chartPreviousClose) : null;
+    if (close === null || close <= 0) lacking = true;
+    else rows = rows.map((x) => (x === before ? { ...x, v: closing(x.v, Math.fround(close)) } : x));
+  }
+  if (rows === b.rows) return { body, lacking };
+  const quote = { ...b.q, ...Object.fromEntries(PRICES.map((k, i) => [k, rows.map((x) => x.v[i])])) };
+  const result = { ...b.r, timestamp: rows.map((x) => x.s), indicators: { ...rec(b.r.indicators), quote: [quote] } };
+  return { body: { ...rec(body), chart: { ...b.chart, result: [result] } }, lacking };
 };
 
 // {chart: {result: [{meta, timestamp: [s], indicators: {quote: [{open, high,
@@ -89,11 +112,10 @@ export const yahooDays = (body: unknown): { rows: Dev25Row[]; priced: Priced } |
   const offsetMs = (num(meta?.gmtoffset) ?? 0) * 1000;
   const at = (name: string, i: number): number | null => num((q[name] as unknown[] | undefined)?.[i]);
   const rows = ts.flatMap((t, i): Dev25Row[] => {
-    const s = num(t);
-    if (s === null) return [];
-    const day = new Date(s * 1000 + offsetMs).toISOString().slice(0, 10);
+    const day = dayAt(t, offsetMs);
+    if (day === null) return [];
     return [{ day, open: at("open", i), high: at("high", i), low: at("low", i), close: at("close", i), volume: at("volume", i) }];
   });
-  const priced = num(meta?.regularMarketTime);
-  return { rows, priced: { price: num(meta?.regularMarketPrice), at: priced === null ? null : priced * 1000 } };
+  const priced = dayAt(meta?.regularMarketTime, offsetMs) === null ? null : (meta?.regularMarketTime as number) * 1000;
+  return { rows, priced: { price: num(meta?.regularMarketPrice), at: priced } };
 };

@@ -121,12 +121,11 @@ export interface Dev25Walk {
 // they are joined (Yahoo may end its answer with a second row of one price).
 export const dayBars = (rows: ReadonlyArray<Dev25Row>): Dev25Day[] => {
   const by = new Map<string, Dev25Day>();
+  const whole = rows.filter((r) => [r.open, r.high, r.low, r.close].every((v) => typeof v === "number" && Number.isFinite(v) && v > 0));
   let newest = "";
-  for (const r of rows) if (r.day > newest) newest = r.day;
-  for (const r of rows) {
-    const { open, high, low, close } = r;
-    if (![open, high, low, close].every((v) => typeof v === "number" && Number.isFinite(v) && v > 0)) continue;
-    const four = [open, high, low, close] as number[];
+  for (const r of whole) if (r.day > newest) newest = r.day;
+  for (const r of whole) {
+    const four = [r.open, r.high, r.low, r.close] as number[];
     const d: Dev25Day = { day: r.day, open: four[0], high: Math.max(...four), low: Math.min(...four), close: four[3], volume: r.volume };
     const had = r.day === newest ? by.get(r.day) : undefined;
     const volume = had && had.volume !== null && (d.volume === null || had.volume > d.volume) ? had.volume : d.volume;
@@ -259,11 +258,13 @@ export interface Dev25Read {
   list_from: string;
   // the day still trading
   today: string | null;
-  // the day of Yahoo's last price, when it gave no whole row of that day
+  // a day whose row is not whole yet: that of Yahoo's last price, or one before
+  // it. Nothing after it is judged
   missing: string | null;
   // when to ask again: whether `today` is over, or for the missing day
   ask_at: string | null;
-  // the newest close, and when Yahoo's last price is from
+  // the newest close, and the time of that price (null: it is a day's close, and
+  // Yahoo's last price is of another day)
   price: number;
   priced_at: string | null;
   // for the next close to be judged: the sum of the 24 closes before it (with
@@ -281,18 +282,30 @@ export interface Dev25Read {
   armed: boolean;
 }
 
-const tenYearsBefore = (day: string): string => `${Number(day.slice(0, 4)) - LIST_YEARS}${day.slice(4)}`;
+// (from a 29 February: the 1 March of a year without one)
+const tenYearsBefore = (day: string): string => new Date(Date.UTC(Number(day.slice(0, 4)) - LIST_YEARS, Number(day.slice(5, 7)) - 1, Number(day.slice(8)))).toISOString().slice(0, 10);
 
 // `rows`: Yahoo's daily rows, `readMs`: when they were read, `priced`: its last
 // price in the same answer, `cut`: whether only ten years were read, `chartDays`:
 // how many of the newest days the chart draws
 export const dev25Read = (rows: ReadonlyArray<Dev25Row>, readMs: number, priced: Priced, cut: boolean, chartDays: number): Dev25Read | null => {
   const pricedDay = priced.at === null ? null : tokyoDay(priced.at);
+  const readDay = tokyoDay(readMs);
   let days = dayBars(rows);
   // today's row while Yahoo's last price is of an earlier day (before the day's
   // first price) is no day yet: its open would carry out an order nobody could.
-  // (A row of a day gone by, on which nothing was traded, is one, as in the study.)
-  if (pricedDay !== null && days.length > 0 && pricedDay < days[days.length - 1].day && days[days.length - 1].day >= tokyoDay(readMs)) days = days.slice(0, -1);
+  // (A row of a day gone by, on which nothing was traded, is one, as in the
+  // study. Without a time of the last price: a row nothing was traded on yet.)
+  const end = days[days.length - 1];
+  if (end && end.day >= readDay && (pricedDay !== null ? pricedDay < end.day : end.day > readDay || !end.volume)) days = days.slice(0, -1);
+  // a day gone by that has an open and still no close (newestWhole could not
+  // give it one): it will have one. Counted without it, the 25 closes would be
+  // others, and a signal given today could be taken back tomorrow — so the count
+  // waits at the day before it, and says which day is not there
+  const inMean = days[days.length - N]?.day ?? "";
+  const half = rows.filter((r) => r.open !== null && r.close === null && r.day > inMean && r.day < readDay).map((r) => r.day);
+  const hole = half.length === 0 ? null : half.reduce((a, b) => (b < a ? b : a));
+  if (hole !== null) days = days.filter((d) => d.day < hole);
   const n = days.length;
   if (n === 0) return null;
   const newest = days[n - 1];
@@ -305,7 +318,7 @@ export const dev25Read = (rows: ReadonlyArray<Dev25Row>, readMs: number, priced:
     means.push({ day: days[t].day, mean: t < N - 1 || jumpIn(days, t - N + 2, t) !== null ? null : meanAt(days, t) });
   }
   const sig = w.order ? days.findIndex((d) => d.day === w.order!.signal.day) : -1;
-  const missing = pricedDay !== null && pricedDay > newest.day ? pricedDay : null;
+  const missing = hole ?? (pricedDay !== null && pricedDay > newest.day ? pricedDay : null);
   // (a missing day is asked for until an hour after its close; after that the
   // chart's own reading, once an hour, brings it)
   const askAt = !over ? tokyoJudgeAt(newest.day, readMs) : missing !== null && readMs < latestJst(missing) ? readMs + AGAIN : null;
@@ -320,7 +333,7 @@ export const dev25Read = (rows: ReadonlyArray<Dev25Row>, readMs: number, priced:
     missing,
     ask_at: askAt === null ? null : new Date(askAt).toISOString(),
     price: newest.close,
-    priced_at: priced.at === null ? null : new Date(priced.at).toISOString(),
+    priced_at: priced.at === null || pricedDay !== newest.day ? null : new Date(priced.at).toISOString(),
     next: judged < N - 1 ? null : { sum: before(days, judged), last: days[judged - 1].close, odd: jumpIn(days, judged - N + 2, judged - 1) },
     means,
     trades: w.trades.filter((t) => t.sold === null || t.sold >= listFrom),

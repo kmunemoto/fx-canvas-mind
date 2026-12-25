@@ -77,7 +77,8 @@ describe("#394 the owner's ① ② ④ on the chart", () => {
     const svg = screen.getByTestId("chart-price");
     const width = Number(svg.getAttribute("viewBox")!.split(" ")[2]);
     expect(Number(line.getAttribute("x2"))).toBeGreaterThan(width * 0.8);
-    expect(screen.getByTestId("chart-trendguide-legend").textContent).toContain("過去の検証はまだしていません");
+    // (docs §8.162: counted once, on 1-hour bars)
+    expect(screen.getByTestId("chart-trendguide-legend").textContent).toContain("1時間足（5ペア・金・株12銘柄）で一度だけ数え、勝てる形は確かめられませんでした（2026年12月）。");
   });
 
   it("draws ④'s rising line once a higher low is confirmed (not broken yet), without the waiting note", () => {

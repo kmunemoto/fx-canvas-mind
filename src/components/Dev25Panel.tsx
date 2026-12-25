@@ -3,7 +3,7 @@ import { useT } from "@/lib/i18n";
 import { formatJst } from "@/lib/candleTime";
 import {
   DEV25, dev25Now, dev25Results, dev25Says, dev25Totals, gapOf, longDay, shortDay, signed, tokyoDay, underOf, yen, yenLine, yenMean,
-  type Dev25Read, type Dev25Result, type Dev25Say,
+  type Dev25Candle, type Dev25Read, type Dev25Result, type Dev25Say,
 } from "@/lib/dev25";
 
 // docs §8.172: the owner's 25-day-average method under a Tokyo share's daily
@@ -18,8 +18,9 @@ const FELL = -0.2;
 interface Props {
   // null: the function did not answer it
   dev25: Dev25Read | null;
-  candles: ReadonlyArray<{ datetime: string; close: number }>;
-  // when the ticker's price is from (null: no price yet)
+  candles: ReadonlyArray<Dev25Candle>;
+  // when the newest candle's price is from, where the ticker made it (null: the
+  // candle is as the function answered it)
   pricedAt: number | null;
 }
 
@@ -31,7 +32,7 @@ const Dev25Panel = ({ dev25, candles, pricedAt }: Props) => {
     () => (dev25 ? dev25Now(dev25, candles) : null),
     // the newest candle and the one before it are all it reads of them
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [dev25, last?.datetime, last?.close, candles.length],
+    [dev25, last?.datetime, last?.close, last?.low, candles.length],
   );
   if (!dev25 || !now) {
     return (
@@ -49,7 +50,7 @@ const Dev25Panel = ({ dev25, candles, pricedAt }: Props) => {
   // (a day of another year with its year)
   const dayOf = (d: string) => (d.slice(0, 4) === now.day.slice(0, 4) ? shortDay(d) : longDay(d));
   const deepest = (x: Dev25Result) => w.deepest(signed(x.deepest) === "0.0" ? null : signed(x.deepest));
-  const [price, line, avg] = [yen(now.price), now.line === null ? "—" : yenLine(now.line), now.mean === null ? "—" : yenMean(now.mean)];
+  const [price, line, avg] = [yen(now.price), now.line === null ? "—" : yenLine(now.line), now.mean === null ? "—" : yenMean(now.mean, now.price)];
   const order = r.order;
   const say = (k: Dev25Say): string => {
     const s = w.says;
@@ -65,9 +66,9 @@ const Dev25Panel = ({ dev25, candles, pricedAt }: Props) => {
         const fell = order.move <= FELL ? s.fell(signed(order.move)) : "";
         return r.order_odd !== null
           ? s.boughtOdd(d, longDay(r.order_odd))
-          : `${s.bought(d, yen(order.signal.close), yenMean(order.signal.mean), underOf(order.signal))}${fell}`;
+          : `${s.bought(d, yen(order.signal.close), yenMean(order.signal.mean, order.signal.close), underOf(order.signal))}${fell}`;
       }
-      case "selling": return order ? s.selling(dayOf(order.signal.day), yen(order.signal.close), yenMean(order.signal.mean), held ? yen(held.trade.paid) : "—") : "";
+      case "selling": return order ? s.selling(dayOf(order.signal.day), yen(order.signal.close), yenMean(order.signal.mean, order.signal.close), held ? yen(held.trade.paid) : "—") : "";
       case "held": {
         if (!held) return "";
         const pl = signed(held.gain);
@@ -89,8 +90,12 @@ const Dev25Panel = ({ dev25, candles, pricedAt }: Props) => {
   };
   const says = dev25Says(r, now);
   const today = r.today !== null && newest !== null && (newest.trade.bought === r.today || newest.trade.sold === r.today || newest.trade.refused.some((x) => x.day === r.today));
-  // the candle's price is the ticker's when that is of its day, else the answer's
-  const at = pricedAt !== null && tokyoDay(pricedAt) === now.day ? pricedAt : r.priced_at === null ? null : Date.parse(r.priced_at);
+  // the time of the price it is worked out at: the ticker's or the answer's,
+  // whichever is of that day; without one, that day's close (of a day not begun,
+  // the last price before it)
+  const theirs = r.priced_at === null ? null : Date.parse(r.priced_at);
+  const at = [pricedAt, theirs].find((x) => x !== null && tokyoDay(x) === now.day) ?? (!now.judged && theirs !== null && tokyoDay(theirs) < now.day ? theirs : null);
+  const priceSaid = at === null ? w.priceOf(dayOf(now.day), now.judged) : w.priceAt(formatJst(at, "ja-JP", { withTime: true, withYear: false }));
   const from = r.from > r.list_from ? r.from : r.list_from;
   const to = r.to ?? now.day;
   const rows = [...results].reverse();
@@ -106,26 +111,23 @@ const Dev25Panel = ({ dev25, candles, pricedAt }: Props) => {
         {r.missing !== null && <p>{w.missing(dayOf(r.missing))}</p>}
         {!r.sure && r.to !== null && <p>{w.unsure(dayOf(r.to))}</p>}
       </div>
-      {at !== null && (
-        <p className="text-[10px] text-muted-foreground" data-testid="live-dev25-asof">
-          {w.asOf(formatJst(at, "ja-JP", { withTime: true, withYear: false }), r.to === null ? null : dayOf(r.to))}
-        </p>
-      )}
+      <p className="text-[10px] text-muted-foreground" data-testid="live-dev25-asof">{w.asOf(priceSaid, r.to === null ? null : dayOf(r.to))}</p>
       <p className="text-[10px] text-muted-foreground" data-testid="live-dev25-whose">{w.whose}</p>
 
       {r.days >= DEV25.days && (
         <h4 className="pt-1 text-[11px] font-semibold text-foreground">{w.listTitle(longDay(from), longDay(to), r.from <= r.list_from)}</h4>
       )}
       {r.cut && <p className="text-[11px] text-warning" data-testid="live-dev25-cut">{w.cut(longDay(r.from))}</p>}
+      {order?.side === "buy" && <p className="text-xs" data-testid="live-dev25-pending">{w.pending(longDay(order.signal.day))}</p>}
       {rows.length === 0 ? (
-        r.days >= DEV25.days && <p className="text-xs" data-testid="live-dev25-none">{w.noneYet(longDay(from), longDay(to))}</p>
+        r.days >= DEV25.days && <p className="text-xs" data-testid="live-dev25-none">{w.noneYet(longDay(from), longDay(to), order?.side === "buy")}</p>
       ) : (
         <>
           <div className="space-y-0.5 text-xs" data-testid="live-dev25-totals">
             {totals.mean !== null && totals.deepest !== null && totals.longest !== null &&
               w.totals(totals.sold + totals.held, totals.sold, totals.held, signed(totals.mean), signed(totals.deepest), totals.longest, totals.passed).map((s) => <p key={s}>{s}</p>)}
-            {totals.thin > 0 && <p>{w.thinTotals(totals.thin)}</p>}
-            {oddOnes > 0 && <p>{w.oddTotals(oddOnes, totals.odd.sold, totals.odd.held, totals.odd.now === null ? null : signed(totals.odd.now))}</p>}
+            {totals.thin > 0 && <p>{w.thinTotals(totals.thin, totals.sold + totals.held)}</p>}
+            {oddOnes > 0 && <p>{w.oddTotals(oddOnes, totals.odd.sold, totals.odd.held, totals.odd.now === null ? null : signed(totals.odd.now), totals.mean === null)}</p>}
           </div>
           <p className="text-[10px] text-muted-foreground" data-testid="live-dev25-listnote">{w.totalsNote}{w.listNote}</p>
           <ul className="divide-y divide-border rounded-lg border border-border" data-testid="live-dev25-list">
@@ -133,12 +135,12 @@ const Dev25Panel = ({ dev25, candles, pricedAt }: Props) => {
               const t = x.trade;
               return (
                 <li key={t.bought} className="space-y-0.5 px-2 py-1 text-[11px]" data-testid="live-dev25-row" data-held={x.held ? "true" : "false"}>
-                  <p>{w.buyRow(longDay(t.signal.day), yen(t.paid))}</p>
-                  <p>{t.sale !== null && !x.held ? w.sellRow(longDay(t.sale.day), yen(x.price)) : w.heldRow(yen(x.price))}</p>
+                  <p>{w.buyRow(longDay(t.signal.day), longDay(t.bought), yen(t.paid))}</p>
+                  <p>{t.sale !== null && t.sold !== null ? w.sellRow(longDay(t.sale.day), longDay(t.sold), yen(x.price)) : w.heldRow(yen(x.price))}</p>
                   <p className="font-semibold">{x.held ? w.heldSum(signed(x.gain), w.heldFor(t.days), deepest(x)) : w.sum(signed(x.gain), t.days, deepest(x))}</p>
                   {x.older && <p className="text-muted-foreground">{w.older}</p>}
                   {t.back && <p className="text-muted-foreground">{w.backRow(longDay(t.back.day), yen(t.back.close), signed(t.back.close / t.paid - 1))}</p>}
-                  {t.refused.map((f) => <p key={f.day} className="text-muted-foreground">{w.refusedRow(longDay(f.signal.day), yen(f.open))}</p>)}
+                  {t.refused.map((f) => <p key={f.day} className="text-muted-foreground">{w.refusedRow(longDay(f.signal.day), longDay(f.day), yen(f.open))}</p>)}
                   {t.passed.length > 0 && <p className="text-muted-foreground">{w.passedRow(t.passed.map((p) => longDay(p.day)))}</p>}
                   {t.thin && <p className="text-muted-foreground">{w.thinRow}</p>}
                   {t.odd !== null && <p className="text-muted-foreground">{w.oddRow(longDay(t.odd))}</p>}

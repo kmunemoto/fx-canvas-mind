@@ -2562,7 +2562,7 @@ const PriceChart = ({
   const devFsz = (narrow ? 7.5 : 8.5) * fs;
   const devTitle = (m: Dev25Mark) => {
     const w = t.chart.dev25.markTitles;
-    const [d, close, avg, paid] = [longDay(m.at.day), yen(m.at.close), yenMean(m.at.mean), m.paid === null ? "—" : yen(m.paid)];
+    const [d, close, avg, paid] = [longDay(m.at.day), yen(m.at.close), yenMean(m.at.mean, m.at.close), m.paid === null ? "—" : yen(m.paid)];
     if (m.kind === "buy") return w.buy(d, close, avg, underOf(m.at));
     if (m.kind === "odd") return w.odd(d);
     if (m.kind === "back") return w.back(d, close, paid);
@@ -3611,15 +3611,14 @@ const PriceChart = ({
   // #150: where the close stands against Ichimoku's cloud, at the same bar
   const ichiSide = ichi && candles[legendAt] ? cloudSide(candles[legendAt].close, ichi.spanA[legendAt] ?? null, ichi.spanB[legendAt] ?? null) : null;
   // docs §8.172: the 25-day method's buy line there — on the newest candle with
-  // how far the price now has to go to it, or why that is not said — and the
-  // mean while it is drawn
+  // how far the price now is over it (also while the count holds the share) —
+  // and the mean while it is drawn
   const devRead = (() => {
     if (!dev || !dev25 || dev25 === "elsewhere") return null;
     const newest = legendAt === n - 1;
     const line = newest ? dev.now.line : dev.line[legendAt] ?? null;
     const mean = dev.mean[legendAt] ?? null;
-    const held = dev25.trades.length > 0 && dev25.trades[dev25.trades.length - 1].sold === null;
-    const state = !newest || held || dev25.order_odd !== null ? null : dev25.order?.side === "buy" ? "signal" as const : dev.now.under ? "under" as const : "gap" as const;
+    const state = !newest || dev25.order_odd !== null ? null : dev25.order?.side === "buy" ? "signal" as const : dev.now.under ? "under" as const : "gap" as const;
     return {
       line: line === null ? `${t.chart.dev25.line} —` : t.chart.dev25.legend(yenLine(line), state, dev.now.gap === null ? "" : gapOf(dev.now.gap)),
       mean: mean === null ? null : t.chart.dev25.mean(yenMean(mean)),

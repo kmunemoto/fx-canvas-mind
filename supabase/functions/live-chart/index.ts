@@ -592,14 +592,14 @@ Deno.serve(async (req: Request) => {
         if (got.quote) stockQuoteCache.set(symbol, { at: nowMs, quote: got.quote });
         return { bars: got.bars, dev25, fetchedAt: new Date(nowMs).toISOString() };
       };
-      // ... and the day just finished made whole; where the answer lacks it
-      // altogether, Yahoo's answer of that day alone is asked for too
+      // ... and its newest days made whole; where the answer lacks what that
+      // takes, Yahoo's answer of the newest day alone is asked for too
       const withNewest = async (body: unknown): Promise<unknown> => {
-        const got = newestWhole(body);
+        const got = newestWhole(body, nowMs);
         if (!got.lacking) return got.body;
         try {
           const r = await fetch(yahooQuoteUrl(symbol), { headers: YAHOO_HEADERS, signal: AbortSignal.timeout(4_000) });
-          if (r.ok) return newestWhole(body, await r.json().catch(() => null)).body;
+          if (r.ok) return newestWhole(body, nowMs, await r.json().catch(() => null)).body;
           console.error("yahoo day failed:", symbol, r.status);
           await r.body?.cancel();
         } catch (err) {

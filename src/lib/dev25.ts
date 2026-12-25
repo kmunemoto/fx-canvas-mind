@@ -99,21 +99,26 @@ export const normalizeDev25 = (value: unknown): Dev25Read | null => {
 
 // ---- the mean of a day, and what stands now -------------------------------------------------
 
+// A day after one the answer still waits for: its 25 closes are not all known
+const beyond = (r: Dev25Read, d: string): boolean => r.missing !== null && d > r.missing;
+
 // The 25-day mean at a candle of the chart: a judged day's as the function
 // answered it; the next day's, still trading, with its price now in it (the one
 // day after the last judged: of a later one the close before it is not known).
 // Null where there is none, or where a jump among the closes makes it nothing.
 export const meanOf = (r: Dev25Read, d: string, close: number, dayBefore: string | null): { mean: number | null; odd: string | null } => {
   if (r.to !== null && d <= r.to) return { mean: r.means.find((m) => m.day === d)?.mean ?? null, odd: null };
-  if (!r.next || (r.today !== null && d !== r.today) || (dayBefore !== null && r.to !== null && dayBefore > r.to)) return { mean: null, odd: null };
+  if (!r.next || beyond(r, d) || (r.today !== null && d !== r.today) || (dayBefore !== null && r.to !== null && dayBefore > r.to)) return { mean: null, odd: null };
   const odd = r.next.odd ?? (isJump(close, r.next.last) ? d : null);
   return { mean: odd === null ? (r.next.sum + close) / DEV25.days : null, odd };
 };
 
 export interface Dev25Now {
-  // the price every number here is worked out at, and its day
+  // the price every number here is worked out at, its day, and the lowest price
+  // of that day the chart has seen
   price: number;
   day: string;
+  low: number;
   // the day is over: its close gave what it gave
   judged: boolean;
   mean: number | null;
@@ -126,6 +131,11 @@ export interface Dev25Now {
   odd: string | null;
 }
 
+export interface Dev25Candle {
+  datetime: string;
+  low: number;
+  close: number;
+}
 // The candles' days, and the day before each on the chart (two candles of one
 // day have the same one before them)
 const daysOf = (candles: ReadonlyArray<{ datetime: string }>): { days: string[]; before: (string | null)[] } => {
@@ -137,13 +147,14 @@ const daysOf = (candles: ReadonlyArray<{ datetime: string }>): { days: string[];
 
 // At the chart's newest candle; where that one is of a day the answer cannot
 // speak of yet, at the answer's own newest price
-export const dev25Now = (r: Dev25Read, candles: ReadonlyArray<{ datetime: string; close: number }>): Dev25Now => {
+export const dev25Now = (r: Dev25Read, candles: ReadonlyArray<Dev25Candle>): Dev25Now => {
   const { days, before } = daysOf(candles.slice(-5));
+  const last = candles[candles.length - 1];
   const lastDay = days[days.length - 1] ?? "";
   const dayBefore = before[before.length - 1] ?? null;
-  const own = { day: r.today ?? r.to ?? r.from, price: r.price };
-  const known = lastDay >= own.day && (r.today === null || lastDay === r.today) && (r.to === null || lastDay <= r.to || dayBefore === null || dayBefore <= r.to);
-  const at = known && candles.length > 0 ? { day: lastDay, price: candles[candles.length - 1].close } : own;
+  const own = { day: r.today ?? r.to ?? r.from, price: r.price, low: r.price };
+  const known = lastDay >= own.day && !beyond(r, lastDay) && (r.today === null || lastDay === r.today) && (r.to === null || lastDay <= r.to || dayBefore === null || dayBefore <= r.to);
+  const at = known && last ? { day: lastDay, price: last.close, low: last.low } : own;
   const judged = r.to !== null && at.day <= r.to;
   const { mean, odd } = meanOf(r, at.day, at.price, null);
   const line = mean === null ? null : DEV25.line * mean;
@@ -178,11 +189,14 @@ export const dev25Results = (r: Dev25Read, now: Dev25Now): Dev25Result[] =>
   r.trades.map((trade) => {
     const held = trade.price === null;
     const price = trade.price ?? now.price;
-    return { trade, price, gain: price / trade.paid - 1, deepest: Math.min(trade.low, price) / trade.paid - 1, held, older: trade.signal.day < r.list_from };
+    // (held: what the chart has seen since the answer too, or it would grow
+    // shallower again when the price turns)
+    const low = Math.min(trade.low, price, held ? now.low : price);
+    return { trade, price, gain: price / trade.paid - 1, deepest: low / trade.paid - 1, held, older: trade.signal.day < r.list_from };
   });
 
 export interface Dev25Totals {
-  // the trades counted (without those that touch a jump), sold and still held
+  // of the trades counted (without those that touch a jump): sold, still held
   sold: number;
   held: number;
   // the mean gain of all of them, those still held at the price now
@@ -204,7 +218,7 @@ export const dev25Totals = (results: ReadonlyArray<Dev25Result>): Dev25Totals =>
     mean: ok.length === 0 ? null : ok.reduce((s, x) => s + x.gain, 0) / ok.length,
     deepest: ok.length === 0 ? null : Math.min(...ok.map((x) => x.deepest)),
     longest: ok.length === 0 ? null : Math.max(...ok.map((x) => x.trade.days)),
-    passed: results.reduce((s, x) => s + x.trade.passed.length, 0),
+    passed: ok.reduce((s, x) => s + x.trade.passed.length, 0),
     thin: ok.filter((x) => x.trade.thin).length,
     odd: { sold: odd.length - oddHeld.length, held: oddHeld.length, now: oddHeld.length === 0 ? null : oddHeld.reduce((s, x) => s + x.gain, 0) / oddHeld.length },
   };
@@ -228,17 +242,20 @@ export type Dev25Say =
   | "waiting" // at the line or under it, but no new signal: it was so the day before
   | "odd" // no line: a jump among the closes
   | "today"; // the day still trading is judged after the close
+// (The price paid is as Yahoo's bars have it, in single precision — 150.1 is
+// 150.10000610 there — and the ticker's price is 150.1.)
+const PAID = 1 - 1e-6;
 export const dev25Says = (r: Dev25Read, now: Dev25Now): Dev25Say[] => {
   const newest = r.today ?? r.to;
   const last = r.trades[r.trades.length - 1];
   const held = last && last.price === null ? last : null;
-  const late: Dev25Say[] = now.judged || r.days < DEV25.days ? [] : ["today"];
+  const late: Dev25Say[] = r.today !== now.day || r.days < DEV25.days ? [] : ["today"];
   if (r.order?.side === "buy") return last && last.sold === newest ? ["soldToday", "bought"] : ["bought"];
   if (held) {
     const kept: Dev25Say[] = held.refused.some((x) => x.day === newest) ? ["keptToday"] : [];
     if (r.order) return [...kept, "held", "selling"];
     if (now.mean === null) return [...kept, "held", "odd", ...late];
-    const paidBack = atOrOver(now.price, held.paid);
+    const paidBack = now.price >= held.paid * PAID;
     const meanBack = atOrOver(now.price, now.mean);
     const how: Dev25Say = paidBack && meanBack ? "maybeSell" : paidBack ? "heldGain" : meanBack ? "heldBack" : "heldLoss";
     return [...kept, "held", how, ...(now.under ? ["heldUnder" as const] : []), ...(how === "maybeSell" ? [] : late)];
@@ -297,7 +314,7 @@ export interface Dev25Draw {
 // By the candles' days, never by their places: the chart may hold a candle the
 // prices made since the answer ("2026-12-29 00:00:00"), whose open is not the
 // day's
-export const dev25Draw = (r: Dev25Read, candles: ReadonlyArray<{ datetime: string; close: number }>): Dev25Draw => {
+export const dev25Draw = (r: Dev25Read, candles: ReadonlyArray<Dev25Candle>): Dev25Draw => {
   const now = dev25Now(r, candles);
   const { days, before } = daysOf(candles);
   const last = days.length - 1;
@@ -325,12 +342,22 @@ export const dev25Draw = (r: Dev25Read, candles: ReadonlyArray<{ datetime: strin
 
 // ---- numbers as they are said ----------------------------------------------------------------------
 
-// Tokyo's prices to a tenth of a yen. The line is rounded down and the mean up,
-// so that a price said to be over the one or under the other looks it too.
+// Tokyo's prices to a tenth of a yen; one that is no tenth (Yahoo divides the
+// older prices by a later split) with more places, so that 17.16 is not said to
+// be 17.2 beside a 17.2. The line is rounded down and the mean up, so that a
+// price said to be over the one or under the other looks it too; and beside a
+// close at or over it the mean is not said to be more than that close.
 const SPARE = 1e-9;
-export const yen = (v: number): string => v.toFixed(1);
+const placesOf = (v: number): number => (Math.abs(v - Number(v.toFixed(1))) < 0.004 ? 1 : v >= 10 ? 2 : v >= 1 ? 3 : 4);
+// (at least one place, and no noughts after it: 17.16, 17.2, 0.05)
+const shown = (v: number, places: number): string => v.toFixed(places).replace(/(\.\d+?)0+$/, "$1");
+export const yen = (v: number): string => shown(v, placesOf(v));
 export const yenLine = (v: number): string => (Math.floor(v * 10 * (1 + SPARE)) / 10).toFixed(1);
-export const yenMean = (v: number): string => (Math.ceil(v * 10 * (1 - SPARE)) / 10).toFixed(1);
+export const yenMean = (v: number, close: number | null = null): string => {
+  const places = close === null ? 1 : placesOf(close);
+  const said = shown(Math.ceil(v * 10 ** places * (1 - SPARE)) / 10 ** places, places);
+  return close !== null && atOrOver(close, v) && Number(said) > Number(yen(close)) ? yen(close) : said;
+};
 const tenth = (part: number): number => Math.round(part * 1000) / 10;
 // +5.2, −8.3, 0.0
 export const signed = (part: number): string => {

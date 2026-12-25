@@ -281,11 +281,15 @@ const LiveChart = ({
     void load(pair, interval);
   }, [pair, interval, load]);
 
-  // docs §8.172: a Tokyo share's day is judged for the 25-day-average method
-  // once its 15:30 close is in Yahoo's answer — hours before the day's bar
-  // closes for the chart (09:00 the next morning) — so the function says when
-  // to ask again
-  const askAt = read?.dev25?.ask_at ? Date.parse(read.dev25.ask_at) : null;
+  const chartPrefs = useChartPrefs();
+  // docs §8.172: the 25-day-average method, where it is shown (`read` is the
+  // chart's before for a moment when another pair is chosen). A Tokyo share's
+  // day is judged for it once its 15:30 close is in Yahoo's answer — hours
+  // before the day's bar closes for the chart (09:00 the next morning) — so the
+  // function says when to ask again
+  const dev25Shown = indicatorsAllowed && !maMode && chartPrefs.overlays.dev25 && isDev25Chart(pair, interval);
+  const method = dev25Shown && read?.pair === pair && read.interval === interval ? read.dev25 : null;
+  const askAt = method?.ask_at ? Date.parse(method.ask_at) : null;
   useEffect(() => {
     if (!read?.nextClose && askAt === null) return;
     const waitFor = (at: number) => {
@@ -384,7 +388,6 @@ const LiveChart = ({
   // when the chart has moved past them, and once more on the next read
   // after one failed (never in a loop). GMO's only: not joined to Twelve
   // Data's bars.
-  const chartPrefs = useChartPrefs();
   const overlays = chartPrefs.overlays;
   const zoneShiftOn = overlays.zoneShift;
   // #131: the Pro-style score reads the same history, #143: the EMA lines
@@ -579,29 +582,39 @@ const LiveChart = ({
   const tickMs = tick?.time ? Date.parse(tick.time) : tickAt;
   // docs §8.172: Tokyo's prices come some fifteen minutes late, so when the
   // market shuts at 15:30 the last ones are still to come: on the chart of the
-  // 25-day-average method the day's candle follows them to the close, and the
-  // price over the chart, the candle and the method's numbers stay one
-  const dev25Day = read?.dev25?.today ?? null;
-  const moves = tick !== null && (tick.open || (dev25Day !== null && tick.time !== null && tokyoDay(Date.parse(tick.time)) === dev25Day));
+  // 25-day-average method the candle of a day not judged yet follows them to
+  // the close, and the price over the chart, the candle and the method's
+  // numbers stay one
+  const moves = tick !== null && (tick.open || (method !== null && tick.time !== null && tokyoDay(Date.parse(tick.time)) > (method.to ?? "")));
   // #147: the bars the prices have made on top of the read — the forming
   // bar's high and low kept, the next bar started as soon as its time comes
-  // (tickLive, withRead)
+  // (tickLive, withRead); and when the newest candle's price is from (null:
+  // it is the read's own)
   const chartKey = `${pair}|${interval}`;
-  const [live, setLive] = useState<{ key: string; bars: LiveBars } | null>(null);
+  const [live, setLive] = useState<{ key: string; bars: LiveBars; pricedAt: number | null } | null>(null);
   useEffect(() => {
     if (!read) return;
-    setLive((prev) => ({ key: chartKey, bars: withRead(read.candles, formingOpen, prev && prev.key === chartKey ? prev.bars : null) }));
+    setLive((prev) => {
+      const mine = prev && prev.key === chartKey ? prev : null;
+      const bars = withRead(read.candles, formingOpen, mine?.bars ?? null);
+      return { key: chartKey, bars, pricedAt: bars.candles === read.candles ? null : mine?.pricedAt ?? null };
+    });
     // formingOpen is the read's own
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [read]);
   useEffect(() => {
     if (!tick || !moves || tickMs === null) return;
-    setLive((prev) => (prev && prev.key === chartKey ? { ...prev, bars: tickLive(prev.bars, tick.mid, tickMs, step, endOf) } : prev));
+    setLive((prev) => {
+      if (!prev || prev.key !== chartKey) return prev;
+      const bars = tickLive(prev.bars, tick.mid, tickMs, step, endOf);
+      const taken = bars.candles[bars.candles.length - 1]?.close === tick.mid;
+      return { ...prev, bars, pricedAt: taken && tick.time ? tickMs : prev.pricedAt };
+    });
   }, [tick, moves, tickMs, chartKey, step, endOf]);
   // ... and when a price is of a day the answer has not got, or of the close it
   // waits for, the bars are asked for at once, then once a minute, five times
   // (after that at the time the function says, above)
-  const late = read?.dev25 && tick?.time ? dev25Late(read.dev25, Date.parse(tick.time)) : null;
+  const late = method && tick?.time ? dev25Late(method, Date.parse(tick.time)) : null;
   useEffect(() => {
     if (late === null) return;
     let left = 5;
@@ -1161,8 +1174,8 @@ const LiveChart = ({
             )}
           </div>
           {/* docs §8.172 */}
-          {indicatorsAllowed && overlays.dev25 && isDev25Chart(pair, interval) && (
-            <Dev25Panel key={pair} dev25={read.dev25} candles={candles} pricedAt={tick?.time ? Date.parse(tick.time) : null} />
+          {dev25Shown && (
+            <Dev25Panel key={pair} dev25={read.dev25} candles={candles} pricedAt={live && live.key === chartKey ? live.pricedAt : null} />
           )}
           {dowPanel}
           {/* #144: said under the chart, folded */}

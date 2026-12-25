@@ -44,4 +44,4 @@ export const answer = (days: Dev25Day[], h = "20:00", priced: string | null = "1
   const at = (x: string, d: string) => Date.parse(`${d}T${x}:00+09:00`);
   return dev25Read(days, at(h, o.on ?? last.day), { price: last.close, at: priced === null ? null : at(priced, o.pricedOn ?? last.day) }, o.cut ?? false, o.chart ?? 121)!;
 };
-export const candles = (days: { day: string; close: number }[]) => days.map((d) => ({ datetime: d.day, close: d.close }));
+export const candles = (days: { day: string; low?: number; close: number }[]) => days.map((d) => ({ datetime: d.day, low: d.low ?? d.close, close: d.close }));

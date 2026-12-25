@@ -5,7 +5,9 @@
 //   2. are the chart's candles the same in the new, long answer (all days since 2000) as in the old one (ten years)? The day
 //      of the last price is new: Yahoo leaves its close out at night, and the function gives it the last price (newestWhole)
 //   3. is a finished day known as finished by Yahoo's last price and its time?
-//   4. (60 shares) have the week's and the month's newest bars, which the function reads as before, their close?
+//   4. (60 shares) have the week's and the month's newest bars, which the function reads as before, their close? And is the
+//      close before, as the one-day answer names it, that of the trading day before the last price's; and are its row's close
+//      and that one the last price and the named one in single precision, to the last bit?
 // Prints counts and clock times only: no price, and no share's own result (this repository and its logs are public).
 // usage: deno run --allow-read --allow-net=query1.finance.yahoo.com research/dev25-live.ts DIR OUT.json
 //   DIR, OUT.json  Yahoo's answers as ma25dev-fetch.py kept them, and the trades ma25dev.py found in them
@@ -80,8 +82,8 @@ const one = async (symbol: string) => {
   kbs.push(long.kb);
   mss.push(long.ms);
   // the newest day made whole, as the function does it
-  const once = newestWhole(long.body);
-  const whole = once.lacking ? newestWhole(long.body, (await ask(yahooQuoteUrl(symbol)))?.body ?? null) : once;
+  const once = newestWhole(long.body, nowMs);
+  const whole = once.lacking ? newestWhole(long.body, nowMs, (await ask(yahooQuoteUrl(symbol)))?.body ?? null) : once;
   count(filled, whole.lacking ? "lacking" : once.lacking ? "from the answer of that day alone" : whole.body === long.body ? "whole as it came" : "its close from the last price");
   // the chart's candles: the newest 800 of either answer (of the old one as the released function read it)
   const [a, b] = [whole.body, short.body].map((x) => parseYahooChart(symbol, x, "1day", nowMs)?.bars ?? []);
@@ -115,13 +117,26 @@ const one = async (symbol: string) => {
   const held = (x: Dev25Read) => x.trades.length > 0 && x.trades[x.trades.length - 1].sold === null;
   count(state, `${r.today === null ? "all days judged" : "a day trading"}${r.missing === null ? "" : ", a day missing"}${r.sure ? "" : ", by the clock"}${r.order ? `, ${r.order.side} due` : ""}${held(r) ? ", held" : ""}${r.next?.odd ? ", a jump in the 25 days" : ""}`);
   // counted on ten years only: would the list be another?
-  const ten = yahooDays(newestWhole(short.body).body);
+  const ten = yahooDays(newestWhole(short.body, nowMs).body);
   const c = ten ? dev25Read(ten.rows, nowMs, ten.priced, true, 121) : null;
   const list = (x: Dev25Read | null) => JSON.stringify(x?.trades.map((t) => [t.bought, t.sold]));
   count(lists, list(c) === list(r) ? "the same" : held(r) && !(c && held(c)) ? "another, and one still held is missing" : "another");
 };
 const longer = new Map<string, number>();
+const [prior, bits, single] = Array.from({ length: 3 }, () => new Map<string, number>());
 const weeks = async (symbol: string) => {
+  const [day1, all] = [(await ask(yahooQuoteUrl(symbol)))?.body, (await ask(yahooDaysUrl(symbol, Date.now())))?.body];
+  const said1 = (day1 as { chart?: { result?: { meta?: Record<string, unknown> }[] } } | undefined)?.chart?.result?.[0]?.meta;
+  const rows1 = yahooDays(all);
+  if (!said1 || !rows1 || rows1.priced.at === null) count(prior, "no answer");
+  else {
+    const was = rows1.rows.filter((x) => x.day < tokyoDay(rows1.priced.at!) && x.open !== null).pop();
+    const near = (v: unknown, to: number | null | undefined) =>
+      typeof v !== "number" ? "not there" : to == null ? "no close to compare" : Math.fround(v) === to ? "the same to the bit" : Math.abs(v / to - 1) < 1e-5 ? "about the same" : "another";
+    count(prior, `chartPreviousClose ${near(said1.chartPreviousClose, was?.close)}, previousClose ${near(said1.previousClose, was?.close)}`);
+    count(bits, near(said1.regularMarketPrice, yahooDays(day1)?.rows.filter((x) => x.close !== null).pop()?.close));
+    count(single, rows1.rows.every((x) => x.close === null || Math.fround(x.close) === x.close) ? "every close" : "not every close");
+  }
   for (const interval of ["1week", "1month"]) {
     const got = (await ask(yahooChartUrl(symbol, interval)))?.body as { chart?: { result?: { timestamp?: number[]; indicators?: { quote?: Record<string, (number | null)[]>[] } }[] } } | undefined;
     const x = got?.chart?.result?.[0];
@@ -156,5 +171,7 @@ console.log(`   the newest day, had it been read at 16:00 that day: ${said(over)
 console.log(`   the stamp of the newest row (Japan): ${said(stamps)}; days: ${said(twice)}; rows without prices: ${said(holes)}`);
 console.log(`   what the app would say now: ${said(state, 20)}`);
 console.log(`4. the week and the month: ${said(longer)}`);
+console.log(`   the close before the last price's day, in the one-day answer: ${said(prior)}`);
+console.log(`   the one-day answer's close is the last price: ${said(bits)}; in single precision: ${said(single)}`);
 if (none > asked / 10) console.log("too few answers to say anything");
 if (bad > 0 || none > asked / 10) Deno.exit(1);

@@ -67,8 +67,8 @@ for (const [n, at] of times.entries()) {
     const before = raw.rows.filter((r) => r.day < today).slice(-3);
     count("the three days before, long answer", before.every((r) => r.close !== null) ? "all have a close" : `no close ${before.filter((r) => r.close === null).map((r) => rel(r.day)).join(", ")}`);
     // as the function does it
-    const once = newestWhole(long);
-    const whole = once.lacking ? newestWhole(long, day1) : once;
+    const once = newestWhole(long, nowMs);
+    const whole = once.lacking ? newestWhole(long, nowMs, day1) : once;
     count("the day of the last price, made whole", whole.lacking ? "still lacking" : once.lacking ? "from the one-day answer" : whole.body === long ? "whole as it came" : "its close from the last price");
     const days = yahooDays(whole.body)!;
     const r = dev25Read(days.rows, nowMs, days.priced, false, 121);
