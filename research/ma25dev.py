@@ -43,7 +43,7 @@ Added after the first run, whose trades came out better than chance, to doubt th
  taken from all days that are not odd, the next from those that are left, until no more go, and a day once out stays out. In one more round, -1, no day is turned: the real days
  without those that are out. It is what the rounds are to be compared with, for where the direction of a day is chance, it is a round like any other. On some 5,000 made-up markets
  whose wild weeks come at any time, the real days beat all rounds as often as is due, or less often. Where days get much wilder after a fall, a rule without any power can beat every
- round in the win rate, and in the gain a trade by some 3 points at most (seen on made-up markets): so read the gain a trade first, and by how much it leads.
+ round in the win rate, and in the gain a trade by some 1.2 points at most (made-up markets of the size of B; 4.3 in small ones): so read the gain a trade first, and by how much it leads.
  Before that: in the fifth run (51778288128, 20 rounds) x became 2 - x, which takes away the rise of the shares, so that a market that only rises could look like a rule that works;
  in the sixth and the seventh (51786234191, 51788881233) g - x, g being twice the mean day, which keeps the rise, but is a little kind to the rule if days are even in ratios, gives
  each round another rise by luck, and left the days up by 45 to 80% on the real side alone.
