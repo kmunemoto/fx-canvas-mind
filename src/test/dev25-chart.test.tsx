@@ -450,6 +450,24 @@ describe("the 25-day-average method on the chart (PriceChart)", () => {
       expect(named).toBeGreaterThan(9);
     }, 60_000);
 
+    it("the price paid is named clear of the line and of the mean, not just beside one of them, though its own line is as near", () => {
+      const close: string[] = [];
+      let named = 0;
+      // (each has a place nine pixels clear of both, and one before it that is four to six from one of them)
+      for (const [seed, shown] of [[65, 60], [105, 120], [132, 60], [142, 120]]) {
+        const { ui, names, at } = fresh(seed, shown);
+        for (const q of names.filter((o) => o.kind === "paid")) {
+          named++;
+          const xs = Array.from({ length: 41 }, (_, i) => q.left + ((q.right - q.left) * i) / 40);
+          const off = Math.min(...xs.flatMap((x) => [...at("chart-dev25-line", x), ...at("chart-dev25-mean", x)]).map(q.off));
+          if (off < 8) close.push(`${seed}/${shown} ${q.text}: ${off.toFixed(1)}`);
+        }
+        ui.unmount();
+      }
+      expect(close).toEqual([]);
+      expect(named).toBeGreaterThan(3);
+    }, 60_000);
+
     it("a price paid named before its line ends at it, in English too, whose words are shorter than their room", () => {
       let before = 0;
       for (const seed of [2, 17, 22, 28, 38, 46, 52]) {
@@ -1720,22 +1738,58 @@ describe("the live chart with it (LiveChart)", () => {
   });
 
   it("an open gone by stays gone by when an answer from before it comes, though that has a row of the day already", async () => {
-    // a sale is due; the day's row holds the close before it, and the answers stay those of before its first price
-    const [d, x] = [200, 201].map(dayName);
-    const early = made([...flat(199, 1000), 790, { o: 770, c: 1005 }, 1005]).map((b, i) => (i === 201 ? { ...b, volume: 0 } : b));
-    const dev25 = answer(early, "09:05", "15:30", { pricedOn: d });
-    expect(dev25).toMatchObject({ to: d, today: null, missing: null, order: { side: "sell" } });
-    const { loadBars, wait } = await page(x, "09:14:40", () => readAt(early, Date.now(), dev25),
-      () => (Date.now() < at(x, "09:15:00") ? tick(d, "15:30:00", 1005, true) : tick(x, "09:00:01", 995, true)));
-    const says = () => (text("live-dev25-now").includes("の始値で売ったことになります") ? "gone" : text("live-dev25-now").includes("の始値で売ります") ? "to come" : "neither");
-    const said = [says()];
-    for (let i = 0; i < 700; i++) {
-      await wait(500);
-      if (said[said.length - 1] !== says()) said.push(says());
+    // a sale is due; the day's row holds the close before it, and the answers stay those of before its first price.
+    // (Or nothing was traded on the day that gave the sale either: Yahoo's last price is of the day before that one)
+    const early = (specs: Spec[], ...still: number[]) => made(specs).map((b, i) => (still.includes(i) ? { ...b, volume: 0 } : b));
+    for (const [rows, d, x, priced, close] of [
+      [early([...flat(199, 1000), 790, { o: 770, c: 1005 }, 1005], 201), 200, 201, 200, 1005],
+      [early([...flat(199, 1000), 790, { o: 770, c: 991 }, 991, 991], 201, 202), 201, 202, 200, 991],
+    ] as const) {
+      const dev25 = answer(rows, "09:05", "15:30", { pricedOn: dayName(priced) });
+      expect(dev25).toMatchObject({ to: dayName(d), today: null, missing: null, order: { side: "sell" } });
+      expect(dev25.priced_at === null).toBe(priced !== d);
+      const { ui, loadBars, wait } = await page(dayName(x), "09:14:40", () => readAt(rows, Date.now(), dev25),
+        () => (Date.now() < at(dayName(x), "09:15:00") ? tick(dayName(priced), "15:30:00", close, true) : tick(dayName(x), "09:00:01", 995, true)));
+      const says = () => (text("live-dev25-now").includes("の始値で売ったことになります") ? "gone" : text("live-dev25-now").includes("の始値で売ります") ? "to come" : "neither");
+      const said = [says()];
+      for (let i = 0; i < 700; i++) {
+        await wait(500);
+        if (said[said.length - 1] !== says()) said.push(says());
+      }
+      expect(loadBars.mock.calls.length).toBeGreaterThan(5);
+      expect(said).toEqual(["to come", "gone"]);
+      expect(text("live-dev25-now")).not.toContain("995.0");
+      ui.unmount();
     }
-    expect(loadBars.mock.calls.length).toBeGreaterThan(5);
-    expect(said).toEqual(["to come", "gone"]);
-    expect(text("live-dev25-now")).not.toContain("995.0");
+  }, 60_000);
+
+  it("where an answer cannot say from when its price is, today's candle is as it has it, not at the price seen here before", async () => {
+    // (the day before is not whole; or Yahoo names no time for its last price while the day trades)
+    const [gone, x] = [200, 201].map(dayName);
+    const candle = () => {
+      const c = screen.getByTestId("chart-candles").children;
+      return c[c.length - 1].outerHTML;
+    };
+    for (const hole of [true, false]) {
+      const read = (close: number): LiveRead => {
+        const [rows, now] = [made([...flat(201, 1000), { o: 900, l: 870, h: 910, c: close }]), Date.now()];
+        const dev25 = dev25Read(rows.map((d) => (hole && d.day === gone ? { ...d, close: null } : d)), now, { price: close, at: hole ? now - 900_000 : null }, false, 121)!;
+        expect(dev25).toMatchObject({ missing: hole ? gone : null, today: hole ? null : x, priced_at: null });
+        return readAt(rows.filter((d) => !hole || d.day !== gone), now, dev25);
+      };
+      const off = () => {
+        throw new Error("no prices for a while");
+      };
+      const seen = await page(x, "09:20:00", () => read(Date.now() < at(x, "09:25:00") ? 890 : 880), () => (Date.now() < at(x, "09:25:00") ? tick(x, "09:06:00", 905, true) : off()));
+      await seen.wait(6_000);
+      const moved = candle();
+      await seen.back("09:30:00");
+      const now = candle();
+      seen.ui.unmount();
+      const fresh = await page(x, "09:30:00", () => read(880), off);
+      expect([now === moved, now === candle()]).toEqual([false, true]);
+      fresh.ui.unmount();
+    }
   }, 60_000);
 
   it("a day judged by the clock stands at the close it was judged on, though a price seen here is newer", async () => {

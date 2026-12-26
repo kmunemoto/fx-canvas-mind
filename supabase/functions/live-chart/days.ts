@@ -28,20 +28,22 @@ const dayAt = (s: unknown, offsetMs: number): string | null => {
 
 // ---- the newest days, made whole ----------------------------------------------------------
 //
-// Once a Tokyo day is over Yahoo leaves its close out: in every answer longer
-// than one day the row has its open, high, low and volume and no close, for
-// hours (2026-12-26 at 1:57, 1:59 and 2:01 in Japan: 434 shares of 434, 59 of
-// 60, 60 of 61; the one row that was whole closed at Yahoo's last price). A row
-// without a close is no bar, so all night the day just finished would be
-// missing from the chart and from the method — the very hours in which its
-// signal has to be seen. Its close stands in the same answer: the last price
-// (meta.regularMarketPrice), which is of that day. So of the day of the last
-// price the rows are made one, and the last price is its close: always while it
-// is that day in Japan (the row may lag behind the price), and later where the
-// row has none. `oneDay`: Yahoo's answer of that day alone (the ticker's
-// request), which had the whole row at the same hours, for a day the long answer
-// lacks altogether; and it names the close before that day, for a day before
-// that still has none the next morning. `lacking`: one of the two is not there.
+// On the night looked at, Yahoo had left the close of the Tokyo day just over
+// out of every answer longer than one day (2026-12-26 at 1:57, 1:59 and 2:01 in
+// Japan: 434 shares of 434, 59 of 60, 60 of 61; the one row that was whole
+// closed at Yahoo's last price), though the row had its open, high and low (428
+// of the 434, counted at 3:15; five on which nothing was traded that day had no
+// price at all). The close was there by 7:00. A row without a close is no bar,
+// so all night the day just finished would be missing from the chart and from
+// the method — the very hours in which its signal has to be seen. But the close
+// stands in the same answer: the last price (meta.regularMarketPrice), which is
+// of that day. So of the day of the last price the rows are made one, and the
+// last price is its close: always while it is that day in Japan (the row may
+// lag behind the price), and later where the row has none. `oneDay`: Yahoo's
+// answer of that day alone (the ticker's request), which had the whole row at
+// the same hours, for a day the long answer lacks altogether; and it names the
+// close before that day, for a day before that still has none the next morning.
+// `lacking`: one of the two is not there.
 // (Yahoo's rows are in single precision, 150.10000610351562 where meta says
 // 150.1: a price put into a row is made so too, or it would be under the same
 // price paid on another day. And on the morning of a share split the rows may

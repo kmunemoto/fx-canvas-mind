@@ -600,7 +600,9 @@ const LiveChart = ({
       const own = got.candles === read.candles;
       const was = mine?.bars ?? null;
       const at = Date.parse(method?.priced_at ?? "");
-      const newer = (mine?.pricedAt ?? 0) > at;
+      // (no time, in an answer that calls no day today and lacks none: its last
+      // price is of before the newest day judged, one on which nothing was traded)
+      const newer = (mine?.pricedAt ?? 0) > (method && !method.today && !method.missing ? at || 0 : at);
       // (an answer older than the one before it takes nothing back at all)
       const seen = (mine?.rowAt ?? 0) > at ? lastSpan(was) : mine?.ticked ?? null;
       // (of a day that trades; or, older than those prices, it has the row of a new

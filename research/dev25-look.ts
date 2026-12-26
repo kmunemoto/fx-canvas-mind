@@ -1,6 +1,6 @@
 // docs/OPERATIONS.md §8.172: how Yahoo answers a share's newest day, looked at again and again on GitHub's runner. On
-// 2026-12-26 at 01:57 in Japan the daily row of the day just finished had no close, on 434 Tokyo shares of 434 (its open, high,
-// low and volume were there); only the answer of one day had all four.
+// 2026-12-26 at 01:57 in Japan the daily row of the day just finished had no close, on 434 Tokyo shares of 434 (its open, high
+// and low were there on 428 of them, counted at 03:15); only the answer of one day had all four.
 // For every form of the request: which prices has the row of the last price's day, and are they those of the one-day answer and
 // of Yahoo's meta? Are there rows without a close among the older days? And how far off is the day the 5-minute and 1-hour
 // bars would make?
