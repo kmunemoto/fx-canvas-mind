@@ -375,7 +375,7 @@ describe("the 25-day-average method on the chart (PriceChart)", () => {
     // a made-up share a day to nine after its last signal (or `whole`), with the method alone on the chart: its price paid
     // beside the line. The dashed lines drawn, and the names with how far each is from a height. (On the page of a phone
     // 390 wide the chart itself is 306 wide: `wide`)
-    const fresh = (seed: number, shown: number, locale: "ja" | "en" = "ja", whole: Dev25Day[] | null = null, wide = 390) => {
+    const fresh = (seed: number, shown: number, locale: "ja" | "en" = "ja", whole: Dev25Day[] | null = null, wide = 390, then = () => {}) => {
       setChartPrefs({ overlays: { ...getChartPrefs().overlays, ...Object.fromEntries(Object.keys(getChartPrefs().overlays).map((k) => [k, k === "dev25"])) } });
       legendAt(4, 4, 239, 45);
       const all = walk(seed, 400);
@@ -384,19 +384,21 @@ describe("the 25-day-average method on the chart (PriceChart)", () => {
       size.w = wide;
       const ui = render(chartOf(days, answer(days), shown), locale);
       size.w = 390;
+      then();
       const num = (el: Element, k: string) => Number(el.getAttribute(k));
-      const dashed = [...ui.container.querySelectorAll('[data-testid="chart-dev25-paid"]')].map((l) => ({ from: num(l, "x1"), to: num(l, "x2"), y: num(l, "y1") }));
-      const names = [...ui.container.querySelectorAll('[data-testid^="chart-dev25-name-"]')].map((t) => {
+      const dashed = [...document.querySelectorAll('[data-testid="chart-dev25-paid"]')].map((l) => ({ from: num(l, "x1"), to: num(l, "x2"), y: num(l, "y1") }));
+      const names = [...document.querySelectorAll('[data-testid^="chart-dev25-name-"]')].map((t) => {
         const [size, w] = [num(t, "font-size"), widthOf(t, 0.6)];
         const [left, top, bottom] = [startOf(t, w), num(t, "y") - size * 0.8, num(t, "y") + size * 0.1];
         return { kind: t.getAttribute("data-testid")!.split("-")[3], text: t.textContent!, left, right: left + w, end: t.getAttribute("text-anchor") === "end" ? num(t, "x") : null, off: (y: number) => Math.max(top - y, 0, y - bottom) };
       });
-      const runs = (id: string) => (ui.container.querySelector(`[data-testid="${id}"]`)?.getAttribute("d") ?? "").split("M").filter(Boolean).map((m) => m.split("L").map((q) => q.trim().split(",").map(Number)));
+      const runs = (id: string) => (document.querySelector(`[data-testid="${id}"]`)?.getAttribute("d") ?? "").split("M").filter(Boolean).map((m) => m.split("L").map((q) => q.trim().split(",").map(Number)));
       // (the height of a drawn line at `x`, where it has one)
       const at = (id: string, x: number) => runs(id).flatMap((run) => run.slice(1).flatMap((b, i) => (run[i][0] <= x && x <= b[0] ? [run[i][1] + ((b[1] - run[i][1]) * (x - run[i][0])) / (b[0] - run[i][0])] : [])));
-      // (the last candle a line is drawn to)
+      // (the last candle a line is drawn to; and where each stretch of it begins)
       const last = (id: string) => Math.max(...runs(id).flat().map(([x]) => x));
-      return { ui, dashed, names, at, last };
+      const begins = (id: string) => runs(id).map(([a]) => a);
+      return { ui, dashed, names, at, last, begins };
     };
 
     it("no name of the line or the mean stands along the dashed line of the price paid while its own runs elsewhere: it would be read as that one's", () => {
@@ -438,6 +440,20 @@ describe("the 25-day-average method on the chart (PriceChart)", () => {
       // the mean of a share held, a few days long, right after the dashed line of the one sold before: the only place by it
       const days = made([...flat(100, 780), 720, 680, 650, 620, 588, ...flat(33, 600), 580, 560, 525, 486, 463, 434, 424, 390, 425, 447, 477, 488]);
       expect(at(fresh(1, 120, "ja", days, 306))).toEqual(["25日平均"]);
+    }, 60_000);
+
+    it("nor the name of the buy line right before the beginning of the mean, a thin line that starts in the middle of the chart", () => {
+      const before: string[] = [];
+      for (const [seed, shown] of [[23, 120], [76, 120], [94, 120], [139, 120], [202, 120], [283, 120], [347, 120], [379, 60], [417, 120], [437, 120], [483, 120], [519, 120]]) {
+        const { ui, names, at, begins } = fresh(seed, shown, "ja", null, 306);
+        const q = names.find((o) => o.kind === "line")!;
+        if (begins("chart-dev25-mean").some(([x, y]) => x - q.right > -3 && x - q.right <= 14 && q.off(y) <= 3.3)) before.push(`${seed}/${shown}`);
+        // (and still by its own line)
+        const own = Math.min(...Array.from({ length: 21 }, (_, i) => q.left + ((q.right - q.left) * i) / 20).flatMap((x) => at("chart-dev25-line", x).map(q.off)));
+        expect(own, `${seed}/${shown}`).toBeLessThan(12);
+        ui.unmount();
+      }
+      expect(before).toEqual([]);
     }, 60_000);
 
     it("the name of the line, and the mean's, stand by the newest end of their line, though another line is not far from there", () => {
@@ -803,6 +819,48 @@ describe("the 25-day-average method on the chart (PriceChart)", () => {
       [size.w, size.h] = [w, h];
       [...again].forEach((f) => f());
     });
+    it("on a phone on its side the newest end of the buy line is not under its name: where it stands now is to be seen. The name stays by it, down to the floor of the chart", () => {
+      const down = (n: number, by: number) => Array.from({ length: n }, (_, i) => 1000 - by * i);
+      // a made-up share up to `k` days after a signal of its (its last one, or that of the trade named)
+      const upTo = (seed: number, k: number, trade = -1) => {
+        const all = walk(seed, 400);
+        const signal = answer(all).trades.slice(trade)[0].signal.day;
+        return all.slice(0, all.findIndex((d) => d.day === signal) + k);
+      };
+      // the line the lowest thing on the chart, with little room under its end: nothing bought yet, just bought, held for weeks;
+      // and one the mean runs down beside. (`back`: how far from the newest end the name is at most. A step of its places is 30)
+      const scenes: Array<[what: string, days: Dev25Day[], shown: number, back: number]> = [
+        ["down", made(down(260, 1.25)), 120, 2],
+        ["down, faster", made(down(260, 1.5)), 120, 2],
+        ["down, then still", made([...down(200, 2), ...flat(30, 602)]), 120, 2],
+        ["down, then up", made([...down(220, 1.5), ...Array.from({ length: 12 }, (_, i) => 671.5 + 3 * (i + 1))]), 120, 2],
+        ["a wave", made(Array.from({ length: 260 }, (_, i) => 900 + 90 * Math.cos((i - 259) / 19 + Math.PI))), 120, 2],
+        ["12", upTo(12, 37), 120, 2],
+        ["20", upTo(20, 4), 120, 31],
+        ["93", upTo(93, 38), 60, 2],
+        ["127", upTo(127, 61, 1), 60, 31],
+        ["18", upTo(18, 2), 120, 31],
+        ["2", upTo(2, 4), 120, 31],
+      ];
+      const said: string[] = [];
+      try {
+        for (const [what, days, shown, back] of scenes) for (const [w, h] of [[750, 262], [844, 310]]) {
+          [size.w, size.h] = [390, 0];
+          const { ui, names, at, last } = fresh(1, shown, "ja", days, 390, () => {
+            fireEvent.click(screen.getByTestId("chart-fullscreen"));
+            resize(w, h);
+          });
+          const q = names.find((o) => o.kind === "line")!;
+          const end = last("chart-dev25-line");
+          if (q.right > end - 2 && q.off(at("chart-dev25-line", end)[0]) < 1) said.push(`${what}, ${w} wide: the end is under the name`);
+          if (end - q.right > back) said.push(`${what}, ${w} wide: ${Math.round(end - q.right)} back`);
+          ui.unmount();
+        }
+      } finally {
+        [size.w, size.h] = [390, 0];
+      }
+      expect(said).toEqual([]);
+    }, 60_000);
     it("the phone turned in full screen while a candle is read: the legend, laid out anew, is measured again", () => {
       const turn = () => resize(844, 390);
       try {
@@ -1729,6 +1787,29 @@ describe("the live chart with it (LiveChart)", () => {
     expect(deepest()).toBe("−1.5");
     await back("12:04:00");
     expect(deepest()).toBe("−1.5");
+  });
+
+  it("nor does one from before the day's first trade, though it cannot say from when its price is, as nothing was traded the day before either", async () => {
+    // held from 800, then a day without a trade. Read at 9:50 the row has the low of 776, which no price here has shown
+    const x = dayName(202);
+    const days = (last: Spec, ...still: number[]) => made([...flat(199, 1000), 790, { o: 800, c: 800 }, 800, last]).map((b, i) => (still.includes(i) ? { ...b, volume: 0 } : b));
+    const [now, early] = [days({ o: 800, l: 776, h: 808, c: 806 }, 201), days(800, 201, 202)];
+    const older = answer(early, "09:05", "15:30", { pricedOn: dayName(200) });
+    expect(older).toMatchObject({ to: dayName(201), today: null, missing: null, priced_at: null });
+    const { loadBars, wait, back } = await page(x, "09:50:00", () => (Date.now() < at(x, "10:00:00") ? readOf(now, "09:50", "09:35") : readAt(early, Date.now(), older)),
+      () => tick(x, "09:36:00", 806.5, true));
+    const says = () => {
+      const c = screen.getByTestId("chart-candles").children;
+      expect(text("live-dev25-now")).toContain("いま 806.5円で、含み益 +0.8%。途中のいちばん深い含み損 −3.0%。");
+      expect(text("live-dev25-totals")).toContain("途中のいちばん深い含み損 −3.0%");
+      return c[c.length - 1].outerHTML;
+    };
+    await wait(6_000);
+    const [candle, asked] = [says(), loadBars.mock.calls.length];
+    await back("10:04:00");
+    await wait(6_000);
+    expect(loadBars.mock.calls.length).toBeGreaterThan(asked);
+    expect(says()).toBe(candle);
   });
 
   it("back on the screen while a day is not whole, asks again: its close, and a signal, may be there by now", async () => {

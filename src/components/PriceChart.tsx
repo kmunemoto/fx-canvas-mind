@@ -2984,7 +2984,8 @@ const PriceChart = ({
       const w = spikeW(text, devFsz);
       const all = at.map(([left, base, anchor = "start"]): LabelBox & { anchor: Anchor } => ({
         left: Math.max(xMin, Math.min(xMax - w, left)),
-        top: Math.max(plotTop, Math.min(plotBottom - 2 * fs - rise, base - rise)),
+        // (the buy line's down to the floor of the plot: that line is often the lowest thing on it)
+        top: Math.max(plotTop, Math.min(plotBottom - (key === "line" ? 0 : 2 * fs) - rise, base - rise)),
         w,
         h: devFsz * 1.1,
         anchor: left > xMax - w ? "end" : anchor,
@@ -2995,14 +2996,20 @@ const PriceChart = ({
         return least;
       };
       // (its own line the nearest at the word's nearest corner; and on the whole
-      // of the word, of which these are eight parts, by 4 px; and not right before
-      // or after a dashed line at that one's height, where a word is read as its name)
+      // of the word, of which these are eight parts, by 4 px; and not right before or
+      // after a dashed line at that one's height, nor the buy line's name by the
+      // beginning of the mean, where a word is read as the name of that one. Nor is
+      // the newest end of the buy line under its name: where it stands now is to be seen)
       const whole = (place: LabelBox, mine: boolean) =>
         [0, 1, 2, 3, 4, 5, 6, 7].reduce((sum, k) => sum + near({ ...place, left: place.left + (k * w) / 8, w: w / 8 }, mine), 0) / 8;
-      const beside = (place: LabelBox) => lines.some((l) => l.key !== key && l.key.startsWith("paid") && l.at.some((d) =>
-        Math.max(d.left - place.left - w, place.left - d.left - d.w) < 1.5 * row && d.top > place.top - 3 * fs && d.top < place.top + place.h + 3 * fs));
+      const newestEnd = key === "line" ? lines[0].at.slice(-1) : [];
+      const others = lines.filter((l) => l.key !== key).flatMap((l) =>
+        l.key.startsWith("paid") ? l.at : key === "line" ? l.at.filter((d, i) => i === 0 || d.left > l.at[i - 1].left + l.at[i - 1].w + 0.01) : []);
+      const beside = (place: LabelBox) => others.some((d) =>
+        Math.max(d.left - place.left - w, place.left - d.left - d.w) < 1.5 * row && d.top > place.top - 3 * fs && d.top < place.top + place.h + 3 * fs);
       const nearest = (place: LabelBox) => near(place, false) >= Math.max(4 * fs, near(place, true));
-      const plainly = (place: LabelBox) => nearest(place) && !beside(place) && whole(place, false) >= whole(place, true) + 4 * fs;
+      const plainly = (place: LabelBox) => nearest(place) && !beside(place) && newestEnd.every((d) => apart(place, d) > 0)
+        && whole(place, false) >= whole(place, true) + 4 * fs;
       const best = (may: (place: (typeof all)[number]) => boolean) => (how === "edge" ? null : clearest(all, boxes, may));
       const first = best(plainly);
       const box = first && covered(first, boxes) === 0 ? first : best(nearest) ?? (how ? clearest(all, boxes) : null);

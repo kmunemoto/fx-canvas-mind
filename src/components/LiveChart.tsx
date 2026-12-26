@@ -600,11 +600,14 @@ const LiveChart = ({
       const own = got.candles === read.candles;
       const was = mine?.bars ?? null;
       const at = Date.parse(method?.priced_at ?? "");
-      // (no time, in an answer that calls no day today and lacks none: its last
-      // price is of before the newest day judged, one on which nothing was traded)
-      const newer = (mine?.pricedAt ?? 0) > (method && !method.today && !method.missing ? at || 0 : at);
-      // (an answer older than the one before it takes nothing back at all)
-      const seen = (mine?.rowAt ?? 0) > at ? lastSpan(was) : mine?.ticked ?? null;
+      // (no time, in an answer that calls no day today and lacks none: nothing was
+      // traded on the newest day it judged, or Yahoo named no time and the day after
+      // has no trade yet. Its last price is older than any of a day it has not judged)
+      const from = method && !method.today && !method.missing ? at || 0 : at;
+      const newer = (mine?.pricedAt ?? 0) > from;
+      // (an answer older than the one before it takes nothing back, if a day trades in
+      // it too or a price seen here is newer than its own)
+      const seen = (mine?.rowAt ?? 0) > from ? lastSpan(was) : mine?.ticked ?? null;
       // (of a day that trades; or, older than those prices, it has the row of a new
       // day from before its first one, and calls no day today)
       const trades = method !== null && (method.today !== null || (newer && got.formingOpen !== null && tokyoDay(got.formingOpen) > (method.to ?? "")));
