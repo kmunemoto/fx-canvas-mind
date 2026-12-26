@@ -2461,8 +2461,11 @@ describe("#275 the MACD ride (once the peak-and-valley rule) in the email-alert 
     for (const d of [ja, en]) {
       // neither v9's numbers nor the fade's: the four forbidden-number patterns of research/macdfade15min-prod-spec.md
       // 3.5 (both charts' runs of record, v40's run, the durations, the per-pair comparison, docs 8.155 and 8.156)
-      expect(faq(d)).not.toMatch(/801|800|429|96\s?%/);
-      for (const p of FORBIDDEN_NUMBERS) expect(faq(d), p.source.slice(0, 30)).not.toMatch(p);
+      // (but the plan's own price, 12,800 yen a month)
+      const said = faq(d).replace(/月額12,800円|¥12,800 a month/, "");
+      expect(said).not.toBe(faq(d));
+      expect(said).not.toMatch(/801|800|429|96\s?%/);
+      for (const p of FORBIDDEN_NUMBERS) expect(said, p.source.slice(0, 30)).not.toMatch(p);
       expect(faq(d)).not.toMatch(/MACD の流れ|MACD ride|2通目|email 2/);
       expect(faq(d)).not.toContain("山・谷");
       expect(faq(d)).not.toContain("peak/valley");

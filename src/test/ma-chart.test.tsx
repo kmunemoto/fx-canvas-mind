@@ -16,7 +16,7 @@ import type { NumericCandle } from "../lib/types";
 
 // #201: the owner's 「チャートに移動平均線を載せただけのシンプルなチャートも別で欲しい」 —
 // under the live chart, its own pair and timeframe, the same three lines,
-// locked without a plan (Light and up)
+// locked without a paid plan
 
 const render = (ui: ReactElement): RenderResult => rtlRender(<LocaleProvider initial="ja">{ui}</LocaleProvider>);
 
@@ -199,7 +199,7 @@ describe("#201 the chart with the moving averages alone", () => {
     expect(screen.getByTestId("chart-sheet-locked-note").textContent).toContain("売買サインと RSI・パラボリックSAR は無料で表示できます");
     lockedFull.unmount();
     render(<PriceChart candles={walk(300)} pair="USD/JPY" maOnly indicatorsLocked />);
-    expect(screen.getByTestId("chart-sheet-locked-note").textContent).toBe("🔒 の移動平均線・流動性狩り＋EMAクロスの印・水平の帯③・トレンドライン①②④は Light プラン（月額2,980円）で使えます。");
+    expect(screen.getByTestId("chart-sheet-locked-note").textContent).toBe("🔒 の移動平均線・流動性狩り＋EMAクロスの印・水平の帯③・トレンドライン①②④は Pro プラン（月額12,800円）で使えます。");
   });
 
   it("with the three lines off, says nothing is being read for them", () => {
@@ -643,9 +643,9 @@ describe("#201 the moving averages' chart beside the live chart", () => {
     const onLocked = vi.fn();
     render(chart("ma", { indicatorsAllowed: false, loadHistory, onLockedIndicator: onLocked }));
     await waitFor(() => expect(screen.getByTestId("ma-chart-note")).toBeTruthy());
-    expect(screen.getByTestId("ma-chart-note").textContent).toContain("Light 以上");
+    expect(screen.getByTestId("ma-chart-note").textContent).toContain("（Pro）");
     // #393・#394: ③ and ① ② ④ are locked too, and the note says so
-    expect(screen.getByTestId("ma-chart-note").textContent).toContain("移動平均線・印・水平の帯③・トレンドライン①②④は、インジケーターを使えるプラン（Light 以上）で表示されます。");
+    expect(screen.getByTestId("ma-chart-note").textContent).toContain("移動平均線・印・水平の帯③・トレンドライン①②④は、インジケーターを使えるプラン（Pro）で表示されます。");
     expect(screen.getByTestId("ma-chart-note").textContent).not.toContain("全てのチャート");
     expect(screen.queryByTestId("chart-srzones")).toBeNull();
     expect(screen.queryByTestId("chart-trendguide")).toBeNull();
@@ -710,9 +710,9 @@ describe("#201 the moving averages' chart beside the live chart", () => {
     );
     expect(within(screen.getByTestId("ma-chart")).getByRole("heading").textContent).toBe("Moving averages chart");
     await waitFor(() => expect(screen.getByTestId("ma-chart-note")).toBeTruthy());
-    expect(screen.getByTestId("ma-chart-note").textContent).toContain("Light and up");
+    expect(screen.getByTestId("ma-chart-note").textContent).toContain("(Pro)");
     // #393・#394: ③ and ① ② ④ are locked too, and the notes say so
-    expect(screen.getByTestId("ma-chart-note").textContent).toContain("The moving averages, the marks, ③ and ① ② ④ are drawn with a plan that has the indicators (Light and up).");
+    expect(screen.getByTestId("ma-chart-note").textContent).toContain("The moving averages, the marks, ③ and ① ② ④ are drawn with a plan that has the indicators (Pro).");
     expect(screen.getByTestId("ma-chart-note").textContent).not.toContain("every chart");
     locked.unmount();
     rtlRender(

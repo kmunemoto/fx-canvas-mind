@@ -16,7 +16,7 @@ const UPGRADE_BANNER_DISMISS_KEY = "fx-upgrade-banner-dismissed";
 const PAID_PLANS = ["light", "standard", "pro"];
 
 // #139: the app is the live chart (#113) and, in the settings, the signal
-// emails (#105, Light and up). The analysis and the held positions came off
+// emails (#105, any paid plan). The analysis and the held positions came off
 // the screen when the owner no longer needed them; that page is kept, not
 // routed, in src/pages/Analysis.tsx (docs §8.51).
 const Index = () => {
