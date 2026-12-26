@@ -2995,11 +2995,14 @@ const PriceChart = ({
         return least;
       };
       // (its own line the nearest at the word's nearest corner; and on the whole
-      // of the word, of which these are eight parts, by 4 px)
+      // of the word, of which these are eight parts, by 4 px; and not right before
+      // or after a dashed line at that one's height, where a word is read as its name)
       const whole = (place: LabelBox, mine: boolean) =>
         [0, 1, 2, 3, 4, 5, 6, 7].reduce((sum, k) => sum + near({ ...place, left: place.left + (k * w) / 8, w: w / 8 }, mine), 0) / 8;
+      const beside = (place: LabelBox) => lines.some((l) => l.key !== key && l.key.startsWith("paid") && l.at.some((d) =>
+        Math.max(d.left - place.left - w, place.left - d.left - d.w) < 1.5 * row && d.top > place.top - 3 * fs && d.top < place.top + place.h + 3 * fs));
       const nearest = (place: LabelBox) => near(place, false) >= Math.max(4 * fs, near(place, true));
-      const plainly = (place: LabelBox) => nearest(place) && whole(place, false) >= whole(place, true) + 4 * fs;
+      const plainly = (place: LabelBox) => nearest(place) && !beside(place) && whole(place, false) >= whole(place, true) + 4 * fs;
       const best = (may: (place: (typeof all)[number]) => boolean) => (how === "edge" ? null : clearest(all, boxes, may));
       const first = best(plainly);
       const box = first && covered(first, boxes) === 0 ? first : best(nearest) ?? (how ? clearest(all, boxes) : null);

@@ -373,14 +373,17 @@ describe("the 25-day-average method on the chart (PriceChart)", () => {
     }, 120_000);
 
     // a made-up share a day to nine after its last signal (or `whole`), with the method alone on the chart: its price paid
-    // beside the line. The dashed lines drawn, and the names with how far each is from a height
-    const fresh = (seed: number, shown: number, locale: "ja" | "en" = "ja", whole: Dev25Day[] | null = null) => {
+    // beside the line. The dashed lines drawn, and the names with how far each is from a height. (On the page of a phone
+    // 390 wide the chart itself is 306 wide: `wide`)
+    const fresh = (seed: number, shown: number, locale: "ja" | "en" = "ja", whole: Dev25Day[] | null = null, wide = 390) => {
       setChartPrefs({ overlays: { ...getChartPrefs().overlays, ...Object.fromEntries(Object.keys(getChartPrefs().overlays).map((k) => [k, k === "dev25"])) } });
       legendAt(4, 4, 239, 45);
       const all = walk(seed, 400);
       const { trades } = answer(all);
       const days = whole ?? all.slice(0, all.findIndex((d) => d.day === trades[trades.length - 1].signal.day) + 2 + (seed % 9));
+      size.w = wide;
       const ui = render(chartOf(days, answer(days), shown), locale);
+      size.w = 390;
       const num = (el: Element, k: string) => Number(el.getAttribute(k));
       const dashed = [...ui.container.querySelectorAll('[data-testid="chart-dev25-paid"]')].map((l) => ({ from: num(l, "x1"), to: num(l, "x2"), y: num(l, "y1") }));
       const names = [...ui.container.querySelectorAll('[data-testid^="chart-dev25-name-"]')].map((t) => {
@@ -413,6 +416,30 @@ describe("the 25-day-average method on the chart (PriceChart)", () => {
       expect(wrong).toEqual([]);
     }, 60_000);
 
+    it("nor right before or after a dashed line at its height, where there is another place for it: it would be read as that one's too", () => {
+      const beside: string[] = [];
+      const at = ({ names, dashed }: Pick<ReturnType<typeof fresh>, "names" | "dashed">) => names.filter((q) => q.kind !== "paid" && dashed.some((l) => {
+        const gap = Math.max(l.from - q.right, q.left - l.to);
+        return gap > -3 && gap <= 14 && q.off(l.y) <= 3.3;
+      })).map((q) => q.text);
+      // (each has a clear place there, by its own line too, and another by it elsewhere)
+      for (const [seed, shown, wide] of [
+        [76, 120, 390], [167, 60, 390], [194, 120, 390], [273, 60, 390], [325, 30, 390], [334, 30, 390], [392, 120, 390], [399, 120, 390], [460, 30, 390],
+        [553, 120, 390], [588, 120, 390], [614, 60, 390], [51, 120, 306], [96, 120, 306], [142, 120, 306],
+      ]) {
+        const drawn = fresh(seed, shown, "ja", null, wide);
+        beside.push(...at(drawn).map((text) => `${seed}/${shown} ${text}`));
+        const q = drawn.names.find((o) => o.kind === "line")!;
+        const own = Math.min(...Array.from({ length: 21 }, (_, i) => q.left + ((q.right - q.left) * i) / 20).flatMap((x) => drawn.at("chart-dev25-line", x).map(q.off)));
+        expect(own, `${seed}/${shown}`).toBeLessThan(12);
+        drawn.ui.unmount();
+      }
+      expect(beside).toEqual([]);
+      // the mean of a share held, a few days long, right after the dashed line of the one sold before: the only place by it
+      const days = made([...flat(100, 780), 720, 680, 650, 620, 588, ...flat(33, 600), 580, 560, 525, 486, 463, 434, 424, 390, 425, 447, 477, 488]);
+      expect(at(fresh(1, 120, "ja", days, 306))).toEqual(["25日平均"]);
+    }, 60_000);
+
     it("the name of the line, and the mean's, stand by the newest end of their line, though another line is not far from there", () => {
       const away: string[] = [];
       const by = (kind: "line" | "mean", { names, at, last }: Pick<ReturnType<typeof fresh>, "names" | "at" | "last">, what: string) => {
@@ -427,6 +454,10 @@ describe("the 25-day-average method on the chart (PriceChart)", () => {
         by("line", drawn, `${seed}/${shown}`);
         drawn.ui.unmount();
       }
+      // (and here a dashed line begins two rows after it)
+      const drawn = fresh(13, 60, "ja", null, 306);
+      by("line", drawn, "13/60");
+      drawn.ui.unmount();
       for (const seed of [2, 68, 76]) {
         const drawn = fresh(seed, 120, "ja", walk(seed, 400));
         by("mean", drawn, `${seed}`);
@@ -448,6 +479,13 @@ describe("the 25-day-average method on the chart (PriceChart)", () => {
       }
       expect(past).toEqual([]);
       expect(named).toBeGreaterThan(9);
+      // (right over it, where nothing is in the way)
+      for (const [seed, shown] of [[11, 30], [16, 30], [43, 60]]) {
+        const { ui, dashed, names } = fresh(seed, shown);
+        const q = names.find((o) => o.kind === "paid")!;
+        expect(Math.min(...dashed.map((l) => q.off(l.y))), `${seed}/${shown}`).toBeLessThan(4);
+        ui.unmount();
+      }
     }, 60_000);
 
     it("the price paid is named clear of the line and of the mean, not just beside one of them, though its own line is as near", () => {
