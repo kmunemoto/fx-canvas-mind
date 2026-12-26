@@ -1,0 +1,44 @@
+# docs/OPERATIONS.md §8.172 (2026-12-25): the app's own reading of a Tokyo share's days and its rule (the owner's
+# 25-day-average method on the daily chart) on Yahoo's real answers, before it is released: the trades beside those of the
+# study's program, the chart's candles in the new long answer beside the old ten years, and how a finished day is known by
+# Yahoo's last price. research/dev25-live.ts says what is printed.
+#
+# Read-only: public files fetched, counts and clock times printed (no price, no share's own result: this repository and
+# its logs are public). Nothing is kept: no artifact, no cache, no secret.
+name: Research dev25-live
+
+on:
+  push:
+    branches:
+      - claude/app-confirmation-jvmk03
+    paths:
+      - research/dev25-live*
+      - .github/workflows/dev25-live.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      D: /tmp/dev25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.6
+      - name: Yahoo's daily bars, as the study read them
+        run: python3 -I research/ma25dev-fetch.py $D/a $D/b 1000 $D/fx $D/c 0
+      - name: The study's trades, as counted and with the app's SPARE, and the app's
+        run: |
+          set -euo pipefail
+          cp $D/a/*.T.json $D/b/
+          python3 -I research/ma25dev.py trades $D/b $D/counted.json
+          spare=$(sed -n 's/^export const SPARE = \(.*\);$/\1/p' supabase/functions/_shared/dev25.ts)
+          sed "s/^UP, DN = 1 + 1e-9, 1 - 1e-9$/UP, DN = 1 + $spare, 1 - $spare/" research/ma25dev.py > $D/same.py
+          grep "^UP, DN" research/ma25dev.py $D/same.py
+          python3 -I $D/same.py trades $D/b $D/same.json
+          deno run --allow-read --allow-net=query1.finance.yahoo.com research/dev25-live.ts $D/b $D/same.json $D/counted.json | tee -a "$GITHUB_STEP_SUMMARY"

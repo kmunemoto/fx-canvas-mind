@@ -1029,6 +1029,18 @@ const view53 = (now: typeof jaNow, lang: "ja" | "en"): typeof jaNow => {
 // v53: the screen's texts with [0] put back to v51's and the shares' texts (V53S) put back to v51's: v51's texts, which
 // the describes at the end go on holding to the spec files (through view48). Every other text on the fade is v51's as
 // it is (none of V52's words is on the screen)
+// 2026-12-25 (docs §8.172): the share chart's note says that nothing has been
+// shown to win on shares, and names what was counted on their past prices
+const DEV25_NOTE: Record<"ja" | "en", Swap> = {
+  ja: [
+    "サインの印とインジケーターは表示しますが、株で成績を確かめたものはありません。",
+    "サインの印とインジケーターは表示しますが、株で勝てると確かめたものはありません（過去の値動きで数えたものには、東証の株の日足の「25日平均−20%の線と合図」と、株12銘柄の1時間足の「トレンドライン①②と④（自動）」の抜けがあります）。",
+  ],
+  en: [
+    "Signal marks and indicators are drawn, but none has been tested on stocks.",
+    "Signal marks and indicators are drawn, but none has been shown to win on stocks (counted on past prices: \"25-day average −20%: line and signals\" on Tokyo shares' daily charts, and the breaks of \"Trend lines ① ② and ④ (automatic)\" on 12 stocks' 1-hour charts).",
+  ],
+};
 const V53S_NOTES: Record<number, "notes0" | "notes1" | "notes2" | "notes3" | "notes5"> = { 0: "notes0", 1: "notes1", 2: "notes2", 3: "notes3", 5: "notes5" };
 // (v54: from the screen's texts, v54's words put back first, view53)
 const view51 = (now: typeof jaNow, lang: "ja" | "en"): typeof jaNow => {
@@ -1040,7 +1052,7 @@ const view51 = (now: typeof jaNow, lang: "ja" | "en"): typeof jaNow => {
   return {
     ...d,
     lp: { ...d.lp, faqs },
-    live: { ...d.live, stockNote: back43(d.live.stockNote, [V53S.stockNote[lang]]) },
+    live: { ...d.live, stockNote: back43(d.live.stockNote, [DEV25_NOTE[lang], V53S.stockNote[lang]]) },
     alerts: {
       ...d.alerts,
       macdxNotes: d.alerts.macdxNotes.map((t, k) => (k === 0 ? V51_NOTE0[lang] : t)),

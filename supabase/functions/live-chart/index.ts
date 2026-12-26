@@ -51,6 +51,7 @@ import {
   LIVE_STEP_MS,
   GOLD,
   GOLD_BARS,
+  CHART_BARS,
   TWELVE_CHART_BARS,
   GOLD_QUOTE_URL,
   goldFresh,
@@ -108,6 +109,8 @@ import { barOpenMs } from "../analyze/state.ts";
 import { isPossiblyClosed, isPossiblyClosedFor, nextOpen } from "../_shared/market-hours.ts";
 import { GMO_INTERVALS, GMO_SYMBOLS, jstDayKey, type Fetcher } from "../track-outcomes/quotes.ts";
 import { keepableKlines, klineFileEnded, klineFileKey, klineFileOf } from "../signal-alerts/indicators.ts";
+import { dev25Read, isDev25Chart, type Dev25Read } from "../_shared/dev25.ts";
+import { newestWhole, yahooDays, yahooDaysUrl } from "./days.ts";
 import {
   YAHOO_HEADERS,
   isStockQuery,
@@ -119,6 +122,7 @@ import {
   yahooQuoteUrl,
   yahooSearchUrl,
   type StockCandle,
+  type StockChart,
   type StockHit,
   type StockQuote,
 } from "./stocks.ts";
@@ -141,7 +145,16 @@ import {
 // before it adds its volume), in the bars read's candles only (not the
 // history's, not the Dow reading's). The pairs' and gold's answers are as
 // they were: their pane is each bar's high − low, worked out in the browser.
-const FUNCTION_VERSION = "live-chart-v21-2026-12-17";
+// v22 (2026-12-25, docs §8.172): a Tokyo share's daily bars come with the
+// owner's 25-day-average method (`read.dev25`: the means its buy line stands
+// on, what is held or due at the next open, every trade of the last ten years;
+// _shared/dev25.ts), counted on the share's days from 2000 on. Those are read
+// in one answer (days.ts), whose newest bars are the chart's, as before; when
+// Yahoo does not answer it, the ten years of before are read. The day just
+// finished is there too: Yahoo leaves its close out of the daily row all night
+// (days.ts newestWhole), so until now the chart lacked its candle. Every other
+// answer is as it was.
+const FUNCTION_VERSION = "live-chart-v22-2026-12-25";
 // v3: Twelve Data fetches this instance may make in a minute for the
 // fallback, so a person flipping through every pair and timeframe cannot
 // spend the analysis's shared eight-a-minute key. #146: five — gold's
@@ -242,7 +255,10 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, Math.max(0, ms)))
 const STOCK_TTL_MS = 20_000;
 const STOCK_QUOTE_TTL_MS = 4_000;
 const STOCK_SEARCH_TTL_MS = 10 * 60_000;
-const stockCache = new Map<string, { at: number; bars: StockCandle[] }>();
+// (`dev25`: worked out as the bars were read, for the chart that has it; null
+// where it could not be)
+interface StockRead { bars: StockCandle[]; dev25?: Dev25Read | null }
+const stockCache = new Map<string, StockRead & { at: number }>();
 const stockQuoteCache = new Map<string, { at: number; quote: StockQuote | null }>();
 const stockSearchCache = new Map<string, { at: number; hits: StockHit[] }>();
 
@@ -555,23 +571,68 @@ Deno.serve(async (req: Request) => {
     // they were read; while Yahoo does not answer with bars, the last ones
     // this instance read (as of when they were read: one forming then is
     // left out once its time is up, closedBy), else none
-    const stockBars = async (symbol: string, interval: string): Promise<{ bars: StockCandle[]; fetchedAt: string } | null> => {
+    const stockBars = async (symbol: string, interval: string): Promise<(StockRead & { fetchedAt: string }) | null> => {
       const key = `${symbol}|${interval}`;
       const hit = stockCache.get(key);
-      const kept = hit ? { bars: hit.bars, fetchedAt: new Date(hit.at).toISOString() } : null;
+      const kept = hit ? { bars: hit.bars, dev25: hit.dev25, fetchedAt: new Date(hit.at).toISOString() } : null;
       if (hit && nowMs - hit.at <= STOCK_TTL_MS) return kept;
+      // v22: the 25-day-average method on the days of an answer. An error there
+      // leaves the chart as it is, without it.
+      const dev25Of = (days: ReturnType<typeof yahooDays>, cut: boolean): Dev25Read | null => {
+        try {
+          return days ? dev25Read(days.rows, nowMs, days.priced, cut, CHART_BARS + 1) : null;
+        } catch (err) {
+          console.error("dev25 failed:", symbol, err);
+          return null;
+        }
+      };
+      const keep = (got: StockChart, dev25?: Dev25Read | null) => {
+        if (stockCache.size > CACHE_KEYS) stockCache.clear();
+        stockCache.set(key, { at: nowMs, bars: got.bars, dev25 });
+        if (got.quote) stockQuoteCache.set(symbol, { at: nowMs, quote: got.quote });
+        return { bars: got.bars, dev25, fetchedAt: new Date(nowMs).toISOString() };
+      };
+      // ... and its newest days made whole; where the answer lacks what that
+      // takes, Yahoo's answer of the newest day alone is asked for too
+      const withNewest = async (body: unknown): Promise<unknown> => {
+        const got = newestWhole(body, nowMs);
+        if (!got.lacking) return got.body;
+        try {
+          const r = await fetch(yahooQuoteUrl(symbol), { headers: YAHOO_HEADERS, signal: AbortSignal.timeout(4_000) });
+          if (r.ok) return newestWhole(body, nowMs, await r.json().catch(() => null)).body;
+          console.error("yahoo day failed:", symbol, r.status);
+          await r.body?.cancel();
+        } catch (err) {
+          console.error("yahoo day failed:", symbol, err);
+        }
+        return got.body;
+      };
+      if (isDev25Chart(symbol, interval)) {
+        try {
+          const r = await fetch(yahooDaysUrl(symbol, nowMs), { headers: YAHOO_HEADERS, signal: AbortSignal.timeout(8_000) });
+          const body = r.ok ? await r.json().catch(() => null) : null;
+          if (!r.ok) {
+            console.error("yahoo days failed:", symbol, r.status);
+            await r.body?.cancel();
+          }
+          const whole = yahooDays(body) ? await withNewest(body) : null;
+          const got = whole ? parseYahooChart(symbol, whole, interval, nowMs) : null;
+          if (got && got.bars.length > 0) return keep(got, dev25Of(yahooDays(whole), false));
+        } catch (err) {
+          console.error("yahoo days failed:", symbol, err);
+        }
+      }
       try {
         const r = await fetch(yahooChartUrl(symbol, interval), { headers: YAHOO_HEADERS, signal: AbortSignal.timeout(10_000) });
-        const got = r.ok ? parseYahooChart(symbol, await r.json().catch(() => null), interval, nowMs) : null;
+        const answer = r.ok ? await r.json().catch(() => null) : null;
+        const body = isDev25Chart(symbol, interval) ? await withNewest(answer) : answer;
+        const got = parseYahooChart(symbol, body, interval, nowMs);
         if (!r.ok) {
           console.error("yahoo bars failed:", symbol, interval, r.status);
           await r.body?.cancel();
         }
         if (!got || got.bars.length === 0) return kept;
-        if (stockCache.size > CACHE_KEYS) stockCache.clear();
-        stockCache.set(key, { at: nowMs, bars: got.bars });
-        if (got.quote) stockQuoteCache.set(symbol, { at: nowMs, quote: got.quote });
-        return { bars: got.bars, fetchedAt: new Date(nowMs).toISOString() };
+        return isDev25Chart(symbol, interval) ? keep(got, dev25Of(yahooDays(body), true)) : keep(got);
       } catch (err) {
         console.error("yahoo bars failed:", symbol, interval, err);
         return kept;
@@ -722,12 +783,8 @@ Deno.serve(async (req: Request) => {
         const got = await stockBars(pair, interval);
         if (!got) return json({ ok: false, error: "feed_unavailable", reopens: null, version: FUNCTION_VERSION }, 502);
         const bars = got.bars.length > TWELVE_CHART_BARS ? got.bars.slice(-TWELVE_CHART_BARS) : got.bars;
-        const out = {
-          ok: true,
-          version: FUNCTION_VERSION,
-          reopens: null,
-          read: fallbackRead(pair, interval, bars, nowMs, { source: "yahoo", feed: "stock", fetchedAt: got.fetchedAt }),
-        };
+        const read = fallbackRead(pair, interval, bars, nowMs, { source: "yahoo", feed: "stock", fetchedAt: got.fetchedAt });
+        const out = { ok: true, version: FUNCTION_VERSION, reopens: null, read: got.dev25 ? { ...read, dev25: got.dev25 } : read };
         if (barsCache.size > CACHE_KEYS) barsCache.clear();
         barsCache.set(key, { at: nowMs, body: out });
         return json(out);

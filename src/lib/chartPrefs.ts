@@ -102,6 +102,9 @@ export interface ChartOverlays {
   // the usual hourly range from its open (src/lib/spike.ts, the email's code),
   // on the 1-hour chart only; on unless switched off (「チャートにも出す」)
   spike: boolean;
+  // docs §8.172: the owner's 25-day-average method (src/lib/dev25.ts), on a
+  // Tokyo share's daily chart only; on unless switched off
+  dev25: boolean;
 }
 
 export const OVERLAY_DEFAULTS: ChartOverlays = {
@@ -134,6 +137,7 @@ export const OVERLAY_DEFAULTS: ChartOverlays = {
   srZones: true,
   trendGuide: true,
   spike: true,
+  dev25: true,
 };
 
 const overlaysOf = (v: unknown): ChartOverlays => {

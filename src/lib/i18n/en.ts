@@ -2,6 +2,8 @@ import type { Dict } from "./ja";
 
 // signal-alerts v43: the charts a share's stock MACD email is judged on, as their bar word
 const STOCK_CHART_WORD_EN: Record<string, string> = { "5min": "5-minute", "15min": "15-minute", "30min": "30-minute", "1h": "1-hour" };
+// at the start of a sentence
+const upper = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
 // Typed as Dict, so a key added to ja.ts fails the build here until it is
 // translated. Add a new locale by copying this file and changing the values —
@@ -253,7 +255,7 @@ export const en: Dict = {
     },
     maDev: {
       name: (length: number) => `MA deviation SMA ${length}`,
-      note: "Moving-average deviation rate: how far the close is from its 25-bar simple moving average, in percent ((close − average) ÷ average × 100). 25 bars is a number Japanese charts often use. How far is too far changes with the pair and the timeframe (not yet measured in this app), so no fixed lines are drawn, only the line at 0. Shown only: no signal is judged on it. Not tested on past data.",
+      note: "Moving-average deviation rate: how far the close is from its 25-bar simple moving average, in percent ((close − average) ÷ average × 100). 25 bars is a number Japanese charts often use. How far is too far changes with the pair and the timeframe (not measured for each pair and timeframe), so no fixed lines are drawn, only the line at 0. Shown only: no signal is judged on it. On past data only one use has been counted: on daily bars, buying far under the average and selling back at it (shares, six FX pairs and gold). The figures for Tokyo shares are under a Tokyo share's daily chart, in \"Does this method work?\". No other use or timeframe has been tested.",
     },
     rci: {
       name: (length: number) => `RCI ${length}`,
@@ -306,6 +308,8 @@ export const en: Dict = {
       trendGuide: "Trend lines ① ② and ④ (automatic)",
       // #395
       spike: "Sharp rise / fall (1 hour)",
+      // docs §8.172
+      dev25: "25-day average −20%: line and signals",
     },
     // #131: the Pro-style score
     gainzProTitle: (side: "BUY" | "SELL", score: number, rank: number) =>
@@ -407,6 +411,138 @@ export const en: Dict = {
       (hourly && history === "error" ? "The bars before the chart's could not be read (read on the chart's own bars, so no closed bar is marked). " : "") +
       `Sharp rise / fall (1 hour): a 1-hour bar whose high went ${k} times the usual hourly range (the mean high − low of the ${bars} closed bars before it) or more above its open is marked "Rise", one whose low went as far below it "Fall". The forming bar is read the same way by its high and low so far ("forming"; the price may come back before the close). ` +
       "Not marked where there are too few bars before. Settings → Email alerts → \"Sharp rise / fall\" mails the five pairs' and gold's 1-hour bars in the minute it is seen. Not a signal to buy or sell. What the price did after them has not been measured.",
+    // docs §8.172: the owner's 25-day-average method on a Tokyo share's daily
+    // chart (src/lib/dev25.ts; every number comes ready to print)
+    dev25: {
+      line: "Buy line",
+      legend: (line: string, state: "gap" | "under" | "signal" | "then" | null, what: string) =>
+        `Buy line ${line}${state === "gap" ? ` (${what}% below)` : state === "under" ? " (price is under it)" : state === "signal" ? " (buy signal)" : state === "then" ? ` (as of ${what})` : ""}`,
+      meanName: "25-day average",
+      mean: (mean: string) => `25-day average ${mean}`,
+      paid: (paid: string) => `Price paid (count) ${paid}`,
+      paidShort: (paid: string) => `Paid ${paid}`,
+      marks: { buy: "Buy signal", odd: "Data off?", back: "Still a loss", sell: "Sell signal", kept: "Not sold", passed: "Not bought" },
+      markTitles: {
+        buy: (d: string, close: string, avg: string, under: string) =>
+          `Buy signal (${d}): the close, ¥${close}, is ${under}% under the 25-day average, ¥${avg}. This count buys at the next trading day's open.`,
+        odd: (d: string) =>
+          `Data off? (${d}): the close is at or under the buy line, but on one of the 25 days it is worked out from the price jumped. It may be a share split not adjusted for, so do not take it for a buy signal.`,
+        back: (d: string, close: string, paid: string) =>
+          `Still a loss (${d}): the first close back at the 25-day average, but ¥${close} is under the price paid in this count, ¥${paid}, so it is not sold.`,
+        sell: (d: string, close: string, avg: string, paid: string) =>
+          `Sell signal (${d}): the close, ¥${close}, is at or over both the 25-day average, ¥${avg}, and the price paid in this count, ¥${paid}. This count sells at the next trading day's open.`,
+        kept: (d: string, open: string, paid: string) =>
+          `Not sold (${d}): a sell signal came the trading day before, but the open, ¥${open}, was under the price paid in this count, ¥${paid}, so it is still held.`,
+        passed: (d: string) => `Signal, not bought (${d}): the close went to the line or under it again, but this count already holds the share, so nothing is added.`,
+      },
+      elsewhere: "The 25-day average −20% line and signals are drawn on the daily chart (not on this timeframe). ",
+      unread: "The 25-day average −20% line and signals are not drawn: the count could not be fetched just now. ",
+      note:
+        "25-day average −20%: line and signals (daily chart of Tokyo shares only). The \"buy line\" is 20% under the 25-day average (the mean of 25 closes, the day's own included). The percentage beside it is the distance from the price now to the line now. The price now is part of the average, so as it falls the line falls a little too (from 20% away, a fall of about 20.7% reaches it). " +
+        "\"Buy signal\" marks a day whose close is at or under the line after a close over it the day before; the count buys at the next trading day's open. \"Sell signal\" marks a later day whose close is at or over both the 25-day average and the price paid; the count sells at the next trading day's open, or holds on (\"Not sold\") if that open is under the price paid. " +
+        "Back at the average but under the price paid, the first such day is marked \"Still a loss\". When a close goes to the line or under it again while the share is held, it is marked \"Not bought\" (nothing is added). There is no stop. " +
+        "Marks are decided by the close, so they appear after the day's session (about 15:50 JST, since prices come about 15 minutes late; about 16:30 for a share with no trade at the close). Only \"Not sold\" is decided by the open and appears in the morning. The thin line of the 25-day average is drawn only from a buy signal to its sell signal. " +
+        "The dashed line is the \"price paid\" (\"Paid\" where there is little room, and no name on the chart where there is none; while the count holds the share it is at the top left too) of this count, not of your own trades. Shown only: no order is placed and no email is sent. The state now, the past signals and what a count on 420 Tokyo shares gave are under the daily chart.",
+
+      // the panel under the chart
+      title: "Trading by the 25-day average −20% signals: a count",
+      whose: "A count of this rule on past daily bars, not your own trades. The \"price paid\" is the open of the trading day after the buy signal. No order is placed and no email is sent.",
+      failed: "This count could not be fetched. That does not mean \"no signal\". It is asked for again the next time the chart is read.",
+      priceAt: (at: string) => `the price of ${at} JST`,
+      priceOf: (d: string, closed: boolean) => (closed ? `the close of ${d}` : `the price in the daily bar of ${d}`),
+      asOf: (price: string, to: string | null) => `Worked out with ${price} (Tokyo prices come about 15 minutes late).${to === null ? "" : ` Judged up to the close of ${to}.`}`,
+      heldFor: (days: number) => `${days} trading day${days === 1 ? "" : "s"} since`,
+      deepest: (deep: string | null) => (deep === null ? "never under the price paid" : `deepest unrealised loss on the way ${deep}%`),
+      says: {
+        short: (n: number) => `Only ${n} daily bar${n === 1 ? "" : "s"} so far, too few to judge (judging starts at the 26th).`,
+        none: (when: string | null, line: string, avg: string, now: string, gap: string) =>
+          `No signal ${when === null ? "now" : `at ${when}`}. The buy line is ¥${line} (20% under the 25-day average, ¥${avg}), ${gap}% below ${when ?? "the price now"}, ¥${now}.`,
+        today: (d: string) => `${d} is judged once Tokyo's closing price (15:30) has come (about 15:50 JST, or about 16:30 when there is no trade at the close; it does not wait for the "next bar close" above).`,
+        maybeBuy: (when: string | null, now: string, line: string, d: string) =>
+          `${when === null ? "The price now" : upper(when)}, ¥${now}, is at or under the buy line, ¥${line}. If the close of ${d} is too, it is a buy signal. It is judged after the session ends (about 15:50 JST, or about 16:30 when there is no trade at the close).`,
+        waiting: (when: string | null, now: string, line: string) =>
+          `${when === null ? "The price now" : upper(when)}, ¥${now}, is at or under the buy line, ¥${line}, but that is not a buy signal: one comes only on the day the close goes from over the line to at or under it.`,
+        bought: (d: string, close: string, avg: string, under: string, gone: boolean, next: string | null) =>
+          `A buy signal came at the close of ${d}: ¥${close}, ${under}% under the 25-day average, ¥${avg}. This count ${gone ? "has it bought" : "buys"} at ${next === null ? "the next trading day's open" : `the open of ${next}`}. It is not advice to buy.`,
+        boughtOdd: (d: string, jump: string) =>
+          `The close of ${d} is at or under the buy line, but on one of the 25 days it is worked out from (${jump}) the price jumped. It may be a share split not adjusted for, so do not take it for a buy signal.`,
+        // (after the sentence before it, on its line)
+        fell: (move: string) => ` The price moved ${move}% from the day before. It can be a share split not adjusted for: check for news of one.`,
+        held: (when: string | null, d: string, paid: string, since: string, now: string, sign: "loss" | "gain" | "even", pl: string, deepest: string) =>
+          `Held in this count (bought at the open of ${d}, ¥${paid}; ${since}). ${when === null ? "Now" : `At ${when},`} ¥${now}, ${sign === "loss" ? "an unrealised loss of" : sign === "gain" ? "an unrealised gain of" : "even at"} ${pl}%; ${deepest}.`,
+        heldLoss: (when: string | null, avg: string) => `The sell signal comes on a day whose close is at or over both the 25-day average (${when === null ? "now" : "then"} ¥${avg}) and the price paid. That day may never come.`,
+        heldGain: (when: string | null, avg: string) => `It is at or over the price paid but still under the 25-day average (${when === null ? "now" : "then"} ¥${avg}), so there is no sell signal.`,
+        heldBack: (when: string | null, avg: string) =>
+          `The price is back at the 25-day average (${when === null ? "now" : "then"} ¥${avg}) but under the price paid: still a loss. There is no sell signal until a close is at or over the price paid. That day may never come.`,
+        maybeSell: (when: string | null, now: string, avg: string, d: string) =>
+          `${when === null ? "The price now" : upper(when)}, ¥${now}, is at or over both the 25-day average (${when === null ? "now" : "then"} ¥${avg}) and the price paid. If the close of ${d} is too, it is a sell signal. It is judged after the session ends (about 15:50 JST, or about 16:30 when there is no trade at the close).`,
+        heldUnder: (when: string | null, line: string) => `${when === null ? "The price" : upper(when)} is at or under the buy line (¥${line}), but this count already holds the share, so nothing is added.`,
+        selling: (d: string, close: string, avg: string, paid: string, gone: boolean, next: string | null) =>
+          `A sell signal came at the close of ${d}: ¥${close}, at or over both the 25-day average, ¥${avg}, and the price paid in this count, ¥${paid}. This count ${gone ? "has it sold" : "sells"} at ${next === null ? "the next trading day's open" : `the open of ${next}`}; if that open ${gone ? "was" : "is"} under the price paid, it holds on.`,
+        soldToday: (d: string, price: string, pl: string, days: number) => `Sold in this count at the open of ${d}, ¥${price} (${pl}%, ${days} trading day${days === 1 ? "" : "s"}).`,
+        keptToday: (sig: string, d: string, open: string) => `A sell signal came on ${sig}, but the open of ${d}, ¥${open}, was under the price paid, so it was not sold.`,
+        odd: (jump: string | null) =>
+          `On one of the 25 days the average is worked out from${jump === null ? "" : ` (${jump})`} the price jumped, so neither the buy line nor the average is shown now. Whether it is a share split not adjusted for or a real move cannot be told.`,
+      },
+      heldOdd: (jump: string) => ` * This trade contains a day on which the price jumped (${jump}). It may be a share split not adjusted for.`,
+      opening: "Today's open is provisional (it can be corrected later).",
+      missing: (d: string, when: string | null) =>
+        `The daily bar of ${d} is not complete yet. ${when === null ? "It is counted once it is." : `Until it is, this is the count up to ${when} (the price now is not in it yet).`}`,
+      unsure: (d: string) => `The 15:30 price of ${d} could not be confirmed, so the day was judged by the clock at 16:30, with the last price that had come. Its close may still change.`,
+
+      listTitle: (from: string, to: string, whole: boolean) => `${whole ? "Signals of the last ten years" : "Past signals"} (daily bars, ${from} to ${to})`,
+      listNote:
+        "This count never sells at a loss, so every sale is a gain or 0% by construction. That does not mean the method works, so no win rate is shown. Prices are adjusted for later share splits and can differ from those seen on the day.",
+      cut: (from: string) => `Only the daily bars from ${from} on could be read. Whether anything bought before that is still unsold is not known.`,
+      buyRow: (sig: string, d: string, paid: string) => `Buy signal ${sig} → open of ${d} ¥${paid}`,
+      sellRow: (sig: string, d: string, price: string) => `Sell signal ${sig} → open of ${d} ¥${price}`,
+      heldRow: (when: string | null, now: string) => `Still held (${when ?? "now"} ¥${now})`,
+      sum: (pl: string, days: number, deepest: string) => `${pl}% · ${days} trading day${days === 1 ? "" : "s"} · ${deepest}`,
+      heldSum: (when: string | null, pl: string, since: string, deepest: string) => `${pl}% ${when === null ? "now" : `at ${when}`} · ${since} · ${deepest}`,
+      older: "Bought more than ten years ago.",
+      backRow: (d: string, close: string, pl: string) => `Back at the 25-day average on ${d}, still a loss (close ¥${close}, ${pl}%)`,
+      passedRow: (days: string[]) => `${days.length} signal${days.length === 1 ? "" : "s"} while held (${days.join(", ")}), not bought`,
+      refusedRow: (sig: string, d: string, open: string) => `The sell signal of ${sig} was not carried out: the open of ${d}, ¥${open}, was under the price paid`,
+      oddRow: (jump: string) =>
+        `* Contains a day on which the price jumped (${jump}: a fall of more than 45% or a rise of more than 80% from the day before). Whether it is a split not adjusted for or a real move cannot be told. The totals state it apart.`,
+      thinRow: "* On the day it was bought or sold there was no volume, or one single price all day. It may not have been possible to buy (or sell) at that price.",
+      more: (n: number) => `Show the other ${n}`,
+      less: "Show the newest three only",
+      totals: (when: string | null, n: number, sold: number, held: number, mean: string, deep: string, longest: number, passed: number): string[] => [
+        `${n} in all (${sold} sold · ${held} still held)`,
+        `${mean}% a trade${held > 0 ? ` (those still held at ${when ?? "the price now"})` : ""}`,
+        `Deepest unrealised loss on the way ${deep}%`,
+        `Longest held ${longest} trading day${longest === 1 ? "" : "s"}${held > 0 ? " (those still held included)" : ""}`,
+        ...(passed > 0 ? [`${passed} signal${passed === 1 ? "" : "s"} while held, not bought`] : []),
+      ],
+      totalsNote: "No costs, tax or dividends. Too few trades to be a guide to what comes. ",
+      thinTotals: (n: number, all: number) => `Of the ${all} above, ${n} may not have been possible to buy or sell (those marked *).`,
+      // (`alone`: there are no others, so no figures above it)
+      oddTotals: (when: string | null, n: number, sold: number, held: number, now: string | null, alone: boolean) => {
+        const what = `contain${n === 1 ? "s" : ""} a day on which the price jumped (${sold} sold · ${held} still held${now === null ? "" : `, ${when === null ? "now" : `at ${when}`} ${now}%`})`;
+        return alone
+          ? `Only ${n}, and ${n === 1 ? "it" : "each"} ${n === 1 ? what : what.replace("contain", "contains")}. It may be a share split not adjusted for, so no totals are given.`
+          : `${n} more ${what}. ${n === 1 ? "It is" : "They are"} not in the figures above.`;
+      },
+      // the day's own signal is no trade before the next open
+      pending: (d: string, gone: boolean, next: string | null) =>
+        `That of ${d} is counted as bought at ${next === null ? "the next trading day's open" : `the open of ${next}`}, and is listed here ${gone ? "once that day's bar is complete" : "after that"}.`,
+      noneYet: (from: string, to: string, other: boolean) =>
+        `No ${other ? "other " : ""}buy signal from ${from} to ${to}. On 420 Tokyo shares it came about once in three years a share.`,
+      studyTitle: "Does this method work? (a count on 420 Tokyo shares)",
+      study: [
+        "420 Tokyo shares, drawn by lot from the exchange's codes, were counted on daily bars from 2000 to 24 December 2026 with the same rule as this chart (these are not this share's figures).",
+        "Bought 2,192 times. 2,123 were sold (2,072 at a gain, 51 at exactly 0%); on 24 December 2026, 69 were still held (at that day's price −54.7% on average, the worst −99.5%).",
+        "With those still held at that day's price, 94.5% are at a gain and a trade makes +11.3%.",
+        "94.5% does not mean the method works. Counted on made-up series, the same shares' days in shuffled order, it was 94.6% (+5.2% a trade). The number is high because the rule never sells at a loss.",
+        "The gain a trade is larger than on the shuffled series, but that does not prove the method has any power. Companies that no longer exist, through bankruptcy for example, are missing, so it looks better than it was.",
+        "On the way, one trade in ten was deeper under water than −38.6%, the deepest −99.6% (by the days' lows).",
+        "Sold within 20 trading days: 60.4%; within a year: 93.7%; within five years: 96.3%. One was still unsold that day after 6,662 trading days, about 27 years.",
+        "Of the 1,705 bought by 2020, 32 (about 2%) were still unsold that day (about −69% on average).",
+        "45 trades containing a day on which the price jumped (a fall of more than 45% or a rise of more than 80% from the day before) were left out; 5 of them were still held that day, −58.5% on average.",
+        "No costs, tax or dividends. The future is not known.",
+      ],
+    },
     trendGuideNote: (pivot: number, minBars: number) =>
       "① ② ④ (automatic): drawn from the closed bars on screen. An up move when the highest high comes after the lowest low, a down move otherwise (one bar holding both is read as down; the later of two equal ones). " +
       `In a down move, ① runs from the highest high with the shallowest fall that keeps every swing high (higher than ${pivot} bars either side, confirmed ${pivot} bars later) down to the low under it — the line touching the swing that sticks up most. Bars that are not swings can stand above it. With no confirmed swing high between the top and the low (a straight fall), ① and ② are not drawn. ` +
@@ -415,7 +551,7 @@ export const en: Dict = {
       "Until that low is confirmed, a provisional line is drawn dotted: from ④ through a dip after it (a bar whose low is under the bar before it, with a later bar's low rising from it; its confirmation is not awaited), the dip with the shallowest rise from ④, so no dip is under the line. A close below it is marked \"④'s provisional line broken down\"; when a later dip changes it, the line and its mark change too. No provisional line while the price has not dipped since ④. " +
       "An up move is the same with highs and lows swapped. " +
       `③ is the blue band of "Horizontal zones ③". Not drawn with fewer than ${minBars} bars on screen; redrawn from the bars on screen when the chart is moved or moves on with a new closed bar, so ① changes when its start leaves the screen. ` +
-      "Judged on closed bars. Not measured on past data. Shown only: no signal or email uses it.",
+      "Judged on closed bars. Trading the breaks was counted once, on 1-hour bars (five pairs, gold and 12 stocks, December 2026): no form was shown to win. Shown only: no signal or email uses it.",
     trendGuideBreak: (n: string, up: boolean, counter = false, provisional = false) =>
       `${n}${counter ? (provisional ? "'s provisional line" : "'s line") : ""} broken ${up ? "up" : "down"}`,
     trendGuideExtreme: (low: boolean, price: string) => `④ ${low ? "low" : "high"} ${price}`,
@@ -916,7 +1052,7 @@ export const en: Dict = {
       `${name}'s ${tf} chart ${limited ? "has used today's Twelve Data reads (they come back at 9:00 JST)" : "could not be read again from Twelve Data"}, so its bars ${from ? `from ${from} JST` : "from now"} are made from Swissquote's prices (every few seconds). Prices are recorded only while ${ownChart ? "this pair's" : "a"} chart is open, so a time nobody had one open has no bars.`,
     // #389 (signal-alerts v53: the stock emails on every share's 1-hour chart)
     stockNote:
-      "A stock's bars and price are read from Yahoo Finance's public data (not an official API, so it may stop or refuse). There is no bid or ask: the last trade's price, every 5 seconds. Outside the regular session (New York 9:30-16:00 for US stocks, Tokyo 9:00-11:30 and 12:30-15:30 for Japanese ones) it does not move (no pre- or after-market). The timeframes are those Yahoo has (1, 2, 5, 15 and 30 minutes, 1 hour, daily, weekly, monthly), the 1-minute bars five days back, the 2- and 5-minute a month, the 15- and 30-minute 60 days. Japanese prices lag the market by about 15 minutes (measured on 2026-11-06). Signal marks and indicators are drawn, but none has been tested on stocks. Stock emails can be chosen under Settings → Email alerts → Stock MACD (the 1-hour chart of a stock Yahoo's search finds, every stock judged on its 1-hour chart; up to 50 stocks for all users together).",
+      "A stock's bars and price are read from Yahoo Finance's public data (not an official API, so it may stop or refuse). There is no bid or ask: the last trade's price, every 5 seconds. Outside the regular session (New York 9:30-16:00 for US stocks, Tokyo 9:00-11:30 and 12:30-15:30 for Japanese ones) it does not move (no pre- or after-market). The timeframes are those Yahoo has (1, 2, 5, 15 and 30 minutes, 1 hour, daily, weekly, monthly), the 1-minute bars five days back, the 2- and 5-minute a month, the 15- and 30-minute 60 days. Japanese prices lag the market by about 15 minutes (measured on 2026-11-06). Signal marks and indicators are drawn, but none has been shown to win on stocks (counted on past prices: \"25-day average −20%: line and signals\" on Tokyo shares' daily charts, and the breaks of \"Trend lines ① ② and ④ (automatic)\" on 12 stocks' 1-hour charts). Stock emails can be chosen under Settings → Email alerts → Stock MACD (the 1-hour chart of a stock Yahoo's search finds, every stock judged on its 1-hour chart; up to 50 stocks for all users together).",
     // #154
     twelveNote:
       "This pair is not on GMO Coin, so its bars are Twelve Data's (read again as each bar closes) and its moving price is Swissquote's public rate (the mid of bid and ask, every 5 seconds). It is a different source from Rakuten FX's, so prices can differ a little. The signal marks are drawn; Q-Trend's and ULTRA's can be emailed on the 1-hour, 4-hour and daily charts (not the GA-style or RSI + SAR signals), and no outcome record is kept. Twelve Data's free allowance (800 reads a day) is shared with gold, and each timeframe has a cap on the day's reads, reached first by the 1- and 5-minute charts. The 2, 3 and 4-minute bars are made of the 1-minute ones read from Twelve Data, the 10-minute of the 5-minute, the 30-minute of the 15-minute, the 2-hour of the hourly and the 8-hour of the 4-hour, and their reads and caps are those timeframes'. Past it, or while Twelve Data cannot be read, the bars go on from Swissquote's prices (the chart says so; the reads come back at 9:00 JST). Opening several of these pairs or timeframes within a minute can hit the reads' per-minute limit (five), and a chart may then take about a minute to appear.",

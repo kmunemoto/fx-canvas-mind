@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Check, LayoutGrid, LineChart, Radio } from "lucide-react";
 import PriceChart, { type FullscreenMenu } from "./PriceChart";
+import Dev25Panel from "./Dev25Panel";
 import { useLocale, useT } from "@/lib/i18n";
 import { isGoldPair, parseUtcCandleTime, priceDecimals, toPips } from "@/lib/candleTime";
 import { type ChartPrefs, getChartPrefs, setChartPrefs, useChartPrefs } from "@/lib/chartPrefs";
 import { maNeedsDeep } from "@/lib/emaLines";
 import { SWEEPX } from "@/lib/sweepCross";
 import { EMA_RETURN } from "@/lib/emaReturn";
+import { dev25Late, isDev25Chart, isDev25Share, tokyoDay } from "@/lib/dev25";
 import type { NumericCandle } from "@/lib/types";
 import {
   INTERVAL_STEP_MS,
@@ -26,14 +28,18 @@ import {
   intervalsFor,
   isLiveSymbol,
   isTwelveFx,
+  keepSeen,
+  lastSpan,
   ownFeed,
   searchStocks,
   tickLive,
+  tickSpan,
   unjudgedOf,
   withRead,
   type DowTf,
   type LiveBars,
   type LiveRead,
+  type Span,
   type Tick,
 } from "@/lib/liveChart";
 import { isStock, isStockQuery, learnStockName, matchListed, stockMarketOf, stockName, type StockHit } from "@/lib/stocks";
@@ -65,6 +71,10 @@ const AFTER_CLOSE_MS = 4_000;
 // an outage) or while no bar is forming (the market is shut): never every
 // few seconds for a whole weekend
 const RETRY_MS = 60_000;
+// docs §8.172: and this often while Yahoo's answer still has not the closing
+// price it was asked for (the function keeps the answer before while Yahoo
+// refuses)
+const ASK_AGAIN_MS = 5 * RETRY_MS;
 // #129: the Dow reading is asked for this often while it is on (the
 // function reads each timeframe again only once a newer bar has closed)
 const DOW_POLL_MS = 60_000;
@@ -227,6 +237,9 @@ const LiveChart = ({
   }, [liveKey]);
   const [read, setRead] = useState<LiveRead | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // docs §8.172: counted, so that a second failure of the same name is tried
+  // again too (the chart stopped asking after two in a row)
+  const [failures, setFailures] = useState(0);
   const [reopens, setReopens] = useState<string | null>(null);
   const [ticks, setTicks] = useState<Record<string, Tick>>({});
   // #153: the row's chosen pair kept in sight; #154: again once the prices
@@ -263,6 +276,7 @@ const LiveChart = ({
     } catch (err) {
       if (current.current.pair !== p || current.current.interval !== iv) return;
       setError(err instanceof Error ? err.message : "error");
+      setFailures((n) => n + 1);
       if (err instanceof LiveChartError) setReopens(err.reopens);
     }
   }, [loadBars, l, maMode]);
@@ -275,22 +289,39 @@ const LiveChart = ({
     void load(pair, interval);
   }, [pair, interval, load]);
 
+  const chartPrefs = useChartPrefs();
+  // docs §8.172: the 25-day-average method, where it is shown (`read` is the
+  // chart's before for a moment when another pair is chosen). A Tokyo share's
+  // day is judged for it once its 15:30 close is in Yahoo's answer — hours
+  // before the day's bar closes for the chart (09:00 the next morning) — so the
+  // function says when to ask again
+  const dev25Shown = indicatorsAllowed && !maMode && chartPrefs.overlays.dev25 && isDev25Chart(pair, interval);
+  const method = dev25Shown && read?.pair === pair && read.interval === interval ? read.dev25 : null;
+  const askAt = method?.ask_at ? Date.parse(method.ask_at) : null;
   useEffect(() => {
-    if (!read?.nextClose) return;
-    const due = Date.parse(read.nextClose) + AFTER_CLOSE_MS - Date.now();
-    // a close already past means no bar is forming (the market is shut):
-    // look again once a minute, not every few seconds
-    const wait = due <= 0 ? RETRY_MS : Math.min(Math.max(due, 5_000), 3_600_000);
+    if (!read?.nextClose && askAt === null) return;
+    const waitFor = (at: number) => {
+      const due = at - Date.now();
+      // a close already past means no bar is forming (the market is shut):
+      // look again once a minute, not every few seconds
+      return due <= 0 ? RETRY_MS : Math.min(Math.max(due, 5_000), 3_600_000);
+    };
+    const wait = Math.min(
+      ...(read?.nextClose ? [waitFor(Date.parse(read.nextClose) + AFTER_CLOSE_MS)] : []),
+      // (a time already past, while Yahoo's answer stays the one before: five
+      // minutes on, as the function asks for them itself)
+      ...(askAt !== null ? [askAt > Date.now() ? waitFor(askAt) : ASK_AGAIN_MS] : []),
+    );
     const id = window.setTimeout(() => void load(pair, interval), wait);
     return () => window.clearTimeout(id);
-  }, [read, pair, interval, load]);
+  }, [read, askAt, pair, interval, load]);
 
   // A read that failed is tried again, once a minute
   useEffect(() => {
     if (!error) return;
     const id = window.setTimeout(() => void load(pair, interval), RETRY_MS);
     return () => window.clearTimeout(id);
-  }, [error, pair, interval, load]);
+  }, [error, failures, pair, interval, load]);
 
   // The price, every few seconds while the page is on screen (#154: of the
   // pair on screen too, when the function reads it apart from the others)
@@ -350,24 +381,11 @@ const LiveChart = ({
     tickNow.current?.();
   }, [pair]);
 
-  // #147: back on screen after a bar closed, the bars again at once (the
-  // browser may have held the timer while the page was hidden)
-  useEffect(() => {
-    const onVisible = () => {
-      if (document.visibilityState !== "visible" || !read?.nextClose) return;
-      const due = Date.parse(read.nextClose) + AFTER_CLOSE_MS;
-      if (Date.now() >= due && Date.now() - Date.parse(read.at) > AFTER_CLOSE_MS) void load(pair, interval);
-    };
-    document.addEventListener("visibilitychange", onVisible);
-    return () => document.removeEventListener("visibilitychange", onVisible);
-  }, [read, pair, interval, load]);
-
   // #124: the closed bars before the chart's, for Zone Shift's 200-bar
   // average — read while it is on, again for another pair or timeframe or
   // when the chart has moved past them, and once more on the next read
   // after one failed (never in a loop). GMO's only: not joined to Twelve
   // Data's bars.
-  const chartPrefs = useChartPrefs();
   const overlays = chartPrefs.overlays;
   const zoneShiftOn = overlays.zoneShift;
   // #131: the Pro-style score reads the same history, #143: the EMA lines
@@ -560,22 +578,97 @@ const LiveChart = ({
     return last === open ? open : null;
   })();
   const tickMs = tick?.time ? Date.parse(tick.time) : tickAt;
+  // docs §8.172: Tokyo's prices come some fifteen minutes late, so when the
+  // market shuts at 15:30 the last ones are still to come: on the chart of the
+  // 25-day-average method the candle of a day not judged yet follows them to
+  // the close, and the price over the chart, the candle and the method's
+  // numbers stay one
+  const moves = tick !== null && (tick.open || (method !== null && tick.time !== null && tokyoDay(Date.parse(tick.time)) > (method.to ?? "")));
   // #147: the bars the prices have made on top of the read — the forming
   // bar's high and low kept, the next bar started as soon as its time comes
-  // (tickLive, withRead)
+  // (tickLive, withRead); and when the newest candle's price is from (null:
+  // it is the read's own)
   const chartKey = `${pair}|${interval}`;
-  const [live, setLive] = useState<{ key: string; bars: LiveBars } | null>(null);
+  // (docs §8.172: `ticked`, the highest and the lowest price the ticker brought of
+  // the forming bar; `rowAt`, how new the prices of the read under it are)
+  const [live, setLive] = useState<{ key: string; bars: LiveBars; pricedAt: number | null; ticked: Span | null; rowAt: number } | null>(null);
   useEffect(() => {
     if (!read) return;
-    setLive((prev) => ({ key: chartKey, bars: withRead(read.candles, formingOpen, prev && prev.key === chartKey ? prev.bars : null) }));
+    setLive((prev) => {
+      const mine = prev && prev.key === chartKey ? prev : null;
+      const got = withRead(read.candles, formingOpen, mine?.bars ?? null);
+      const own = got.candles === read.candles;
+      const was = mine?.bars ?? null;
+      const at = Date.parse(method?.priced_at ?? "");
+      // (no time, in an answer that calls no day today and lacks none: nothing was
+      // traded on the newest day it judged, or Yahoo named no time and the day after
+      // has no trade yet. Its last price is older than any of a day it has not judged)
+      const from = method && !method.today && !method.missing ? at || 0 : at;
+      const newer = (mine?.pricedAt ?? 0) > from;
+      // (an answer older than the one before it takes nothing back, if a day trades in
+      // it too or a price seen here is newer than its own)
+      const seen = (mine?.rowAt ?? 0) > from ? lastSpan(was) : mine?.ticked ?? null;
+      // (of a day that trades; or, older than those prices, it has the row of a new
+      // day from before its first one, and calls no day today)
+      const trades = method !== null && (method.today !== null || (newer && got.formingOpen !== null && tokyoDay(got.formingOpen) > (method.to ?? "")));
+      const bars = own && trades ? keepSeen(got, seen, newer ? was?.candles[was.candles.length - 1]?.close ?? null : null) : got;
+      return { key: chartKey, bars, pricedAt: !own || (newer && bars !== got) ? mine?.pricedAt ?? null : null, ticked: mine?.ticked ?? null, rowAt: Math.max(at || 0, mine?.rowAt ?? 0) };
+    });
     // formingOpen is the read's own
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [read]);
   useEffect(() => {
-    if (!tick || !tick.open || tickMs === null) return;
-    setLive((prev) => (prev && prev.key === chartKey ? { ...prev, bars: tickLive(prev.bars, tick.mid, tickMs, step, endOf) } : prev));
-  }, [tick, tickMs, chartKey, step, endOf]);
-  const shown: LiveBars | null = read ? (live && live.key === chartKey ? live.bars : { candles: read.candles, formingOpen }) : null;
+    if (!tick || !moves || tickMs === null) return;
+    setLive((prev) => {
+      if (!prev || prev.key !== chartKey) return prev;
+      const bars = tickLive(prev.bars, tick.mid, tickMs, step, endOf);
+      const taken = bars.candles[bars.candles.length - 1]?.close === tick.mid;
+      return { ...prev, bars, pricedAt: taken && tick.time ? tickMs : prev.pricedAt, ticked: tickSpan(prev.ticked, bars, tick.mid, tickMs) };
+    });
+  }, [tick, moves, tickMs, chartKey, step, endOf]);
+  // ... and when a price is of a day the answer has not got, or of the close it
+  // waits for, the bars are asked for at once, then once a minute, five times
+  // (after that at the time the function says, above)
+  const late = method && tick?.time ? dev25Late(method, Date.parse(tick.time)) : null;
+  useEffect(() => {
+    if (late === null) return;
+    let left = 5;
+    const ask = () => {
+      if (left-- > 0) void load(pair, interval);
+      else window.clearInterval(id);
+    };
+    const id = window.setInterval(ask, RETRY_MS);
+    ask();
+    return () => window.clearInterval(id);
+  }, [late, pair, interval, load]);
+  // #147: back on screen after a bar closed, the bars again at once (the
+  // browser may have held the timer while the page was hidden)
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState !== "visible" || !read) return;
+      const due = Math.min(
+        read.nextClose ? Date.parse(read.nextClose) + AFTER_CLOSE_MS : Infinity,
+        askAt ?? Infinity,
+        // docs §8.172: and while the day still trades, for the low it made
+        // meanwhile, or while a day is not whole or the answer is behind the
+        // prices: it may be whole, or have come up with them, by now
+        method?.today || method?.missing || late !== null ? Date.parse(read.at) + RETRY_MS : Infinity,
+      );
+      if (Date.now() >= due && Date.now() - Date.parse(read.at) > AFTER_CLOSE_MS) void load(pair, interval);
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [read, method, askAt, late, pair, interval, load]);
+  // (docs §8.172: but no candle of a day gone by that the function could not
+  // make whole. On the morning of a share split the prices seen of it here last
+  // evening, and the ticker's until the open, are of another size than the rows)
+  const refused = read && method?.missing && tokyoDay(Date.parse(read.at)) > method.missing ? method.missing : null;
+  const shown: LiveBars | null = useMemo(() => {
+    if (!read) return null;
+    const all = live && live.key === chartKey ? live.bars : { candles: read.candles, formingOpen };
+    if (refused === null) return all;
+    return { candles: all.candles.filter((c) => c.datetime.slice(0, 10) !== refused), formingOpen: all.formingOpen === Date.parse(refused) ? null : all.formingOpen };
+  }, [read, live, chartKey, formingOpen, refused]);
   const candles = shown?.candles ?? [];
   const d = priceDecimals(pair);
   const intervals = t.control.intervals as Record<string, string>;
@@ -1053,6 +1146,8 @@ const LiveChart = ({
         deepForMa={maDeep}
         maOnly={maMode}
         dow={maMode ? undefined : dowChart}
+        // docs §8.172: the owner's 25-day-average method, of Tokyo's shares
+        dev25={maMode || !isDev25Share(pair) ? undefined : isDev25Chart(pair, interval) ? read?.dev25 ?? null : "elsewhere"}
         indicatorsLocked={!indicatorsAllowed}
         onLockedIndicator={onLockedIndicator}
         fullscreenMenus={{ symbol: symbolMenu, interval: intervalMenu }}
@@ -1120,6 +1215,10 @@ const LiveChart = ({
               </p>
             )}
           </div>
+          {/* docs §8.172 */}
+          {dev25Shown && (
+            <Dev25Panel key={pair} dev25={read.dev25} candles={candles} pricedAt={live && live.key === chartKey ? live.pricedAt : null} />
+          )}
           {dowPanel}
           {/* #144: said under the chart, folded */}
           {view === "gainz" && (

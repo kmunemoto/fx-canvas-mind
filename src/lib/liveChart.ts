@@ -2,6 +2,7 @@ import { supabase } from "@/lib/supabase";
 import type { ChartSignalMark, NumericCandle } from "@/lib/types";
 import { parseUtcCandleTime, priceDecimals } from "@/lib/candleTime";
 import { JP_STOCKS, STOCK_INTERVALS, US_STOCKS, isStock, isStockSymbol, type StockHit } from "@/lib/stocks";
+import { isDev25Chart, normalizeDev25, type Dev25Read } from "@/lib/dev25";
 
 // #113: the live chart's two reads (supabase/functions/live-chart), as the
 // client accepts them. Anything malformed is dropped rather than drawn.
@@ -123,6 +124,10 @@ export interface LiveRead {
   recorded: boolean;
   // when the market reopens, while it may be shut
   reopens: string | null;
+  // docs §8.172: the owner's 25-day-average method on a Tokyo share's daily
+  // chart, counted on its days since 2000; null on every other chart, and
+  // where the function could not answer it
+  dev25: Dev25Read | null;
 }
 
 export interface Tick {
@@ -215,6 +220,7 @@ export const normalizeLiveRead = (value: unknown): LiveRead | null => {
     ticksFrom: typeof r.ticks_from === "string" ? r.ticks_from : null,
     recorded: r.recorded === true,
     reopens: typeof r.reopens === "string" ? r.reopens : null,
+    dev25: isDev25Chart(r.pair, r.interval) ? normalizeDev25(r.dev25) : null,
   };
 };
 
@@ -299,6 +305,38 @@ export const withRead = (candles: NumericCandle[], formingOpen: number | null, p
   if (!Number.isFinite(newest)) return base;
   const newer = prev.candles.filter((c) => parseUtcCandleTime(c.datetime) > newest);
   return newer.length === 0 ? base : { candles: [...candles, ...newer], formingOpen: prev.formingOpen };
+};
+
+// docs §8.172: a read can be older than the prices seen here: Yahoo's row may lag
+// behind its last price, and while it refuses the bars the function answers the
+// last ones it had. On the chart of the 25-day-average method the highest and
+// the lowest price seen of the day still trading stay, and its last one where it
+// is the newer (`close`): the deepest loss on the way would grow shallower
+// otherwise.
+// Seen: the prices the ticker brought of the bar that forms (`tickSpan`), not
+// what an earlier read had in its row: before a day's first price that may be
+// the day before's close, and the next read has it right
+export interface Span {
+  // when the bar opened (ms)
+  open: number;
+  high: number;
+  low: number;
+}
+// `live`: the bars with this price in them (tickLive)
+export const tickSpan = (was: Span | null, live: LiveBars, mid: number, tickMs: number): Span | null => {
+  const open = live.formingOpen;
+  if (open === null || !(tickMs >= open) || !(mid > 0)) return was;
+  return was?.open === open ? { open, high: Math.max(was.high, mid), low: Math.min(was.low, mid) } : { open, high: mid, low: mid };
+};
+export const lastSpan = (live: LiveBars | null): Span | null => {
+  const c = live?.candles[live.candles.length - 1];
+  return c ? { open: parseUtcCandleTime(c.datetime), high: c.high, low: c.low } : null;
+};
+export const keepSeen = (bars: LiveBars, seen: Span | null, close: number | null): LiveBars => {
+  const a = bars.candles[bars.candles.length - 1];
+  if (!a || !seen || parseUtcCandleTime(a.datetime) !== seen.open) return bars;
+  const kept = { ...a, high: Math.max(a.high, seen.high), low: Math.min(a.low, seen.low), close: close ?? a.close };
+  return { ...bars, candles: [...bars.candles.slice(0, -1), kept] };
 };
 
 export class LiveChartError extends Error {
