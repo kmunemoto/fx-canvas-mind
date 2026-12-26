@@ -358,7 +358,7 @@ const Landing = () => {
             <nav aria-label={t.lp.aria.footerNav} className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
               <Link to="/terms" className="hover:text-foreground transition-colors">{t.landing.terms}</Link>
               <Link to="/privacy" className="hover:text-foreground transition-colors">{t.landing.privacy}</Link>
-              <Link to="/legal" className="hover:text-foreground transition-colors">{t.landing.tokushoho}</Link>
+              <Link to="/tokushoho" className="hover:text-foreground transition-colors">{t.landing.tokushoho}</Link>
               <Link to="/contact" className="hover:text-foreground transition-colors">{t.landing.contact}</Link>
             </nav>
           </div>

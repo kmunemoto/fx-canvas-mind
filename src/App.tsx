@@ -1,5 +1,6 @@
+import { useLayoutEffect } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Route, Routes, useLocation, useNavigationType } from "react-router-dom";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -19,6 +20,18 @@ import NotFound from "./pages/NotFound.tsx";
 import { Loader2 } from "lucide-react";
 
 const queryClient = new QueryClient();
+
+// A pressed link opens its page from the top: the browser kept the last page's
+// place, so a link at the foot of the top page opened the next one at its foot.
+// Back and forward ("POP") keep theirs.
+const FromTheTop = () => {
+  const { pathname } = useLocation();
+  const how = useNavigationType();
+  useLayoutEffect(() => {
+    if (how !== "POP") window.scrollTo(0, 0);
+  }, [pathname, how]);
+  return null;
+};
 
 const AppRoutes = () => {
   const { user, loading } = useAuth();
@@ -55,6 +68,7 @@ const App = () => (
           <Sonner />
           <AuthProvider>
             <BrowserRouter>
+              <FromTheTop />
               <AppRoutes />
             </BrowserRouter>
           </AuthProvider>
