@@ -149,14 +149,16 @@ const daysOf = (candles: ReadonlyArray<{ datetime: string }>): { days: string[];
 };
 
 // At the chart's newest candle; where that one is of a day the answer cannot
-// speak of yet, at the answer's own newest price
+// speak of yet, at the answer's own newest price. (An order that is due is
+// carried out at the next day's open: at a price of that day the count would no
+// longer stand as the answer says)
 export const dev25Now = (r: Dev25Read, candles: ReadonlyArray<Dev25Candle>): Dev25Now => {
   const { days, before } = daysOf(candles.slice(-5));
   const last = candles[candles.length - 1];
   const lastDay = days[days.length - 1] ?? "";
   const dayBefore = before[before.length - 1] ?? null;
   const own = { day: r.today ?? r.to ?? r.from, price: r.price, low: r.price };
-  const known = lastDay >= own.day && !beyond(r, lastDay) && (r.today === null || lastDay === r.today) && (r.to === null || lastDay <= r.to || dayBefore === null || dayBefore <= r.to);
+  const known = lastDay >= own.day && !beyond(r, lastDay) && (r.today === null || lastDay === r.today) && (r.to === null || lastDay <= r.to || (r.order === null && (dayBefore === null || dayBefore <= r.to)));
   const at = known && last ? { day: lastDay, price: last.close, low: last.low } : own;
   const judged = r.to !== null && at.day <= r.to;
   const { mean, odd } = meanOf(r, at.day, at.price, null);

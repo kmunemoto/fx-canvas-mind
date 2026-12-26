@@ -437,12 +437,20 @@ describe("what the browser works out of it, at the price the chart shows", () =>
     expect(gapOf(flatNow.gap!)).toBe("20.0");
     let under = 0;
     let over = 0;
-    for (let seed = 1; seed <= 40; seed++) {
+    let due = 0;
+    for (let seed = 1; seed <= 50; seed++) {
       const all = walk(seed, 500);
       for (let n = 40; n < all.length; n += 7) {
         const days = all.slice(0, n);
         const d = all[n];
-        const now = dev25Now(answer(days), candles([...days, d]));
+        const r = answer(days);
+        const now = dev25Now(r, candles([...days, d]));
+        if (r.order) {
+          // (that day's open carries the order out: until the answer says so, the numbers are of the close that gave it)
+          expect(now).toMatchObject({ day: days[n - 1].day, price: days[n - 1].close, judged: true, behind: true });
+          due++;
+          continue;
+        }
         expect(now).toMatchObject({ day: d.day, price: d.close, judged: false });
         if (now.odd) continue;
         // the day trading at that price, against the same day judged at it
@@ -457,6 +465,7 @@ describe("what the browser works out of it, at the price the chart shows", () =>
     }
     expect(under).toBeGreaterThan(100);
     expect(over).toBeGreaterThan(1000);
+    expect(due).toBeGreaterThan(20);
   });
 
   it("speaks of the chart's newest candle, and of its own newest price where that candle is of a day it cannot know", () => {

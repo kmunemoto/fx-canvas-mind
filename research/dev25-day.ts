@@ -46,7 +46,8 @@ for (const [n, at] of times.entries()) {
     tables.set(table, m.set(k, (m.get(k) ?? 0) + 1));
   };
   const looked: string[] = [];
-  const queue = [...(shares ?? codes)];
+  // (the known shares first at every time: a refusal at the first one is not to leave them out of the rest)
+  const queue = [...new Set([...LISTED, ...(shares ?? codes)])];
   const one = async (symbol: string) => {
     const nowMs = Date.now();
     const long = await ask(yahooDaysUrl(symbol, nowMs));
@@ -114,7 +115,8 @@ for (const [n, at] of times.entries()) {
       await one(s).catch((e) => count("not read", e instanceof Error ? e.name : "an error"));
     }
   }));
-  shares ??= looked;
+  // (as many as were asked for, or the next time looks for them again)
+  if (looked.length >= most) shares ??= looked;
   console.log(`==== ${today} ${clock(began)} in Japan: ${looked.length} shares`);
   for (const [table, m] of tables) console.log(`${table}: ${[...m].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([k, v]) => `${v} ${k}`).join("; ")}`);
 }

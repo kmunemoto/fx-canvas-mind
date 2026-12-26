@@ -29,14 +29,17 @@ import {
   isLiveSymbol,
   isTwelveFx,
   keepSeen,
+  lastSpan,
   ownFeed,
   searchStocks,
   tickLive,
+  tickSpan,
   unjudgedOf,
   withRead,
   type DowTf,
   type LiveBars,
   type LiveRead,
+  type Span,
   type Tick,
 } from "@/lib/liveChart";
 import { isStock, isStockQuery, learnStockName, matchListed, stockMarketOf, stockName, type StockHit } from "@/lib/stocks";
@@ -386,8 +389,9 @@ const LiveChart = ({
       const due = Math.min(
         read.nextClose ? Date.parse(read.nextClose) + AFTER_CLOSE_MS : Infinity,
         askAt ?? Infinity,
-        // docs §8.172: and while the day still trades, for the low it made meanwhile
-        method?.today ? Date.parse(read.at) + RETRY_MS : Infinity,
+        // docs §8.172: and while the day still trades, for the low it made
+        // meanwhile, or while a day is not whole: it may be by now
+        method?.today || method?.missing ? Date.parse(read.at) + RETRY_MS : Infinity,
       );
       if (Date.now() >= due && Date.now() - Date.parse(read.at) > AFTER_CLOSE_MS) void load(pair, interval);
     };
@@ -603,16 +607,22 @@ const LiveChart = ({
   // (tickLive, withRead); and when the newest candle's price is from (null:
   // it is the read's own)
   const chartKey = `${pair}|${interval}`;
-  const [live, setLive] = useState<{ key: string; bars: LiveBars; pricedAt: number | null } | null>(null);
+  // (docs §8.172: `ticked`, the highest and the lowest price the ticker brought of
+  // the forming bar; `rowAt`, how new the prices of the read under it are)
+  const [live, setLive] = useState<{ key: string; bars: LiveBars; pricedAt: number | null; ticked: Span | null; rowAt: number } | null>(null);
   useEffect(() => {
     if (!read) return;
     setLive((prev) => {
       const mine = prev && prev.key === chartKey ? prev : null;
       const got = withRead(read.candles, formingOpen, mine?.bars ?? null);
       const own = got.candles === read.candles;
-      const newer = (mine?.pricedAt ?? 0) > Date.parse(method?.priced_at ?? "");
-      const bars = own && method?.today ? keepSeen(got, mine?.bars ?? null, newer) : got;
-      return { key: chartKey, bars, pricedAt: !own || (newer && bars !== got) ? mine?.pricedAt ?? null : null };
+      const was = mine?.bars ?? null;
+      const at = Date.parse(method?.priced_at ?? "");
+      const newer = (mine?.pricedAt ?? 0) > at;
+      // (an answer older than the one before it takes nothing back at all)
+      const seen = (mine?.rowAt ?? 0) > at ? lastSpan(was) : mine?.ticked ?? null;
+      const bars = own && method?.today ? keepSeen(got, seen, newer ? was?.candles[was.candles.length - 1]?.close ?? null : null) : got;
+      return { key: chartKey, bars, pricedAt: !own || (newer && bars !== got) ? mine?.pricedAt ?? null : null, ticked: mine?.ticked ?? null, rowAt: Math.max(at || 0, mine?.rowAt ?? 0) };
     });
     // formingOpen is the read's own
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -623,7 +633,7 @@ const LiveChart = ({
       if (!prev || prev.key !== chartKey) return prev;
       const bars = tickLive(prev.bars, tick.mid, tickMs, step, endOf);
       const taken = bars.candles[bars.candles.length - 1]?.close === tick.mid;
-      return { ...prev, bars, pricedAt: taken && tick.time ? tickMs : prev.pricedAt };
+      return { ...prev, bars, pricedAt: taken && tick.time ? tickMs : prev.pricedAt, ticked: tickSpan(prev.ticked, bars, tick.mid, tickMs) };
     });
   }, [tick, moves, tickMs, chartKey, step, endOf]);
   // ... and when a price is of a day the answer has not got, or of the close it

@@ -504,9 +504,9 @@ export const ja = {
           `${when ?? "いま"}の ${now}円は、買いの線 ${line}円以下です。${d} の終値も線以下なら、買いの合図になります。取引が終わってから判定します（15:50ごろ。引けで値段が付かなかった時は 16:30ごろ）。`,
         waiting: (when: string | null, now: string, line: string) =>
           `${when ?? "いま"}の ${now}円は買いの線 ${line}円以下ですが、買いの合図ではありません。合図は、前の日の終値が線より上で、その日の終値が線以下になった日だけに出ます。`,
-        // (`next`: the day whose open carries it out, where that day is there already and only its bar is not whole)
-        bought: (d: string, close: string, avg: string, under: string, next: string | null) =>
-          `${d} の終値で、買いの合図が出ました。終値 ${close}円は、25日平均 ${avg}円の${under}%下です。この計算では、${next === null ? "次の営業日の始値で買います" : `${next} の始値で買ったことになります`}。買うことをすすめるものではありません。`,
+        // (`gone`: the open that carries it out has gone by, only its bar is not here yet; `next`: that day, where it is known)
+        bought: (d: string, close: string, avg: string, under: string, gone: boolean, next: string | null) =>
+          `${d} の終値で、買いの合図が出ました。終値 ${close}円は、25日平均 ${avg}円の${under}%下です。この計算では、${next === null ? "次の営業日" : `${next} `}の始値で${gone ? "買ったことになります" : "買います"}。買うことをすすめるものではありません。`,
         boughtOdd: (d: string, jump: string) =>
           `${d} の終値は買いの線以下ですが、計算に使う25日の間に、値段が大きく飛んだ日（${jump}）があります。株式分割などの直し漏れかもしれないので、買いの合図とは見ないでください。`,
         fell: (move: string) => `この日は、前の日から ${move}% 動いています。株式分割の直し漏れのこともあるので、分割の知らせがないか確かめてください。`,
@@ -519,8 +519,8 @@ export const ja = {
         maybeSell: (when: string | null, now: string, avg: string, d: string) =>
           `${when ?? "いま"}の ${now}円は、25日平均（${when === null ? "いま" : "この時"} ${avg}円）以上で、買った値段以上です。${d} の終値もそうなら、売りの合図になります。取引が終わってから判定します（15:50ごろ。引けで値段が付かなかった時は 16:30ごろ）。`,
         heldUnder: (when: string | null, line: string) => `${when ?? "いまの値段"}は買いの線（${line}円）以下ですが、もう持っている計算なので、買い足しません。`,
-        selling: (d: string, close: string, avg: string, paid: string, next: string | null) =>
-          `${d} の終値で、売りの合図が出ました。終値 ${close}円は、25日平均 ${avg}円以上で、買った値段（計算）${paid}円以上です。この計算では、${next === null ? "次の営業日の始値で売ります。その始値が買った値段より下なら" : `${next} の始値で売ったことになります。その始値が買った値段より下だった時は`}、売らずに持ち続けます。`,
+        selling: (d: string, close: string, avg: string, paid: string, gone: boolean, next: string | null) =>
+          `${d} の終値で、売りの合図が出ました。終値 ${close}円は、25日平均 ${avg}円以上で、買った値段（計算）${paid}円以上です。この計算では、${next === null ? "次の営業日" : `${next} `}の始値で${gone ? "売ったことになります。その始値が買った値段より下だった時は" : "売ります。その始値が買った値段より下なら"}、売らずに持ち続けます。`,
         soldToday: (d: string, price: string, pl: string, days: number) => `${d} の始値 ${price}円で売った計算です（${pl}%、${days}営業日）。`,
         keptToday: (sig: string, d: string, open: string) => `${sig} に売りの合図が出ましたが、${d} の始値 ${open}円が買った値段より下だったので、売りませんでした。`,
         odd: (jump: string | null) =>
@@ -567,8 +567,8 @@ export const ja = {
           : `ほかに、値段が大きく飛んだ日を含む ${n}回があります${how}。上の数字には入れていません。`;
       },
       // the day's own signal is no trade before the next open
-      pending: (d: string, next: string | null) =>
-        `${d} の分は、${next === null ? "次の営業日の始値で買ったとして、そのあと" : `${next} の始値で買ったとして、その日の日足がそろってから`}この一覧に入ります。`,
+      pending: (d: string, gone: boolean, next: string | null) =>
+        `${d} の分は、${next === null ? "次の営業日" : `${next} `}の始値で買ったとして、${gone ? "その日の日足がそろってから" : "そのあと"}この一覧に入ります。`,
       noneYet: (from: string, to: string, other: boolean) =>
         `${from}〜${to} の間に、${other ? "ほかの" : ""}買いの合図は1回も出ていません。東証の420銘柄で数えた時は、1銘柄で3年に1回ほどでした。`,
       studyTitle: "この方法は当たるのか（東証の420銘柄で数えた結果）",

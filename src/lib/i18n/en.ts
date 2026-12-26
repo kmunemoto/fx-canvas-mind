@@ -462,8 +462,8 @@ export const en: Dict = {
           `${when === null ? "The price now" : upper(when)}, ¥${now}, is at or under the buy line, ¥${line}. If the close of ${d} is too, it is a buy signal. It is judged after the session ends (about 15:50 JST, or about 16:30 when there is no trade at the close).`,
         waiting: (when: string | null, now: string, line: string) =>
           `${when === null ? "The price now" : upper(when)}, ¥${now}, is at or under the buy line, ¥${line}, but that is not a buy signal: one comes only on the day the close goes from over the line to at or under it.`,
-        bought: (d: string, close: string, avg: string, under: string, next: string | null) =>
-          `A buy signal came at the close of ${d}: ¥${close}, ${under}% under the 25-day average, ¥${avg}. This count buys at ${next === null ? "the next trading day's open" : `the open of ${next}`}. It is not advice to buy.`,
+        bought: (d: string, close: string, avg: string, under: string, gone: boolean, next: string | null) =>
+          `A buy signal came at the close of ${d}: ¥${close}, ${under}% under the 25-day average, ¥${avg}. This count ${gone ? "has it bought" : "buys"} at ${next === null ? "the next trading day's open" : `the open of ${next}`}. It is not advice to buy.`,
         boughtOdd: (d: string, jump: string) =>
           `The close of ${d} is at or under the buy line, but on one of the 25 days it is worked out from (${jump}) the price jumped. It may be a share split not adjusted for, so do not take it for a buy signal.`,
         // (after the sentence before it, on its line)
@@ -477,8 +477,8 @@ export const en: Dict = {
         maybeSell: (when: string | null, now: string, avg: string, d: string) =>
           `${when === null ? "The price now" : upper(when)}, ¥${now}, is at or over both the 25-day average (${when === null ? "now" : "then"} ¥${avg}) and the price paid. If the close of ${d} is too, it is a sell signal. It is judged after the session ends (about 15:50 JST, or about 16:30 when there is no trade at the close).`,
         heldUnder: (when: string | null, line: string) => `${when === null ? "The price" : upper(when)} is at or under the buy line (¥${line}), but this count already holds the share, so nothing is added.`,
-        selling: (d: string, close: string, avg: string, paid: string, next: string | null) =>
-          `A sell signal came at the close of ${d}: ¥${close}, at or over both the 25-day average, ¥${avg}, and the price paid in this count, ¥${paid}. This count sells at ${next === null ? "the next trading day's open" : `the open of ${next}`}; if that open is under the price paid, it holds on.`,
+        selling: (d: string, close: string, avg: string, paid: string, gone: boolean, next: string | null) =>
+          `A sell signal came at the close of ${d}: ¥${close}, at or over both the 25-day average, ¥${avg}, and the price paid in this count, ¥${paid}. This count ${gone ? "has it sold" : "sells"} at ${next === null ? "the next trading day's open" : `the open of ${next}`}; if that open ${gone ? "was" : "is"} under the price paid, it holds on.`,
         soldToday: (d: string, price: string, pl: string, days: number) => `Sold in this count at the open of ${d}, ¥${price} (${pl}%, ${days} trading day${days === 1 ? "" : "s"}).`,
         keptToday: (sig: string, d: string, open: string) => `A sell signal came on ${sig}, but the open of ${d}, ¥${open}, was under the price paid, so it was not sold.`,
         odd: (jump: string | null) =>
@@ -525,8 +525,8 @@ export const en: Dict = {
           : `${n} more ${what}. ${n === 1 ? "It is" : "They are"} not in the figures above.`;
       },
       // the day's own signal is no trade before the next open
-      pending: (d: string, next: string | null) =>
-        `That of ${d} is counted as bought at ${next === null ? "the next trading day's open, and is listed here after that" : `the open of ${next}, and is listed here once that day's bar is complete`}.`,
+      pending: (d: string, gone: boolean, next: string | null) =>
+        `That of ${d} is counted as bought at ${next === null ? "the next trading day's open" : `the open of ${next}`}, and is listed here ${gone ? "once that day's bar is complete" : "after that"}.`,
       noneYet: (from: string, to: string, other: boolean) =>
         `No ${other ? "other " : ""}buy signal from ${from} to ${to}. On 420 Tokyo shares it came about once in three years a share.`,
       studyTitle: "Does this method work? (a count on 420 Tokyo shares)",

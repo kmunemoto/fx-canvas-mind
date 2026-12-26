@@ -524,21 +524,23 @@ const PriceChart = ({
     return () => observer.disconnect();
   }, [boxEl]);
   // (as it is without the crosshair: no mark moves while a candle is read. A
-  // new legend's first size is taken all the same — a phone turned on its side
-  // with the crosshair on — and its own once the crosshair is gone)
+  // new legend's first size is taken all the same, and the one it has in a chart
+  // of another width — a phone turned with the crosshair on — and its own once
+  // the crosshair is gone)
   const calm = hover === null;
-  const legendOf = useRef<HTMLDivElement | null>(null);
+  const legendOf = useRef<{ el: HTMLDivElement; chartW: number } | null>(null);
+  const measuredW = measured?.w ?? 0;
   useEffect(() => {
     if (!legendEl || typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(() => {
-      if (reading.current && legendOf.current === legendEl) return;
-      legendOf.current = legendEl;
+      if (reading.current && legendOf.current?.el === legendEl && legendOf.current.chartW === measuredW) return;
+      legendOf.current = { el: legendEl, chartW: measuredW };
       const now = { left: legendEl.offsetLeft, top: legendEl.offsetTop, w: legendEl.offsetWidth, h: legendEl.offsetHeight };
       setLegendBox((was) => (was && was.left === now.left && was.top === now.top && was.w === now.w && was.h === now.h ? was : now));
     });
     observer.observe(legendEl);
     return () => observer.disconnect();
-  }, [legendEl, calm]);
+  }, [legendEl, calm, measuredW]);
 
   // #160: another pair has its own drawings, and its own undo
   const lastPair = useRef(pair);
@@ -2254,8 +2256,11 @@ const PriceChart = ({
               <span className="text-[11px] text-muted-foreground font-mono" data-testid="chart-zoom-count">{t.chart.zoomShown(count, n)}</span>
             )}
             <div className="font-mono min-h-[1.5rem] basis-full [@media(min-width:640px)]:basis-auto" data-testid="chart-fullscreen-price">
+              {/* (docs §8.172: with the 25-day method drawn, a line as high as
+                  the price's: a lower header would make the drawing higher, and
+                  a mere tap would then put the method's marks elsewhere) */}
               {hovered ? (
-                <span className="text-xs text-muted-foreground">
+                <span className={`text-xs text-muted-foreground${dev ? " leading-7" : ""}`}>
                   {t.chart.ohlc(hovered.open.toFixed(decimals), hovered.high.toFixed(decimals), hovered.low.toFixed(decimals), hovered.close.toFixed(decimals))}
                 </span>
               ) : last ? (
@@ -2890,7 +2895,8 @@ const PriceChart = ({
         lowY: y(candles[m.i].low),
       };
     });
-    const names: Array<{ key: string; text: string; x: number; y: number; w: number }> = [];
+    type Anchor = "start" | "end";
+    const names: Array<{ key: string; text: string; x: number; y: number; anchor: Anchor }> = [];
     // (each mark's place, and its beak from the candle to its near edge)
     const spots = new Map<string, { left: number; top: number; beak: string }>();
     if (!dev) return { devLabels: labels, devSpots: spots, devNames: names };
@@ -2942,10 +2948,12 @@ const PriceChart = ({
       spots.set(l.key, { left: box.left, top: box.top, beak: `${cx},${tip} ${foot - 3 * fs},${base} ${foot + 3 * fs},${base}` });
     }
 
-    // the names, each beside its line or up to two rows farther from it, where
-    // none of the method's other lines runs as near as its own: all have one
-    // colour, and a name is read as the nearest one's. There at the first place
-    // clear of the labels, else where it covers least — but the mean's and the
+    // the names, each beside its line or up to two rows farther from it: all of
+    // the method's lines have one colour, and a name is read as the nearest
+    // one's. First a place clear of the labels where its own is the nearest by
+    // far (another that runs along under the whole of it is nearer to the eye
+    // than its own at one corner), then one where none runs as near as its own:
+    // the first clear one, else where it covers least — but the mean's and the
     // price paid are left out (the legend has both) where not most of them would
     // be clear: a price with a figure hidden reads as another
     const pieces = (values: ReadonlyArray<number | null>): LabelBox[] => values.flatMap((v, i) => {
@@ -2966,23 +2974,31 @@ const PriceChart = ({
     ];
     const rise = devFsz * 0.85;
     const row = devFsz * 1.1 + 2 * fs;
-    const put = (key: string, text: string, at: Array<[left: number, base: number]>, always = false): boolean => {
+    // (`anchor`: a word may be shorter than the room kept for it, in English by a
+    // third: one before its line, or moved in from the right edge, stands at the
+    // end of it. `how`: "always" is drawn wherever it goes; one at the "edge" has
+    // an arrow, no line of its own there)
+    type NameAt = [left: number, base: number, anchor?: Anchor];
+    const put = (key: string, text: string, at: NameAt[], how: "always" | "edge" | null = null): boolean => {
       const w = spikeW(text, devFsz);
-      const all = at.map(([left, base]): LabelBox => ({
+      const all = at.map(([left, base, anchor = "start"]): LabelBox & { anchor: Anchor } => ({
         left: Math.max(xMin, Math.min(xMax - w, left)),
         top: Math.max(plotTop, Math.min(plotBottom - 2 * fs - rise, base - rise)),
         w,
         h: devFsz * 1.1,
+        anchor: left > xMax - w ? "end" : anchor,
       }));
       const near = (place: LabelBox, mine: boolean) => {
         let least = Infinity;
         for (const l of lines) if ((l.key === key) === mine) for (const piece of l.at) least = Math.min(least, apart(place, piece));
         return least;
       };
-      const box = clearest(all, boxes, (place) => near(place, false) >= Math.max(4 * fs, near(place, true))) ?? (always ? clearest(all, boxes) : null);
-      if (!box || (!always && covered(box, boxes) > 0.3 * box.w * box.h)) return false;
-      boxes.push({ ...box, weight: 10 });
-      names.push({ key, text, x: box.left, y: box.top + rise, w });
+      const nearest = (by: (own: number) => number) => (how === "edge" ? null : clearest(all, boxes, (place) => near(place, false) >= by(near(place, true))));
+      const byFar = nearest((own) => own + 1.5 * row);
+      const box = byFar && covered(byFar, boxes) === 0 ? byFar : nearest((own) => Math.max(4 * fs, own)) ?? (how ? clearest(all, boxes) : null);
+      if (!box || (!how && covered(box, boxes) > 0.3 * box.w * box.h)) return false;
+      boxes.push({ left: box.left, top: box.top, w, h: box.h, weight: 10 });
+      names.push({ key, text, x: box.anchor === "end" ? box.left + w : box.left, y: box.top + rise, anchor: box.anchor });
       return true;
     };
     // from the line's right end back along it, over it or under it where it
@@ -3027,8 +3043,8 @@ const PriceChart = ({
       const up = line > geometry.max;
       const text = `${up ? "↑" : "↓"} ${t.chart.dev25.line}`;
       const w = spikeW(text, devFsz);
-      put("line", text, [0, 1, 2, 3, 4, 5].map((k) => [xMax - w - k * w * 0.7, up ? plotTop + devFsz : plotBottom - 2 * fs]), true);
-    } else if (line !== null) put("line", t.chart.dev25.line, along(dev.line, end, spikeW(t.chart.dev25.line, devFsz), candles[end].close < line), true);
+      put("line", text, [0, 1, 2, 3, 4, 5].map((k) => [xMax - w - k * w * 0.7, up ? plotTop + devFsz : plotBottom - 2 * fs]), "edge");
+    } else if (line !== null) put("line", t.chart.dev25.line, along(dev.line, end, spikeW(t.chart.dev25.line, devFsz), candles[end].close < line), "always");
     const last = lastOf(dev.mean);
     const mean = dev.mean[last] ?? null;
     if (mean !== null) put("mean", t.chart.dev25.meanName, along(dev.mean, last, spikeW(t.chart.dev25.meanName, devFsz), candles[last].close <= mean));
@@ -3038,14 +3054,14 @@ const PriceChart = ({
       const [over, under] = [y(p.price) - 4 * fs, y(p.price) + devFsz + 3 * fs];
       const placed = (text: string) => {
         const w = spikeW(text, devFsz);
-        const at: Array<[number, number]> = [];
+        const at: NameAt[] = [];
         for (let k = left; k === left || k + w <= right; k += w * 0.35) at.push([k, over], [k, under]);
-        // (else past its ends, or farther from it)
-        const beside = [left - w - 4 * fs, ...(p.open ? [] : [right + 4 * fs])].filter((k) => k >= xMin && k + w <= xMax);
-        at.push(...beside.map((k): [number, number] => [k, y(p.price) + devFsz * 0.35]));
-        for (const far of [row, 2 * row]) {
-          for (const k of [left, ...beside]) at.push([k, over - far], [k, under + far]);
-        }
+        // (else past its ends, at its own height; or farther from it, straight over or under it)
+        const level = y(p.price) + devFsz * 0.35;
+        const [before, after] = [left - w - 4 * fs, right + 4 * fs];
+        if (before >= xMin) at.push([before, level, "end"]);
+        if (!p.open && after + w <= xMax) at.push([after, level]);
+        for (const far of [row, 2 * row]) at.push([left, over - far], [left, under + far]);
         return put(`paid-${p.from}`, text, at);
       };
       // (in a word where the whole of it has no place)
@@ -5171,7 +5187,7 @@ const PriceChart = ({
             {devLabels.map((l) => <polygon key={`beak-${l.key}`} points={devSpots.get(l.key)!.beak} fill={devColor} />)}
             {devNames.map((d) => (
               <text
-                key={d.key} x={d.x} y={d.y} fontSize={devFsz} fontWeight="700" fill={devColor}
+                key={d.key} x={d.x} y={d.y} textAnchor={d.anchor} fontSize={devFsz} fontWeight="700" fill={devColor}
                 stroke="hsl(var(--background))" strokeWidth={2.5 * fs} strokeLinejoin="round" paintOrder="stroke" data-testid={`chart-dev25-name-${d.key}`}
               >
                 {d.text}
