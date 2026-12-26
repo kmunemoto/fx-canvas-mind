@@ -372,14 +372,14 @@ describe("the 25-day-average method on the chart (PriceChart)", () => {
       expect(seen.paid).toBeGreaterThan(30);
     }, 120_000);
 
-    // a made-up share a day to nine after its last signal, with the method alone on the chart: its price paid beside the
-    // line. The dashed lines drawn, and the names with how far each is from a height
-    const fresh = (seed: number, shown: number, locale: "ja" | "en" = "ja") => {
+    // a made-up share a day to nine after its last signal (or `whole`), with the method alone on the chart: its price paid
+    // beside the line. The dashed lines drawn, and the names with how far each is from a height
+    const fresh = (seed: number, shown: number, locale: "ja" | "en" = "ja", whole: Dev25Day[] | null = null) => {
       setChartPrefs({ overlays: { ...getChartPrefs().overlays, ...Object.fromEntries(Object.keys(getChartPrefs().overlays).map((k) => [k, k === "dev25"])) } });
       legendAt(4, 4, 239, 45);
       const all = walk(seed, 400);
       const { trades } = answer(all);
-      const days = all.slice(0, all.findIndex((d) => d.day === trades[trades.length - 1].signal.day) + 2 + (seed % 9));
+      const days = whole ?? all.slice(0, all.findIndex((d) => d.day === trades[trades.length - 1].signal.day) + 2 + (seed % 9));
       const ui = render(chartOf(days, answer(days), shown), locale);
       const num = (el: Element, k: string) => Number(el.getAttribute(k));
       const dashed = [...ui.container.querySelectorAll('[data-testid="chart-dev25-paid"]')].map((l) => ({ from: num(l, "x1"), to: num(l, "x2"), y: num(l, "y1") }));
@@ -391,7 +391,9 @@ describe("the 25-day-average method on the chart (PriceChart)", () => {
       const runs = (id: string) => (ui.container.querySelector(`[data-testid="${id}"]`)?.getAttribute("d") ?? "").split("M").filter(Boolean).map((m) => m.split("L").map((q) => q.trim().split(",").map(Number)));
       // (the height of a drawn line at `x`, where it has one)
       const at = (id: string, x: number) => runs(id).flatMap((run) => run.slice(1).flatMap((b, i) => (run[i][0] <= x && x <= b[0] ? [run[i][1] + ((b[1] - run[i][1]) * (x - run[i][0])) / (b[0] - run[i][0])] : [])));
-      return { ui, dashed, names, at };
+      // (the last candle a line is drawn to)
+      const last = (id: string) => Math.max(...runs(id).flat().map(([x]) => x));
+      return { ui, dashed, names, at, last };
     };
 
     it("no name of the line or the mean stands along the dashed line of the price paid while its own runs elsewhere: it would be read as that one's", () => {
@@ -409,6 +411,28 @@ describe("the 25-day-average method on the chart (PriceChart)", () => {
         ui.unmount();
       }
       expect(wrong).toEqual([]);
+    }, 60_000);
+
+    it("the name of the line, and the mean's, stand by the newest end of their line, though another line is not far from there", () => {
+      const away: string[] = [];
+      const by = (kind: "line" | "mean", { names, at, last }: Pick<ReturnType<typeof fresh>, "names" | "at" | "last">, what: string) => {
+        const [id, q] = [`chart-dev25-${kind}`, names.find((o) => o.kind === kind)!];
+        const xs = Array.from({ length: 21 }, (_, i) => q.left + ((q.right - q.left) * i) / 20);
+        const own = Math.min(...xs.flatMap((x) => at(id, x).map(q.off)));
+        if (!(own <= 8) || last(id) - q.right > 50) away.push(`${what} ${q.text}: ${own.toFixed(1)} off its line, ${(last(id) - q.right).toFixed(0)} back`);
+      };
+      // (each has a clear place under or over the newest candles, and another of the method's lines within three rows of it)
+      for (const [seed, shown] of [[4, 30], [12, 30], [14, 30], [23, 60], [26, 30], [26, 60], [32, 30], [39, 30], [43, 30], [44, 30], [50, 30], [53, 30], [70, 30]]) {
+        const drawn = fresh(seed, shown);
+        by("line", drawn, `${seed}/${shown}`);
+        drawn.ui.unmount();
+      }
+      for (const seed of [2, 68, 76]) {
+        const drawn = fresh(seed, 120, "ja", walk(seed, 400));
+        by("mean", drawn, `${seed}`);
+        drawn.ui.unmount();
+      }
+      expect(away).toEqual([]);
     }, 60_000);
 
     it("the price paid is named at its line, never past the line's end and a row or more off it", () => {
@@ -776,8 +800,9 @@ describe("the 25-day-average method on the chart (PriceChart)", () => {
       d.point();
       fireEvent.click(screen.getByTestId("chart-fullscreen"));
       expect(text("chart-fullscreen-price")).toMatch(/^始 /);
-      // (text-lg stands in a line of 1.75rem, as leading-7 is)
-      expect(screen.getByTestId("chart-fullscreen-price").querySelector("span")!.className).toContain("leading-7");
+      // (text-lg stands in a line of 1.75rem, as leading-7 is; four prices of five figures are 300 px long, and 288 with
+      // the tight letters: a phone of 320 px has 296 for them)
+      expect(screen.getByTestId("chart-fullscreen-price").querySelector("span")!.className).toBe("text-xs text-muted-foreground leading-7 tracking-tight");
       d.ui.unmount();
       // a chart that is not given the method is as it was
       const days = made([...flat(60, 1000), 790, { o: 950, c: 960 }, ...flat(20, 1000)]);
@@ -1670,6 +1695,60 @@ describe("the live chart with it (LiveChart)", () => {
     expect(loadBars.mock.calls.length).toBeGreaterThan(asked);
     expect(text("live-dev25-now")).not.toContain("まだそろっていません");
     expect(text("live-dev25-now")).toContain("の始値 800.0円で買い");
+  });
+
+  it("back on the screen while the answers are still behind the prices, asks again, though the five asks for the day are over", async () => {
+    // a buy signal at Monday's close. On Tuesday there are prices from 9:15 on, and until 9:30 no answer with that day
+    const days = made([...flat(200, 1000), 790]);
+    const later = made([...flat(200, 1000), 790, { o: 820, c: 810 }]);
+    const x = dayName(201);
+    expect(new Date(`${x}T00:00:00Z`).getUTCDay()).toBe(2);
+    const { loadBars, wait, back } = await page(x, "09:15:10",
+      () => (Date.now() < at(x, "09:30:00") ? readAt(days, Date.now(), answer(days, "20:00", "15:30")) : readOf(later, "10:00", "09:45")),
+      () => tick(x, "09:00:10", 812, true));
+    await wait(4 * 60_000 + 15_000);
+    // the first read, and five for the day
+    expect(loadBars).toHaveBeenCalledTimes(6);
+    expect(text("live-dev25-now")).toContain("の始値で買ったことになります");
+    // (within a minute of the last read: nothing to ask for)
+    await back("09:19:50");
+    expect(loadBars).toHaveBeenCalledTimes(6);
+    await back("10:00:00");
+    expect(loadBars).toHaveBeenCalledTimes(7);
+    expect(text("live-dev25-now")).toContain("の始値 820.0円で買い");
+    expect(text("live-dev25-totals")).toContain("1回");
+  });
+
+  it("an open gone by stays gone by when an answer from before it comes, though that has a row of the day already", async () => {
+    // a sale is due; the day's row holds the close before it, and the answers stay those of before its first price
+    const [d, x] = [200, 201].map(dayName);
+    const early = made([...flat(199, 1000), 790, { o: 770, c: 1005 }, 1005]).map((b, i) => (i === 201 ? { ...b, volume: 0 } : b));
+    const dev25 = answer(early, "09:05", "15:30", { pricedOn: d });
+    expect(dev25).toMatchObject({ to: d, today: null, missing: null, order: { side: "sell" } });
+    const { loadBars, wait } = await page(x, "09:14:40", () => readAt(early, Date.now(), dev25),
+      () => (Date.now() < at(x, "09:15:00") ? tick(d, "15:30:00", 1005, true) : tick(x, "09:00:01", 995, true)));
+    const says = () => (text("live-dev25-now").includes("の始値で売ったことになります") ? "gone" : text("live-dev25-now").includes("の始値で売ります") ? "to come" : "neither");
+    const said = [says()];
+    for (let i = 0; i < 700; i++) {
+      await wait(500);
+      if (said[said.length - 1] !== says()) said.push(says());
+    }
+    expect(loadBars.mock.calls.length).toBeGreaterThan(5);
+    expect(said).toEqual(["to come", "gone"]);
+    expect(text("live-dev25-now")).not.toContain("995.0");
+  }, 60_000);
+
+  it("a day judged by the clock stands at the close it was judged on, though a price seen here is newer", async () => {
+    // the row's price is of 14:28, the ticker's of 15:10; at 16:30 the day is judged as the row has it
+    const days = made([...wave(200, 100), 850]);
+    const last = dayName(200);
+    const { back } = await page(last, "15:20:00", () => readOf(days, Date.now() < at(last, "16:30:00") ? "15:20" : "16:31", "14:28"),
+      () => tick(last, "15:10:00", 846, Date.now() < at(last, "15:45:00")));
+    await waitFor(() => expect(text("live-dev25-now")).toContain("いまの 846.0円から"));
+    await back("16:31:00");
+    await waitFor(() => expect(text("live-dev25-asof")).toContain(`${Number(last.slice(5, 7))}/${Number(last.slice(8))} の終値まで`));
+    expect(text("live-dev25-now")).toContain("いまの 850.0円から");
+    expect(text("live-dev25-now")).not.toContain("846.0");
   });
 
   it("an order due and only a price of the day that carries it out: the numbers are of the close that gave it, and say so", async () => {

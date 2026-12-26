@@ -381,24 +381,6 @@ const LiveChart = ({
     tickNow.current?.();
   }, [pair]);
 
-  // #147: back on screen after a bar closed, the bars again at once (the
-  // browser may have held the timer while the page was hidden)
-  useEffect(() => {
-    const onVisible = () => {
-      if (document.visibilityState !== "visible" || !read) return;
-      const due = Math.min(
-        read.nextClose ? Date.parse(read.nextClose) + AFTER_CLOSE_MS : Infinity,
-        askAt ?? Infinity,
-        // docs §8.172: and while the day still trades, for the low it made
-        // meanwhile, or while a day is not whole: it may be by now
-        method?.today || method?.missing ? Date.parse(read.at) + RETRY_MS : Infinity,
-      );
-      if (Date.now() >= due && Date.now() - Date.parse(read.at) > AFTER_CLOSE_MS) void load(pair, interval);
-    };
-    document.addEventListener("visibilitychange", onVisible);
-    return () => document.removeEventListener("visibilitychange", onVisible);
-  }, [read, method, askAt, pair, interval, load]);
-
   // #124: the closed bars before the chart's, for Zone Shift's 200-bar
   // average — read while it is on, again for another pair or timeframe or
   // when the chart has moved past them, and once more on the next read
@@ -621,7 +603,10 @@ const LiveChart = ({
       const newer = (mine?.pricedAt ?? 0) > at;
       // (an answer older than the one before it takes nothing back at all)
       const seen = (mine?.rowAt ?? 0) > at ? lastSpan(was) : mine?.ticked ?? null;
-      const bars = own && method?.today ? keepSeen(got, seen, newer ? was?.candles[was.candles.length - 1]?.close ?? null : null) : got;
+      // (of a day that trades; or, older than those prices, it has the row of a new
+      // day from before its first one, and calls no day today)
+      const trades = method !== null && (method.today !== null || (newer && got.formingOpen !== null && tokyoDay(got.formingOpen) > (method.to ?? "")));
+      const bars = own && trades ? keepSeen(got, seen, newer ? was?.candles[was.candles.length - 1]?.close ?? null : null) : got;
       return { key: chartKey, bars, pricedAt: !own || (newer && bars !== got) ? mine?.pricedAt ?? null : null, ticked: mine?.ticked ?? null, rowAt: Math.max(at || 0, mine?.rowAt ?? 0) };
     });
     // formingOpen is the read's own
@@ -651,6 +636,24 @@ const LiveChart = ({
     ask();
     return () => window.clearInterval(id);
   }, [late, pair, interval, load]);
+  // #147: back on screen after a bar closed, the bars again at once (the
+  // browser may have held the timer while the page was hidden)
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState !== "visible" || !read) return;
+      const due = Math.min(
+        read.nextClose ? Date.parse(read.nextClose) + AFTER_CLOSE_MS : Infinity,
+        askAt ?? Infinity,
+        // docs §8.172: and while the day still trades, for the low it made
+        // meanwhile, or while a day is not whole or the answer is behind the
+        // prices: it may be whole, or have come up with them, by now
+        method?.today || method?.missing || late !== null ? Date.parse(read.at) + RETRY_MS : Infinity,
+      );
+      if (Date.now() >= due && Date.now() - Date.parse(read.at) > AFTER_CLOSE_MS) void load(pair, interval);
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [read, method, askAt, late, pair, interval, load]);
   // (docs §8.172: but no candle of a day gone by that the function could not
   // make whole. On the morning of a share split the prices seen of it here last
   // evening, and the ticker's until the open, are of another size than the rows)

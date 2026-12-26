@@ -2257,10 +2257,11 @@ const PriceChart = ({
             )}
             <div className="font-mono min-h-[1.5rem] basis-full [@media(min-width:640px)]:basis-auto" data-testid="chart-fullscreen-price">
               {/* (docs §8.172: with the 25-day method drawn, a line as high as
-                  the price's: a lower header would make the drawing higher, and
-                  a mere tap would then put the method's marks elsewhere) */}
+                  the price's, and five figures in one of them on the narrowest
+                  phone: a header of another height makes the drawing higher or
+                  lower, and a mere tap would then put the method's marks elsewhere) */}
               {hovered ? (
-                <span className={`text-xs text-muted-foreground${dev ? " leading-7" : ""}`}>
+                <span className={`text-xs text-muted-foreground${dev ? " leading-7 tracking-tight" : ""}`}>
                   {t.chart.ohlc(hovered.open.toFixed(decimals), hovered.high.toFixed(decimals), hovered.low.toFixed(decimals), hovered.close.toFixed(decimals))}
                 </span>
               ) : last ? (
@@ -2950,12 +2951,12 @@ const PriceChart = ({
 
     // the names, each beside its line or up to two rows farther from it: all of
     // the method's lines have one colour, and a name is read as the nearest
-    // one's. First a place clear of the labels where its own is the nearest by
-    // far (another that runs along under the whole of it is nearer to the eye
-    // than its own at one corner), then one where none runs as near as its own:
-    // the first clear one, else where it covers least — but the mean's and the
-    // price paid are left out (the legend has both) where not most of them would
-    // be clear: a price with a figure hidden reads as another
+    // one's. First a place clear of the labels where its own is the nearest on
+    // the whole of the word too (another that runs along under all of it is
+    // nearer to the eye than its own at one corner), then one where none runs as
+    // near as its own: the first clear one, else where it covers least — but the
+    // mean's and the price paid are left out (the legend has both) where not most
+    // of them would be clear: a price with a figure hidden reads as another
     const pieces = (values: ReadonlyArray<number | null>): LabelBox[] => values.flatMap((v, i) => {
       const was = values[i - 1] ?? null;
       return v === null || was === null || i <= from || i > newest || !inDomain(v) || !inDomain(was) ? []
@@ -2993,9 +2994,15 @@ const PriceChart = ({
         for (const l of lines) if ((l.key === key) === mine) for (const piece of l.at) least = Math.min(least, apart(place, piece));
         return least;
       };
-      const nearest = (by: (own: number) => number) => (how === "edge" ? null : clearest(all, boxes, (place) => near(place, false) >= by(near(place, true))));
-      const byFar = nearest((own) => own + 1.5 * row);
-      const box = byFar && covered(byFar, boxes) === 0 ? byFar : nearest((own) => Math.max(4 * fs, own)) ?? (how ? clearest(all, boxes) : null);
+      // (its own line the nearest at the word's nearest corner; and on the whole
+      // of the word, of which these are eight parts, by 4 px)
+      const whole = (place: LabelBox, mine: boolean) =>
+        [0, 1, 2, 3, 4, 5, 6, 7].reduce((sum, k) => sum + near({ ...place, left: place.left + (k * w) / 8, w: w / 8 }, mine), 0) / 8;
+      const nearest = (place: LabelBox) => near(place, false) >= Math.max(4 * fs, near(place, true));
+      const plainly = (place: LabelBox) => nearest(place) && whole(place, false) >= whole(place, true) + 4 * fs;
+      const best = (may: (place: (typeof all)[number]) => boolean) => (how === "edge" ? null : clearest(all, boxes, may));
+      const first = best(plainly);
+      const box = first && covered(first, boxes) === 0 ? first : best(nearest) ?? (how ? clearest(all, boxes) : null);
       if (!box || (!how && covered(box, boxes) > 0.3 * box.w * box.h)) return false;
       boxes.push({ left: box.left, top: box.top, w, h: box.h, weight: 10 });
       names.push({ key, text, x: box.anchor === "end" ? box.left + w : box.left, y: box.top + rise, anchor: box.anchor });
