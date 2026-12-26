@@ -1,6 +1,6 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render as rtlRender, screen, waitFor } from "@testing-library/react";
-import type { ReactElement } from "react";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { fireEvent, render as rtlRender, screen, waitFor } from "@testing-library/react";
+import type { ReactElement, ReactNode } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { LocaleProvider } from "../lib/i18n";
 import { readFileSync, readdirSync } from "node:fs";
@@ -12,11 +12,13 @@ const rpc = vi.fn();
 vi.mock("@/lib/supabase", () => ({ supabase: { rpc: (...a: unknown[]) => rpc(...a) } }));
 vi.mock("@/contexts/AuthContext", () => ({
   useAuth: () => ({ signIn: vi.fn(), signUp: vi.fn(), user: null, profile: null }),
+  AuthProvider: ({ children }: { children: ReactNode }) => children,
 }));
 
 import Landing from "../pages/Landing";
 import Login from "../pages/Login";
 import Pricing from "../pages/Pricing";
+import App from "../App";
 
 const render = (ui: ReactElement, path = "/", locale: "ja" | "en" = "ja") =>
   rtlRender(
@@ -479,5 +481,38 @@ describe("the Pro plan's price", () => {
       const { a } = ja.lp.faqs.find(({ q }) => q === "無料で使えますか？")!;
       expect(data.find((d) => d.mainEntity).mainEntity.find((q: { name: string }) => q.name === "無料で使えますか？").acceptedAnswer.text).toBe(a);
     }
+  });
+});
+
+// The top page's link led to /legal, a form never filled in (the name, the
+// address and the telephone number still blanks); the filled page is /tokushoho.
+describe("the notice under the Specified Commercial Transactions Act", () => {
+  // jsdom has no scrollTo
+  const scrollTo = vi.spyOn(window, "scrollTo");
+  beforeEach(() => { scrollTo.mockReset().mockImplementation(() => {}); });
+  afterEach(() => window.history.pushState({}, "", "/"));
+
+  it("pressed at the foot of the top page, the filled-in one opens, from its top; the browser's back leaves the place alone", async () => {
+    window.history.pushState({}, "", "/");
+    rtlRender(<App />);
+    expect(scrollTo).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("link", { name: /^(特定商取引法に基づく表記|Commercial Transactions Act notice)$/ }));
+    expect(window.location.pathname).toBe("/tokushoho");
+    const row = (label: string) => screen.getByText(label, { selector: "span" }).nextElementSibling!.textContent!;
+    expect(row("販売事業者").trim()).not.toBe("");
+    expect(row("所在地")).toMatch(/〒\d{3}-\d{4} \S+/);
+    expect(row("電話番号")).toMatch(/^0\d{1,3}-\d{2,4}-\d{4}/);
+    expect(document.body.textContent).not.toMatch(/（代表者名）|を記載）/);
+    expect(scrollTo.mock.calls).toEqual([[0, 0]]);
+    window.history.back();
+    await waitFor(() => expect(screen.getByTestId("lp-honest")).toBeInTheDocument());
+    expect(window.location.pathname).toBe("/");
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+  });
+
+  it("no link in the app leads to the old page", () => {
+    const files = readdirSync("src", { recursive: true, encoding: "utf8" }).filter((f) => /\.tsx?$/.test(f) && !f.startsWith("test/")).map((f) => `src/${f}`);
+    expect(files.length).toBeGreaterThan(50);
+    expect(files.filter((f) => /(?:to=|href=|navigate\()\{?["'`]\/legal\b/.test(readFileSync(f, "utf8")))).toEqual([]);
   });
 });
