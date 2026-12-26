@@ -3,7 +3,7 @@ import { render as rtlRender, screen, waitFor } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { LocaleProvider } from "../lib/i18n";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { ja } from "../lib/i18n/ja";
 import { en } from "../lib/i18n/en";
 import { FADE_MEASURED, type FadeMeasured } from "../../supabase/functions/_shared/macd-fade-measured";
@@ -38,13 +38,13 @@ describe("landing page", () => {
     expect(screen.queryByTestId("rulebook-live")).toBeNull();
   });
 
-  it("#139: two plans — Free starts the signup, Light carries its plan to it; no Standard or Pro", () => {
+  it("two plans — Free starts the signup, Pro carries its plan to it; no Light or Standard (docs §8.173)", () => {
     render(<Landing />);
     expect(screen.getAllByText(ja.lp.choosePlan)).toHaveLength(1);
     expect(screen.getByText("Free")).toBeInTheDocument();
-    expect(screen.getByText("Light")).toBeInTheDocument();
+    expect(screen.getByText("Pro")).toBeInTheDocument();
+    expect(screen.queryByText("Light")).toBeNull();
     expect(screen.queryByText("Standard")).toBeNull();
-    expect(screen.queryByText("Pro")).toBeNull();
   });
 });
 
@@ -415,20 +415,69 @@ describe("signup entry points", () => {
   });
 
   it("carries the plan picked on the landing page through to pricing", () => {
-    render(<Pricing />, "/pricing?plan=light");
-    expect(screen.getByTestId("chosen-plan").textContent).toContain("Light");
+    render(<Pricing />, "/pricing?plan=pro");
+    expect(screen.getByTestId("chosen-plan").textContent).toContain("Pro");
   });
 
-  it("#139: pricing offers Free and Light only", () => {
+  it("pricing offers Free and Pro only", () => {
     render(<Pricing />, "/pricing");
     expect(screen.getByTestId("pricing-free").textContent).toBe(ja.pricing.freeIncluded);
     expect(screen.getAllByText(ja.pricing.subscribe)).toHaveLength(1);
+    expect(screen.queryByText("Light")).toBeNull();
     expect(screen.queryByText("Standard")).toBeNull();
-    expect(screen.queryByText("Pro")).toBeNull();
   });
 
   it("marks nothing when no plan was picked", () => {
     render(<Pricing />, "/pricing");
     expect(screen.queryByTestId("chosen-plan")).toBeNull();
+  });
+});
+
+// The price is written by hand in eight files. What a card is charged is the
+// payment service's own price (STRIPE_PRICE_PRO), which nothing here can read.
+describe("the Pro plan's price", () => {
+  const html = ["index.html", "public/404.html"];
+  const code = readdirSync("src", { recursive: true, encoding: "utf8" })
+    .filter((f) => /\.tsx?$/.test(f) && !f.startsWith("test/"))
+    .map((f) => `src/${f}`);
+  const monthly = /月額([\d,]+)円|¥([\d,]+)(?: a month|\/month|\/月)|\bprice: "¥([\d,]+)"|"price": "(\d+)"/g;
+
+  it("is 12,800 yen in every place that says one", () => {
+    const said = [...html, ...code].flatMap((file) =>
+      [...readFileSync(file, "utf8").matchAll(monthly)].map((m) => ({ file, yen: m.slice(1).find(Boolean)!.replace(/,/g, "") })),
+    ).filter(({ yen }) => yen !== "0"); // the Free cards
+    expect(said.filter(({ yen }) => yen !== "12800")).toEqual([]);
+    expect([...new Set(said.map(({ file }) => file))].sort()).toEqual([
+      "index.html",
+      "public/404.html",
+      "src/lib/i18n/en.ts",
+      "src/lib/i18n/ja.ts",
+      "src/pages/Landing.tsx",
+      "src/pages/Legal.tsx",
+      "src/pages/Pricing.tsx",
+      "src/pages/Tokushoho.tsx",
+    ]);
+  });
+
+  it("no place still sells Light: the two legal pages alone name it, as ended", () => {
+    const named = [...html, ...code].filter((file) => /Light ?(?:プラン|plan)/.test(readFileSync(file, "utf8")));
+    expect(named.sort()).toEqual(["src/pages/Legal.tsx", "src/pages/Tokushoho.tsx"]);
+  });
+
+  it("is on both pages' cards", () => {
+    for (const page of [<Landing />, <Pricing />]) {
+      const { unmount } = render(page);
+      expect(screen.getByText("¥12,800")).toBeInTheDocument();
+      unmount();
+    }
+  });
+
+  it("search engines are told of Pro alone, and the page's own answer on what is free", () => {
+    for (const file of html) {
+      const data = [...readFileSync(file, "utf8").matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1]));
+      expect(data.find((d) => d.offers).offers.map((o: { name: string }) => o.name)).toEqual(["Proプラン"]);
+      const { a } = ja.lp.faqs.find(({ q }) => q === "無料で使えますか？")!;
+      expect(data.find((d) => d.mainEntity).mainEntity.find((q: { name: string }) => q.name === "無料で使えますか？").acceptedAnswer.text).toBe(a);
+    }
   });
 });

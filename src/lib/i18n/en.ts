@@ -235,10 +235,10 @@ export const en: Dict = {
       named: (label: string, color: string) => `${label} (${color})`,
     },
     // #140: the indicators, a paid feature
-    lockedHint: "Available with the Light plan",
-    lockedNote: "The indicators marked 🔒 come with the Light plan (¥2,980 a month). The signals, RSI and the Parabolic SAR are free.",
+    lockedHint: "Available with the Pro plan",
+    lockedNote: "The indicators marked 🔒 come with the Pro plan (¥12,800 a month). The signals, RSI and the Parabolic SAR are free.",
     // #201: on the moving averages' own chart (no signals, RSI or SAR on it)
-    maLockedNote: "The moving averages, the liquidity sweep + EMA cross marks, the horizontal zones ③ and the trend lines ① ② ④ marked 🔒 come with the Light plan (¥2,980 a month).",
+    maLockedNote: "The moving averages, the liquidity sweep + EMA cross marks, the horizontal zones ③ and the trend lines ① ② ④ marked 🔒 come with the Pro plan (¥12,800 a month).",
     // #135: Bollinger %b and RCI, TradingView's built-ins
     pctB: {
       name: (length: number, mult: number) => `BB %b ${length} ${mult}`,
@@ -911,7 +911,7 @@ export const en: Dict = {
       "The candles, the moving averages, the marks of the video's way (liquidity sweep + EMA cross), and the horizontal zones ③ and trend lines ① ② ④ (#393, #394) only (no other signal marks, strips or indicators). Its pair and timeframe are chosen here, apart from the chart above. " +
       (allowed
         ? "The three lines' lengths and kinds, and the switches of the moving averages, the horizontal zones ③ and the trend lines ① ② ④, are the live chart's above: a change on either is made on both. "
-        : "The moving averages, the marks, ③ and ① ② ④ are drawn with a plan that has the indicators (Light and up). ") +
+        : "The moving averages, the marks, ③ and ① ② ④ are drawn with a plan that has the indicators (Pro). ") +
       "The prices come as on the chart above (GMO Coin's public rates for its pairs; for the other pairs and gold, Twelve Data's bars and Swissquote's prices; gold's 1-minute bars are made of Swissquote's prices recorded every 3 seconds or so). The moving averages are shown only. On gold's 1-minute chart the liquidity sweep + EMA cross marks are judged as the email alerts are (Settings → Email alerts).",
     title: "Live chart",
     connecting: "Connecting…",
@@ -1944,7 +1944,7 @@ export const en: Dict = {
     emptyLine1: "Press “Analyze” to pull",
     emptyLine2: "multi-timeframe data and run the AI analysis",
     upgradeTitle: "Get signals by email",
-    upgradeBody: "With the Light plan (¥2,980 a month): the indicators, and an email when a GA-style or RSI + SAR signal fires",
+    upgradeBody: "With the Pro plan (¥12,800 a month): the indicators, and an email when a GA-style or RSI + SAR signal fires",
     upgradeCta: "Upgrade",
     limitTitle: "You have hit today's analysis limit",
     limitBody: "Upgrade your plan to run more analyses",
@@ -2031,7 +2031,7 @@ export const en: Dict = {
   pricing: {
     back: "Back to dashboard",
     title: "Pricing",
-    subtitle: "The chart is free. Indicators and email alerts for signals come with the Light plan",
+    subtitle: "The chart is free. Indicators and email alerts for signals come with the Pro plan",
     current: (p: string) => `Current plan: ${p}`,
     adminNote: "This is an admin account — every feature is unlimited, no subscription needed",
     recommended: "Recommended",
@@ -2042,7 +2042,7 @@ export const en: Dict = {
     adminToastBody: "Every feature is available without a subscription",
     features: {
       free: ["The live chart (17 yen pairs, EUR/USD, AUD/USD, USD/CAD and gold, 15 timeframes from 1-minute to monthly bars)", "GA-style and RSI + SAR signals on the chart"],
-      light: ["Everything in Free", "Indicators (stochastic, Bollinger %b, RCI, SuperTrend, UT Bot, Dow theory and more)", "Email alerts for signals (GA style, RSI + SAR; pick the pairs and timeframes)", "The record of the signals emailed"],
+      pro: ["Everything in Free", "Indicators (stochastic, Bollinger %b, RCI, SuperTrend, UT Bot, Dow theory and more)", "Email alerts for signals (GA style, RSI + SAR; pick the pairs and timeframes)", "The record of the signals emailed"],
     },
     freeIncluded: "Included when you sign up",
   },
@@ -2056,20 +2056,20 @@ export const en: Dict = {
     subtitleBefore: "The chart draws two kinds of signal: ",
     subtitleCount: "GA style and RSI + Parabolic SAR",
     subtitleAfter: ". Both are judged on closed bars only, so they never vanish or move afterwards. Their record on past charts and the real record of the signals emailed are shown as they are, losing ones included.",
-    noCard: "Signing up is free, and so is the chart. Indicators and email alerts come with the Light plan (¥2,980 a month)",
+    noCard: "Signing up is free, and so is the chart. Indicators and email alerts come with the Pro plan (¥12,800 a month)",
     painTitle: "Sound familiar?",
     pains: ["Too many indicators to watch", "Missing the moment a signal fires", "Nobody checks whether the signals were right"],
     featuresTitle: "What Sextant does",
     features: [
-      { title: "A live chart", desc: "17 yen pairs, EUR/USD, AUD/USD, USD/CAD and gold (XAU/USD) on 15 timeframes from 1-minute to monthly bars, the price moving every few seconds. With the Light plan, the stochastic, Bollinger %b, RCI, SuperTrend, UT Bot, Dow theory and more to switch on" },
-      { title: "Email alerts for signals", desc: "Pick the pairs and timeframes: when a GA-style or RSI + SAR signal fires on a closed bar, an email arrives within minutes (Light plan)" },
+      { title: "A live chart", desc: "17 yen pairs, EUR/USD, AUD/USD, USD/CAD and gold (XAU/USD) on 15 timeframes from 1-minute to monthly bars, the price moving every few seconds. With the Pro plan, the stochastic, Bollinger %b, RCI, SuperTrend, UT Bot, Dow theory and more to switch on" },
+      { title: "Email alerts for signals", desc: "Pick the pairs and timeframes: when a GA-style or RSI + SAR signal fires on a closed bar, an email arrives within minutes (Pro plan)" },
       { title: "The record in plain sight", desc: "Every signal emailed is followed to its stop or its target and recorded, beside how the rule did on past charts. Losing numbers are shown as they are" },
     ],
     stepsTitle: "Three steps",
     steps: [
       { title: "Create an account", sub: "Takes 30 seconds" },
       { title: "Open the chart", sub: "Free" },
-      { title: "Indicators and email alerts", sub: "Light plan, ¥2,980 a month" },
+      { title: "Indicators and email alerts", sub: "Pro plan, ¥12,800 a month" },
     ],
     pricingTitle: "Simple pricing",
     pricingDetails: "See full pricing",
@@ -2083,9 +2083,9 @@ export const en: Dict = {
       { q: "What is the win rate?", a: "The MACD fade has no stop by design, so it has no break-even win rate and is not compared by one. Of the other signals measured on past charts (spread paid), none reached the win rate needed to break even. The numbers are in the app's notes. The MACD fade has its own numbers, measured on the five pairs only, on 15-minute and on 1-hour bars, in the settings' notes. Its emails on the five pairs are judged on 1-hour bars, but those numbers are the earlier rule's; the emails' current rule has not been measured yet. With no stop, some trades can stay open at an unrealised loss, and it has not been shown to do better than entering with no signal. On 15-minute bars, its mean a trade was below entering with no signal. On 15-minute bars, its mean a trade was below entering the other way on the same signals. On some of the five pairs its mean a trade was below zero. At the end of the period measured, some trades were still open at an unrealised loss. Having no stop is how this rule is built; it is not advice to hold without a stop. Gold, stocks and the liquidity sweep + EMA cross have not been measured. Please do not take them as a reason to expect to win." },
       { q: "Is this investment advice?", a: "No. The service provides a chart and signals as information, and is not an investment advisory business. Every trading decision and its outcome are your own." },
       { q: "Which currency pairs are covered?", a: "17 yen pairs (USD/JPY, EUR/JPY, GBP/JPY, AUD/JPY and more), EUR/USD, AUD/USD, USD/CAD and gold (XAU/USD). Email alerts can be set for Q-Trend's and ULTRA's signals on every one of them, 5-minute to daily bars (1-hour to daily for those GMO Coin does not carry, and 15-minute too for gold), and for the GA-style and RSI + SAR signals on USD/JPY, EUR/USD, EUR/JPY, GBP/JPY, AUD/USD and AUD/JPY, 15-minute, 1-hour, 4-hour and daily bars, and for the MACD fade signals on the 1-hour bars of USD/JPY, EUR/JPY, AUD/JPY, EUR/USD, AUD/USD and gold." },
-      { q: "Can I use it for free?", a: "Yes. With an account the live chart and its signals are free. The indicators and email alerts for signals come with the Light plan (¥2,980 a month)." },
+      { q: "Can I use it for free?", a: "Yes. With an account the live chart and its signals are free. The indicators and email alerts for signals come with the Pro plan (¥12,800 a month)." },
       { q: "When do the emails arrive?", a: "It is judged and sent at a read after the bar closes (the MACD fade is apart: from the bars that open at 21:00 UTC on 20 December 2026 (6:00 on 21 December, Japan time), it is sent the moment the blue line is seen at the pane's edge during the bar, without waiting for the close; this has not been measured. The 1-hour bars of USD/JPY, EUR/JPY, AUD/JPY, EUR/USD and AUD/USD are looked at by a read every minute, gold's 1-hour bars by the Swissquote prices the server records every minute, and stocks' 1-hour bars by a read every minute of the session. When the line gets there between two reads and the bar then closes, it is sent at a read after the close (the five pairs right after the close and 3 and 5 minutes after, gold between 1 and 30 minutes after it, stocks at a read after it). Yahoo's Tokyo prices come about 15 minutes late, so Japanese stocks' emails come some 15 minutes after the price moved (measured on 2026-11-06, on the 1-hour reads). How long the MACD fade's emails take to arrive has not been measured). RSI + SAR and GA-style signals on 15-minute and 1-hour bars closing 17:00–23:59 UTC are not emailed, as those hours lost most on past charts (they stay in the app's log). Q-Trend, ULTRA, MACD fade and liquidity sweep + EMA cross are emailed at those hours too." },
-      { q: "Which technical indicators are used?", a: "Two kinds of signal: GA style (engulfing, a large body, RSI(14), against the close 5 bars back) and RSI(9) with the Parabolic SAR (0.02, 0.2) (RSI back from 25 or 75, the SAR on the same side). Stops and targets use ATR(14). With the Light plan the chart can also show the stochastic, Bollinger %b, RCI, SuperTrend, UT Bot, Dow theory and more (shown only, no signal uses them)." },
+      { q: "Which technical indicators are used?", a: "Two kinds of signal: GA style (engulfing, a large body, RSI(14), against the close 5 bars back) and RSI(9) with the Parabolic SAR (0.02, 0.2) (RSI back from 25 or 75, the SAR on the same side). Stops and targets use ATR(14). With the Pro plan the chart can also show the stochastic, Bollinger %b, RCI, SuperTrend, UT Bot, Dow theory and more (shown only, no signal uses them)." },
       { q: "Can I cancel anytime?", a: "Yes — cancel from your account page at any time. You keep access until the end of the paid period." },
     ],
     ctaTitle: "Get started",
@@ -2139,7 +2139,7 @@ export const en: Dict = {
     intro: (email: string) =>
       `When the kind chosen below (RSI + SAR, GA style, Q-Trend, ULTRA, MACD fade or Liquidity sweep + EMA cross) fires a BUY or SELL on a chart you tick, we email ${email}. It is judged and sent at a read after the bar closes (the MACD fade is apart: from the bars that open at 21:00 UTC on 20 December 2026 (6:00 on 21 December, Japan time), it is sent the moment the blue line is seen at 100% of the pane's edge during the bar, without waiting for the close; this has not been measured. The 1-hour bars of USD/JPY, EUR/JPY, AUD/JPY, EUR/USD and AUD/USD are looked at by a read every minute, and gold's 1-hour bars by the Swissquote prices the server records every minute. When the line gets there between two reads and the bar then closes, it is sent at a read after the close (the five pairs right after the close and 3 and 5 minutes after, gold between 1 and 30 minutes after it). How long it takes to arrive has not been measured).`,
     introNoEmail: "When the kind chosen below (RSI + SAR, GA style, Q-Trend, ULTRA, MACD fade or Liquidity sweep + EMA cross) fires a BUY or SELL on a chart you tick, we email the address you signed in with.",
-    proOnly: "Email alerts are a Light plan feature (¥2,980 a month).",
+    proOnly: "Email alerts are a Pro plan feature (¥12,800 a month).",
     notConfigured: "Email sending is not set up yet. Signals are logged below, but no email can be delivered for now.",
     loading: "Loading…",
     loadFailed: "Could not load your alert settings",

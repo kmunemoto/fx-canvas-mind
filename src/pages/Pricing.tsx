@@ -9,11 +9,11 @@ import { useT } from "@/lib/i18n";
 
 // Prices and ids stay here; the feature copy and the "/month" suffix come from
 // the dictionary so they translate with everything else.
-// #139: the chart is free and Light adds the emails; Standard and Pro sold
-// the analysis, which came off the screen, and are no longer offered
+// The chart is free and Pro adds the indicators and the emails. Light sold them
+// from #139 to 2026-12-27; it and Standard are no longer offered (docs §8.173)
 const PLANS = [
   { id: "free", name: "Free", price: "¥0", recommended: false },
-  { id: "light", name: "Light", price: "¥2,980", recommended: true },
+  { id: "pro", name: "Pro", price: "¥12,800", recommended: true },
 ] as const;
 
 const Pricing = () => {

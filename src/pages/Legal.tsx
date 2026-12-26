@@ -10,7 +10,7 @@ const Legal = () => (
         ["電話番号", "（電話番号を記載）"],
         ["メールアドレス", "support@fx-tactical-analyzer.com"],
         ["販売URL", "https://fx-canvas-mind.lovable.app"],
-        ["販売価格", "Light: ¥2,980/月、Standard: ¥5,980/月、Pro: ¥12,800/月（税込）"],
+        ["販売価格", "Proプラン: 月額12,800円（税込）（Lightプラン・Standardプランの新規のお申し込みは終了しました）"],
         ["追加手数料", "なし（決済手数料は当社が負担）"],
         ["支払方法", "クレジットカード（Visa、Mastercard、American Express、JCB）"],
         ["支払時期", "サービス利用開始時に即時決済。以降、契約期間ごとに自動更新・決済"],
@@ -25,7 +25,7 @@ const Legal = () => (
       ))}
     </div>
 
-    <p className="text-sm text-muted-foreground/60 pt-6 border-t border-white/5">最終更新日: 2026年4月16日</p>
+    <p className="text-sm text-muted-foreground/60 pt-6 border-t border-white/5">最終更新日: 2026年12月27日</p>
   </LegalPageLayout>
 );
 
