@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { fireEvent, render as rtlRender, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render as rtlRender, screen, waitFor, within } from "@testing-library/react";
 import type { ReactElement, ReactNode } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { LocaleProvider } from "../lib/i18n";
@@ -18,6 +18,7 @@ vi.mock("@/contexts/AuthContext", () => ({
 import Landing from "../pages/Landing";
 import Login from "../pages/Login";
 import Pricing from "../pages/Pricing";
+import Contact from "../pages/Contact";
 import App from "../App";
 
 const render = (ui: ReactElement, path = "/", locale: "ja" | "en" = "ja") =>
@@ -526,5 +527,29 @@ describe("the notice under the Specified Commercial Transactions Act", () => {
     expect(files.filter((f) => /(?:to=|href=|navigate\()\{?["'`]\/legal\b/.test(readFileSync(f, "utf8")))).toEqual([]);
     const places = [...readFileSync("public/sitemap.xml", "utf8").matchAll(/<loc>https:\/\/[^/]+([^<]*)<\/loc>/g)].map((m) => m[1]);
     expect(places).toEqual(["/", "/pricing", "/terms", "/privacy", "/tokushoho"]);
+  });
+});
+
+// The form on this page said "sent" and sent nothing anywhere, from 2026-04-16
+// to 2026-12-27; beside it stood an address no other page gave (docs §8.175).
+describe("the contact page", () => {
+  const address = /\["メールアドレス", "([^"]+)"\]/.exec(readFileSync("src/pages/Tokushoho.tsx", "utf8"))![1];
+
+  it.each([["ja", ja], ["en", en]] as const)("%s: gives the legal notice's address to write to, and no form", (locale, d) => {
+    render(<Contact />, "/contact", locale);
+    const page = within(screen.getByRole("main"));
+    expect(page.getByRole("link", { name: address })).toHaveAttribute("href", `mailto:${address}`);
+    expect(page.getByText(d.contact.intro)).toBeInTheDocument();
+    expect(d.contact.intro).not.toMatch(/フォーム|\bform\b/i);
+    expect(page.queryByRole("textbox")).toBeNull();
+    expect(page.queryByRole("button")).toBeNull();
+    expect(document.querySelector("form")).toBeNull();
+  });
+
+  it("every public place gives that one address", () => {
+    const files = ["index.html", "public/404.html", "src/lib/i18n/ja.ts", "src/lib/i18n/en.ts", ...["src/pages", "src/components"].flatMap((d) => readdirSync(d, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".tsx")).map((f) => `${d}/${f}`))];
+    const given = files.flatMap((f) => (readFileSync(f, "utf8").match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g) ?? []).filter((a) => !a.endsWith("example.com")).map((a) => [f, a]));
+    expect([...new Set(given.map(([f]) => f))].sort()).toEqual(["index.html", "public/404.html", "src/components/LandingFooter.tsx", "src/pages/Contact.tsx", "src/pages/Privacy.tsx", "src/pages/Tokushoho.tsx"]);
+    expect([...new Set(given.map(([, a]) => a))]).toEqual([address]);
   });
 });

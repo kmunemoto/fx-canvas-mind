@@ -2118,19 +2118,7 @@ export const en: Dict = {
 
   contact: {
     title: "Contact",
-    intro: "For questions, requests or bug reports, use the form below. We reply within three business days.",
-    mail: "Email: support@fx-tactical-analyzer.com",
-    name: "Name",
-    namePlaceholder: "Jane Doe",
-    email: "Email address",
-    subject: "Subject",
-    subjectPlaceholder: "What is your message about?",
-    message: "Message",
-    messagePlaceholder: "Type your message here",
-    send: "Send",
-    sending: "Sending…",
-    sentTitle: "Sent",
-    sentBody: "We have received your message and will reply within three business days.",
+    intro: "For questions, requests or bug reports, email us at the address below. We reply within three business days.",
   },
 
   // #105: email alerts for the RSI + Parabolic SAR signal
