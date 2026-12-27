@@ -435,7 +435,7 @@ describe("signup entry points", () => {
   });
 });
 
-// The price is written by hand in eight files. What a card is charged is the
+// The price is written by hand in seven files. What a card is charged is the
 // payment service's own price (STRIPE_PRICE_PRO), which nothing here can read.
 describe("the Pro plan's price", () => {
   const html = ["index.html", "public/404.html"];
@@ -455,15 +455,14 @@ describe("the Pro plan's price", () => {
       "src/lib/i18n/en.ts",
       "src/lib/i18n/ja.ts",
       "src/pages/Landing.tsx",
-      "src/pages/Legal.tsx",
       "src/pages/Pricing.tsx",
       "src/pages/Tokushoho.tsx",
     ]);
   });
 
-  it("no place still sells Light: the two legal pages alone name it, as ended", () => {
+  it("no place still sells Light: the legal notice alone names it, as ended", () => {
     const named = [...html, ...code].filter((file) => /Light ?(?:プラン|plan)/.test(readFileSync(file, "utf8")));
-    expect(named.sort()).toEqual(["src/pages/Legal.tsx", "src/pages/Tokushoho.tsx"]);
+    expect(named).toEqual(["src/pages/Tokushoho.tsx"]);
   });
 
   it("is on both pages' cards", () => {
@@ -485,24 +484,29 @@ describe("the Pro plan's price", () => {
 });
 
 // The top page's link led to /legal, a form never filled in (the name, the
-// address and the telephone number still blanks); the filled page is /tokushoho.
+// address and the telephone number still blanks), while the filled page stood at
+// /tokushoho. The form is gone and its address leads to the filled page.
 describe("the notice under the Specified Commercial Transactions Act", () => {
   // jsdom has no scrollTo
   const scrollTo = vi.spyOn(window, "scrollTo");
   beforeEach(() => { scrollTo.mockReset().mockImplementation(() => {}); });
   afterEach(() => window.history.pushState({}, "", "/"));
 
+  const isFilledIn = () => {
+    const row = (label: string) => screen.getByText(label, { selector: "span" }).nextElementSibling!.textContent!;
+    expect(window.location.pathname).toBe("/tokushoho");
+    expect(row("販売事業者").trim()).not.toBe("");
+    expect(row("所在地")).toMatch(/〒\d{3}-\d{4} \S+/);
+    expect(row("電話番号")).toMatch(/^0\d{1,3}-\d{2,4}-\d{4}/);
+    expect(document.body.textContent).not.toMatch(/（代表者名）|を記載）/);
+  };
+
   it("pressed at the foot of the top page, the filled-in one opens, from its top; the browser's back leaves the place alone", async () => {
     window.history.pushState({}, "", "/");
     rtlRender(<App />);
     expect(scrollTo).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("link", { name: /^(特定商取引法に基づく表記|Commercial Transactions Act notice)$/ }));
-    expect(window.location.pathname).toBe("/tokushoho");
-    const row = (label: string) => screen.getByText(label, { selector: "span" }).nextElementSibling!.textContent!;
-    expect(row("販売事業者").trim()).not.toBe("");
-    expect(row("所在地")).toMatch(/〒\d{3}-\d{4} \S+/);
-    expect(row("電話番号")).toMatch(/^0\d{1,3}-\d{2,4}-\d{4}/);
-    expect(document.body.textContent).not.toMatch(/（代表者名）|を記載）/);
+    isFilledIn();
     expect(scrollTo.mock.calls).toEqual([[0, 0]]);
     window.history.back();
     await waitFor(() => expect(screen.getByTestId("lp-honest")).toBeInTheDocument());
@@ -510,9 +514,17 @@ describe("the notice under the Specified Commercial Transactions Act", () => {
     expect(scrollTo).toHaveBeenCalledTimes(1);
   });
 
-  it("no link in the app leads to the old page", () => {
+  it("its old address leads to the filled-in one", () => {
+    window.history.pushState({}, "", "/legal");
+    rtlRender(<App />);
+    isFilledIn();
+  });
+
+  it("no link in the app and no line for search engines names the old address", () => {
     const files = readdirSync("src", { recursive: true, encoding: "utf8" }).filter((f) => /\.tsx?$/.test(f) && !f.startsWith("test/")).map((f) => `src/${f}`);
     expect(files.length).toBeGreaterThan(50);
     expect(files.filter((f) => /(?:to=|href=|navigate\()\{?["'`]\/legal\b/.test(readFileSync(f, "utf8")))).toEqual([]);
+    const places = [...readFileSync("public/sitemap.xml", "utf8").matchAll(/<loc>https:\/\/[^/]+([^<]*)<\/loc>/g)].map((m) => m[1]);
+    expect(places).toEqual(["/", "/pricing", "/terms", "/privacy", "/tokushoho"]);
   });
 });

@@ -1,6 +1,6 @@
 import { useLayoutEffect } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Route, Routes, useLocation, useNavigationType } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigationType } from "react-router-dom";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -13,7 +13,6 @@ import Pricing from "./pages/Pricing.tsx";
 import Landing from "./pages/Landing.tsx";
 import Terms from "./pages/Terms.tsx";
 import Privacy from "./pages/Privacy.tsx";
-import Legal from "./pages/Legal.tsx";
 import Tokushoho from "./pages/Tokushoho.tsx";
 import Contact from "./pages/Contact.tsx";
 import NotFound from "./pages/NotFound.tsx";
@@ -51,8 +50,9 @@ const AppRoutes = () => {
       <Route path="/pricing" element={<Pricing />} />
       <Route path="/terms" element={<Terms />} />
       <Route path="/privacy" element={<Privacy />} />
-      <Route path="/legal" element={<Legal />} />
       <Route path="/tokushoho" element={<Tokushoho />} />
+      {/* the notice's old address: its page, a form never filled in, is gone (docs §8.174) */}
+      <Route path="/legal" element={<Navigate to="/tokushoho" replace />} />
       <Route path="/contact" element={<Contact />} />
       <Route path="*" element={<NotFound />} />
     </Routes>
