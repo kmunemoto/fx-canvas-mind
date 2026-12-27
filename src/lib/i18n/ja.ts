@@ -2221,19 +2221,7 @@ export const ja = {
 
   contact: {
     title: "お問い合わせ",
-    intro: "ご質問、ご要望、不具合の報告などがございましたら、以下のフォームよりお気軽にお問い合わせください。3営業日以内にご返信いたします。",
-    mail: "メール: support@fx-tactical-analyzer.com",
-    name: "お名前",
-    namePlaceholder: "山田 太郎",
-    email: "メールアドレス",
-    subject: "件名",
-    subjectPlaceholder: "お問い合わせ内容の件名",
-    message: "お問い合わせ内容",
-    messagePlaceholder: "お問い合わせ内容を入力してください",
-    send: "送信する",
-    sending: "送信中...",
-    sentTitle: "送信完了",
-    sentBody: "お問い合わせを受け付けました。3営業日以内にご返信いたします。",
+    intro: "ご質問、ご要望、不具合の報告などがございましたら、下のメールアドレスまでお気軽にお問い合わせください。3営業日以内にご返信いたします。",
   },
 
   // #105: email alerts for the RSI + Parabolic SAR signal
