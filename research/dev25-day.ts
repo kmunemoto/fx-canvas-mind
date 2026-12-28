@@ -33,7 +33,7 @@ const ask = async (url: string): Promise<unknown | "404"> => {
   return null;
 };
 let shares: string[] | null = null;
-const first = new Map<string, number>(); // the open of today as first seen
+const first = new Map<string, number>(); // the open of a day as first seen
 const closed = new Map<string, { day: string; price: number }>(); // the last price, as last seen before today's first
 for (const [n, at] of times.entries()) {
   if (at < Date.now() - 60_000 && n < times.length - 1) continue;
@@ -81,27 +81,29 @@ for (const [n, at] of times.entries()) {
       const closes = past.flatMap((r) => (r.close === null ? [] : [r.close]));
       const whole = closes[closes.length - 1] ?? NaN;
       const [right, last] = [was !== undefined && Math.fround(named) === Math.fround(was.price), Math.fround(named) === Math.fround(whole)];
-      // (2026-12-28: for some ten minutes after a share's first price it was another, in 34 shares of 37 at 9:17)
+      // (2026-12-28: it was another in 34 shares of 37 at 9:17, in 2 of 39 at 9:25, in none of 40 at 9:40)
       const back = closes.slice(-6, -1).reverse().findIndex((c) => Math.fround(c) === Math.fround(named)) + 1;
       count("the close before, as the one-day answer names it", Number.isNaN(named) ? "none"
         : !was ? `the last price before today was not seen; ${last ? "the last whole close there is" : "not the last whole close there is"}`
         : right && last ? "the last price before today, and the last whole close there is" : right ? "the last price before today, whose close is not there" : last ? "the last whole close there is, not the last price before today"
         : back ? `another: the close ${back === 1 ? "one trading day" : `${back} trading days`} before the last whole one` : "another, and none of the five closes before the last whole one");
-      // what the function would make of it, were the close of the day before still out (it was there in every share on 2026-12-28)
+      // what the function makes of the close of the day before where it is out; and what it would make of it, were it out: taken
+      // out of a copy, the one-day answer being the one Yahoo gave while that close was there (as in every share on 2026-12-28)
+      const truth = newest?.close ?? (was && was.day === newest?.day ? was.price : null);
       const out = JSON.parse(JSON.stringify(long)) as { chart: { result: { timestamp: number[]; indicators: { quote: { close: (number | null)[] }[] } }[] } };
       const res = out.chart.result[0];
-      const row = res.timestamp.findLastIndex((t) => tokyoDay(t * 1000) === newest?.day);
-      if (row >= 0 && newest?.close != null) {
+      const row = res.timestamp.findLastIndex((t) => Math.abs(t) < 4e9 && tokyoDay(t * 1000) === newest?.day);
+      if (row >= 0 && newest && truth !== null) {
         res.indicators.quote[0].close[row] = null;
         const made = newestWhole(out, nowMs, day1);
         const got = yahooDays(made.body)?.rows.find((r) => r.day === newest.day)?.close ?? null;
-        count("the day before's close, had it been out", got === null ? "waited for" : Math.fround(got) === Math.fround(newest.close) ? "made right" : "MADE WRONG");
+        count(`the day before's close, ${newest.close === null ? "which is out" : "had it been out"}`, got === null ? "waited for" : Math.fround(got) === Math.fround(truth) ? "made right" : "MADE WRONG");
       }
     }
     // as the function does it
     const once = newestWhole(long, nowMs);
     const whole = once.lacking ? newestWhole(long, nowMs, day1) : once;
-    count("the day of the last price, made whole", whole.lacking ? "still lacking" : once.lacking ? "from the one-day answer" : whole.body === long ? "whole as it came" : "its close from the last price");
+    count("the day of the last price, made whole", whole.lacking ? "still lacking" : once.lacking ? "from the one-day answer" : whole.body === long ? "whole as it came" : "its close, high or low from the last price");
     const days = yahooDays(whole.body)!;
     const r = dev25Read(days.rows, nowMs, days.priced, false, 121);
     if (!r) return count("the method", "no answer");
@@ -118,8 +120,8 @@ for (const [n, at] of times.entries()) {
     }
     const mine = dayBars(days.rows).find((d) => d.day === today);
     if (mine) {
-      const had = first.get(symbol);
-      if (had === undefined) first.set(symbol, mine.open);
+      const had = first.get(`${today} ${symbol}`);
+      if (had === undefined) first.set(`${today} ${symbol}`, mine.open);
       else count("the open of today", Math.abs(mine.open / had - 1) < 1e-6 ? "as first seen" : "another than first seen");
     }
   };

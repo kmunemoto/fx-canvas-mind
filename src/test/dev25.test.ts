@@ -1050,7 +1050,10 @@ describe("live-chart answers it with a Tokyo share's daily bars, and with nothin
       (body.chart.result[0].indicators.quote[0].volume as (number | null)[])[41] = null;
       return body;
     };
-    const one = said(yahoo("X", days.slice(41), at(next, "09:01")));
+    // (it names another close before than the day before's, as in 34 shares of 37 at 9:17: not taken, that day's own being there)
+    const early = yahoo("X", days.slice(41), at(next, "09:01"));
+    Object.assign(early.chart.result[0].meta, { chartPreviousClose: 100 });
+    const one = said(early);
     // 8:50, and 9:01 to 9:14: judged to the day before, whose signal is the order for today; nothing more is asked for
     for (const [h, long] of [["08:50", yahoo("X", days.slice(0, 41), at(d, "15:30"))], ["09:01", empty(at(d, "15:30"), 75)], ["09:14", empty(at(d, "15:30"), 75)]] as const) {
       const { out: [r], urls } = await asked(at(next, h), { long: said(long), one }, [daily]);
@@ -1068,7 +1071,7 @@ describe("live-chart answers it with a Tokyo share's daily bars, and with nothin
     // no answer of the day alone at that minute: the day before stands, and it says today is not whole yet
     const { out: [m] } = await asked(at(next, "09:17"), { long: said(empty(at(next, "09:01"), 77)) }, [daily]);
     expect(m.read!.candles[m.read!.candles.length - 1]).toMatchObject({ datetime: d, close: 75 });
-    expect(m.read!.dev25).toMatchObject({ to: d, today: null, trades: [] });
+    expect(m.read!.dev25).toMatchObject({ to: d, today: null, missing: next, ask_at: new Date(at(next, "09:22")).toISOString(), trades: [] });
   });
 
   it("a stamp that is no time does not cost the chart: an empty row's is passed over, and with prices on it the ten years are read", async () => {
