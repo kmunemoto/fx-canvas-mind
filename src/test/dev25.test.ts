@@ -1040,6 +1040,40 @@ describe("live-chart answers it with a Tokyo share's daily bars, and with nothin
     expect(m.read!.dev25).toMatchObject({ to: dayName(39), today: null, missing: d, order: null, trades: [], price: 100, priced_at: null });
   });
 
+  it("the morning as Yahoo answered it on 2026-12-28: no row of today, then an empty one; the first price before the row has it; then the row", async () => {
+    // a buy signal at the close of the day before; today opens at 78 and stands at 77
+    const days = made([...flat(40), 75, { o: 78, c: 77 }]);
+    const [d, next] = [dayName(40), dayName(41)];
+    const said = (body: ReturnType<typeof yahoo>) => () => new Response(JSON.stringify(body));
+    const empty = (pricedMs: number, price: number) => {
+      const body = yahoo("X", days, pricedMs, { left: ["open", "high", "low", "close"], price });
+      (body.chart.result[0].indicators.quote[0].volume as (number | null)[])[41] = null;
+      return body;
+    };
+    // (it names another close before than the day before's, as in 34 shares of 37 at 9:17: not taken, that day's own being there)
+    const early = yahoo("X", days.slice(41), at(next, "09:01"));
+    Object.assign(early.chart.result[0].meta, { chartPreviousClose: 100 });
+    const one = said(early);
+    // 8:50, and 9:01 to 9:14: judged to the day before, whose signal is the order for today; nothing more is asked for
+    for (const [h, long] of [["08:50", yahoo("X", days.slice(0, 41), at(d, "15:30"))], ["09:01", empty(at(d, "15:30"), 75)], ["09:14", empty(at(d, "15:30"), 75)]] as const) {
+      const { out: [r], urls } = await asked(at(next, h), { long: said(long), one }, [daily]);
+      expect(urls).toHaveLength(1);
+      expect(r.read!.candles[r.read!.candles.length - 1]).toMatchObject({ datetime: d, close: 75 });
+      expect(r.read!.dev25).toMatchObject({ to: d, sure: true, today: null, missing: null, order: { side: "buy", signal: { day: d, close: 75 } }, trades: [] });
+    }
+    // 9:17, some fifteen minutes behind the market: where the row is still empty the one-day answer has the open; and as the row comes, the same
+    for (const [h, long, asks] of [["09:17", empty(at(next, "09:01"), 77), 2], ["09:25", yahoo("X", days, at(next, "09:09")), 1]] as const) {
+      const { out: [r], urls } = await asked(at(next, h), { long: said(long), one }, [daily]);
+      expect(urls).toHaveLength(asks);
+      expect(r.read!.candles.slice(-2)).toMatchObject([{ datetime: d, close: 75 }, { datetime: next, open: 78, close: 77 }]);
+      expect(r.read!.dev25).toMatchObject({ to: d, today: next, missing: null, ask_at: new Date(at(next, "15:46")).toISOString(), trades: [{ signal: { day: d }, bought: next, paid: 78 }] });
+    }
+    // no answer of the day alone at that minute: the day before stands, and it says today is not whole yet
+    const { out: [m] } = await asked(at(next, "09:17"), { long: said(empty(at(next, "09:01"), 77)) }, [daily]);
+    expect(m.read!.candles[m.read!.candles.length - 1]).toMatchObject({ datetime: d, close: 75 });
+    expect(m.read!.dev25).toMatchObject({ to: d, today: null, missing: next, ask_at: new Date(at(next, "09:22")).toISOString(), trades: [] });
+  });
+
   it("a stamp that is no time does not cost the chart: an empty row's is passed over, and with prices on it the ten years are read", async () => {
     const days = made(flat(60));
     const last = dayName(59);

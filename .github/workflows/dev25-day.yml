@@ -6,6 +6,10 @@ name: Research dev25-day
 # times; the next one starts when it is done, also where it has failed.
 on:
   workflow_dispatch:
+    inputs:
+      times:
+        description: "Only these times in Japan, parted by spaces: of today (09:14), or with their day (2026-12-29T00:30). Empty: the whole day, in three jobs"
+        default: ""
   push:
     branches: [claude/app-confirmation-jvmk03]
     paths: [".github/workflows/dev25-day.yml"]
@@ -14,9 +18,24 @@ permissions:
   contents: read
 
 jobs:
+  once:
+    if: ${{ inputs.times }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.6
+      - name: At the times asked for
+        env:
+          TIMES: ${{ inputs.times }}
+        run: |
+          d=$(TZ=Asia/Tokyo date +%F)
+          deno run --allow-net=query1.finance.yahoo.com research/dev25-day.ts 40 "$(for t in $TIMES; do case $t in *T*) printf '%s,' "$t" ;; *) printf '%sT%s,' "$d" "$t" ;; esac; done | sed 's/,$//')"
   morning:
     # a push starts it only when its message asks for it
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[look at the day]')
+    if: ${{ (github.event_name == 'workflow_dispatch' && !inputs.times) || contains(github.event.head_commit.message, '[look at the day]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:
