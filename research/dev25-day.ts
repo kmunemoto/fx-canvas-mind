@@ -78,11 +78,25 @@ for (const [n, at] of times.entries()) {
     // (only once today has a price does the one-day answer name the day before's)
     if (p.at !== null && tokyoDay(p.at) === today) {
       const named = Number((day1 as { chart?: { result?: { meta?: { chartPreviousClose?: unknown } }[] } } | null)?.chart?.result?.[0]?.meta?.chartPreviousClose ?? NaN);
-      const whole = past.filter((r) => r.close !== null).pop()?.close ?? NaN;
+      const closes = past.flatMap((r) => (r.close === null ? [] : [r.close]));
+      const whole = closes[closes.length - 1] ?? NaN;
       const [right, last] = [was !== undefined && Math.fround(named) === Math.fround(was.price), Math.fround(named) === Math.fround(whole)];
+      // (2026-12-28: for some ten minutes after a share's first price it was another, in 34 shares of 37 at 9:17)
+      const back = closes.slice(-6, -1).reverse().findIndex((c) => Math.fround(c) === Math.fround(named)) + 1;
       count("the close before, as the one-day answer names it", Number.isNaN(named) ? "none"
         : !was ? `the last price before today was not seen; ${last ? "the last whole close there is" : "not the last whole close there is"}`
-        : right && last ? "the last price before today, and the last whole close there is" : right ? "the last price before today, whose close is not there" : last ? "the last whole close there is, not the last price before today" : "another");
+        : right && last ? "the last price before today, and the last whole close there is" : right ? "the last price before today, whose close is not there" : last ? "the last whole close there is, not the last price before today"
+        : back ? `another: the close ${back === 1 ? "one trading day" : `${back} trading days`} before the last whole one` : "another, and none of the five closes before the last whole one");
+      // what the function would make of it, were the close of the day before still out (it was there in every share on 2026-12-28)
+      const out = JSON.parse(JSON.stringify(long)) as { chart: { result: { timestamp: number[]; indicators: { quote: { close: (number | null)[] }[] } }[] } };
+      const res = out.chart.result[0];
+      const row = res.timestamp.findLastIndex((t) => tokyoDay(t * 1000) === newest?.day);
+      if (row >= 0 && newest?.close != null) {
+        res.indicators.quote[0].close[row] = null;
+        const made = newestWhole(out, nowMs, day1);
+        const got = yahooDays(made.body)?.rows.find((r) => r.day === newest.day)?.close ?? null;
+        count("the day before's close, had it been out", got === null ? "waited for" : Math.fround(got) === Math.fround(newest.close) ? "made right" : "MADE WRONG");
+      }
     }
     // as the function does it
     const once = newestWhole(long, nowMs);
