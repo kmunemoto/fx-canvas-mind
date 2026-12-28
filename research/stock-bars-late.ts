@@ -56,6 +56,13 @@ const same = (a: number, b: number) => Math.abs(a / b - 1) < 1e-6;
 const alike = (a: Bar, b: Bar) => same(a.open, b.open) && same(a.high, b.high) && same(a.low, b.low) && same(a.close, b.close);
 const at = (v: number[], q: number) => { const s = [...v].sort((a, b) => a - b); return s.length >= 10 ? s[Math.min(s.length - 1, Math.floor(q * s.length))] : NaN; }; // (of fewer than ten shares: not said)
 const pct = (v: number) => (Number.isNaN(v) ? "-" : `${(v * 100).toFixed(2)}%`);
+// Yahoo's rows as they come, before the function reads them: when, whether with a price, and the shares traded in them
+const rowsOf = (body: unknown): { ms: number; price: boolean; volume: number | null }[] => {
+  const r = (body as { chart?: { result?: { timestamp?: unknown[]; indicators?: { quote?: { close?: unknown[]; volume?: unknown[] }[] } }[] } }).chart?.result?.[0];
+  const q = r?.indicators?.quote?.[0];
+  return (r?.timestamp ?? []).flatMap((t, i) => (typeof t === "number" ? [{ ms: t * 1000, price: num(q?.close?.[i]) !== null, volume: num(q?.volume?.[i]) }] : []));
+};
+const tally = (v: string[]) => [...new Set(v)].sort().map((k) => `${k} in ${v.filter((x) => x === k).length}`).join(", ") || "none";
 let shares: string[] | null = null;
 const told = new Set<string>();
 const readAt = new Map<number, Set<string>>(); // the shares read at each time
@@ -73,6 +80,8 @@ for (const [n, when] of times.entries()) {
   const ages: number[] = [];
   let back = 0;
   skew = [];
+  const shapes: { tf: string; open: number; kind: string; minutes: number }[] = [];
+  const ends: { tf: string; at: string; today: boolean; kind: string }[] = [];
   const queue = [...new Set(shares ?? codes)];
   const one = async (symbol: string) => {
     const got = await Promise.all(TFS.map(async (tf) => ({ tf, nowMs: Date.now(), body: await ask(yahooChartUrl(symbol, tf)) })));
@@ -94,6 +103,21 @@ for (const [n, when] of times.entries()) {
       const read = fallbackRead(symbol, tf, chart!.bars.slice(-TWELVE_CHART_BARS), nowMs, { source: "yahoo", feed: "stock", fetchedAt: new Date(nowMs).toISOString() });
       const step = tf === "1h" ? 3_600_000 : 900_000;
       const forming = read.forming_open === null ? null : Date.parse(read.forming_open);
+      // of the bar its last price is in: has the answer that bar's own row yet, or only the point it puts at the price?
+      const rows = rowsOf(body);
+      if (priced !== null) {
+        const open = Math.floor(priced / step) * step;
+        const there = rows.filter((x) => x.ms >= open && x.ms < open + step);
+        const own = there.find((x) => x.ms === open && x.volume !== 0);
+        shapes.push({ tf, open, kind: own ? (own.price ? "its own row" : "its own row without a price") : there.some((x) => x.price) ? "the price's point only" : "nothing", minutes: (priced - open) / 60_000 });
+      }
+      // and the rows that begin just as Tokyo stops, at 11:30 and at 15:30: a bar of their own?
+      const today = clock(began, 5) >= "09:00" ? Math.floor((began + 9 * 3_600_000) / 86_400_000) : 0;
+      for (const d of new Set(rows.map((x) => Math.floor((x.ms + 9 * 3_600_000) / 86_400_000))))
+        for (const [hm, min] of [["11:30", 690], ["15:30", 930]] as const) {
+          const x = rows.find((y) => y.ms === d * 86_400_000 - 9 * 3_600_000 + min * 60_000);
+          ends.push({ tf, at: hm, today: d === today, kind: !x ? "no row" : !x.price ? "a row without a price" : x.volume === null ? "a row without a volume" : x.volume === 0 ? "a row of volume 0" : "a row with a volume" });
+        }
       // the bars of the last two hours, as they are in this answer
       for (let i = read.candles.length - 1; i >= 0; i--) {
         const c = read.candles[i];
@@ -120,6 +144,17 @@ for (const [n, when] of times.entries()) {
   if (n === times.length - 1 && shares !== null && looked.length < 0.75 * shares.length && again++ < 6) times.push(Date.now() + 60_000);
   readAt.set(began, new Set(looked));
   console.log(`==== ${clock(began)} in Japan: ${looked.length} shares, read by ${clock(Date.now())}; Yahoo's last price ${at(ages, 0.5).toFixed(1)} minutes old in the middle (${at(ages, 0.1).toFixed(1)} at the 10th of 100, ${at(ages, 0.9).toFixed(1)} at the 90th); ${back} answers older than one before; this clock ${at(skew, 0.5).toFixed(1)} s ahead of Yahoo's`);
+
+  for (const tf of TFS) {
+    const mine = shapes.filter((x) => x.tf === tf);
+    console.log(`   ${tf}: the bar Yahoo's last price is in opened at ${tally(mine.map((x) => clock(x.open, 5)))}; there: ${tally(mine.map((x) => x.kind))}; from its start to that price ${at(mine.filter((x) => x.kind === "its own row").map((x) => x.minutes), 0.5).toFixed(1)} minutes in the middle with its own row, ${at(mine.filter((x) => x.kind === "the price's point only").map((x) => x.minutes), 0.5).toFixed(1)} with the point only`);
+    for (const hm of ["11:30", "15:30"]) {
+      const v = ends.filter((x) => x.tf === tf && x.at === hm);
+      const today = v.filter((x) => x.today);
+      if (tf === "15min" && (n === 0 || shares === null) && v.length) console.log(`   ${tf}, a row that begins at ${hm} on the days before, all the shares' days: ${tally(v.filter((x) => !x.today).map((x) => x.kind))}`);
+      if (tf === "15min" && clock(began, 5) >= hm && today.length) console.log(`   ${tf}, a row that begins at ${hm} today: ${tally(today.map((x) => x.kind))}`);
+    }
+  }
 
   // the bars that ended long enough ago and are not told yet: each earlier look at them, against the bar as it is now
   for (const tf of TFS) {
