@@ -1,0 +1,83 @@
+# docs §8.177: read only. A share's weekly and monthly chart asked Yahoo for "1wk" and "1mo" with range=max, and Yahoo answered
+# months, or quarters (seen on 2026-12-29 by yahoo-rows.yml). Made of its days instead, are the weeks and the months the
+# same as Yahoo's own, asked for by their dates? Every day since 2000 of the 22 shares of the app's list. Counts only are
+# printed, no price (the log is public). Runs once per push of this file, or by hand.
+name: stock-weeks
+on:
+  push:
+    branches:
+      - claude/app-confirmation-jvmk03
+    paths:
+      - .github/workflows/stock-weeks.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  weeks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Make the weeks and months of the days, and compare
+        run: |
+          python3 - <<'PY'
+          # Are a share's weeks and months, made of its days, the same as Yahoo's own? Every day since 2000 against Yahoo's weekly and
+          # monthly rows asked for by their dates. Counts only, no price is printed
+          import collections, json, time, datetime, urllib.request
+          JP = "7203.T 6758.T 9984.T 8306.T 6861.T 9983.T 8035.T 7974.T 9432.T 6501.T 7267.T 6920.T 4063.T 8058.T".split()
+          US = "NVDA INTC AAPL MSFT GOOGL AMZN META TSLA".split()
+          def get(sym, iv, since=946684800):
+              url = f"https://query1.finance.yahoo.com/v8/finance/chart/{sym}?interval={iv}&period1={since}&period2={int(time.time()) + 86400}&includePrePost=false"
+              for n in range(3):
+                  try:
+                      r = json.load(urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=30))["chart"]["result"][0]
+                      break
+                  except Exception as e:
+                      err = e
+                      time.sleep(2 + 3 * n)
+              else:
+                  print(f"{sym} {iv}: not read ({type(err).__name__})", flush=True)
+                  return None
+              off, q, seen = r["meta"].get("gmtoffset", 0), r["indicators"]["quote"][0], []
+              for i, t in enumerate(r["timestamp"]):
+                  p = [q[k][i] for k in ("open", "high", "low", "close")]
+                  if None in p: continue
+                  # (a row stamped at midnight there, an hour short when the clocks were changed since)
+                  seen.append((datetime.datetime.fromtimestamp(t + off + (7200 if iv != "1d" else 0), datetime.timezone.utc).date(), *p, q["volume"][i], t == r["meta"].get("regularMarketTime")))
+              return r["meta"], seen
+          def spans(days, iv):
+              out = {}
+              for d, o, h, l, c, v, _ in days:
+                  k = d - datetime.timedelta(days=d.weekday()) if iv == "1wk" else d.replace(day=1)
+                  x = out.get(k)
+                  out[k] = [o, h, l, c, v, 1] if x is None else [x[0], max(x[1], h), min(x[2], l), c, None if v is None or x[4] is None else x[4] + v, x[5] + 1]
+              return out
+          near = lambda a, b, by=1e-4: abs(a - b) <= by * abs(b)
+          total = collections.Counter()
+          for sym in JP + US:
+              d = get(sym, "1d")
+              if not d: continue
+              days = d[1]
+              twice = [k for k, n in collections.Counter(x[0] for x in days).items() if n > 1]
+              line = f"{sym}: {len(days)} days ({d[0].get('dataGranularity')}) from {days[0][0]}" + (f", {len(twice)} of them twice" if twice else "")
+              for iv in ("1wk", "1mo"):
+                  w = get(sym, iv)
+                  if not w: continue
+                  mine, whole = spans(days, iv), {}
+                  live = [x for x in w[1] if x[6]]
+                  for x in w[1]:
+                      if not x[6]: whole[x[0]] = x
+                  newest = max(mine)
+                  both = [k for k in mine if k in whole and k != newest and k != min(mine)]
+                  bad = {n: [k for k in both if not near(mine[k][i], whole[k][i + 1])] for i, n in enumerate(("open", "high", "low", "close"))}
+                  any_bad = sorted(set(sum(bad.values(), [])))
+                  vol = sum(1 for k in both if whole[k][5] and mine[k][4] is not None and near(mine[k][4], whole[k][5], 1e-3))
+                  only_mine = [k for k in mine if k not in whole and k != newest and k != min(mine)]
+                  only_theirs = [k for k in whole if k not in mine and k > min(mine)]
+                  for n, v in (("spans", len(both)), ("same", len(both) - len(any_bad)), ("volume", vol), ("only mine", len(only_mine)), ("only theirs", len(only_theirs))): total[f"{'Tokyo' if sym.endswith('.T') else 'US'} {iv} {n}"] += v
+                  years = collections.Counter(k.year for k in any_bad)
+                  line += f"\n  {iv} ({w[0].get('dataGranularity')}): {len(both)} of both, the same four prices in {len(both) - len(any_bad)}; another " + ", ".join(f"{n} in {len(v)}" for n, v in bad.items()) + f"; by year {dict(sorted(years.items())) if years else '-'}; the same volume in {vol}; only in mine {len(only_mine)}, only in Yahoo's {len(only_theirs)}; newest {newest} of {mine[newest][5]} day(s)" + (f", Yahoo's row of it {'the same' if newest in whole and all(near(mine[newest][i], whole[newest][i + 1]) for i in range(4)) else 'another' if newest in whole else 'not there'}, a live row beside it {'yes' if live else 'no'}")
+                  time.sleep(0.4)
+              print(line, flush=True)
+              time.sleep(0.4)
+          print("\ntogether: " + "; ".join(f"{k} {v}" for k, v in sorted(total.items())), flush=True)
+          PY
