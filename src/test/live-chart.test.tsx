@@ -2,6 +2,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { render as rtlRender, screen, fireEvent, waitFor, act, type RenderResult } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { LocaleProvider } from "@/lib/i18n";
+import { resetChartPrefsCache, setChartPrefs } from "@/lib/chartPrefs";
 
 vi.mock("@/lib/supabase", () => ({ supabase: {} }));
 
@@ -340,6 +341,44 @@ describe("#113 the live chart card", () => {
     });
     await waitFor(() => expect(loadBars).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(screen.getByTestId("live-fresh").textContent).toBe("新しいサイン: GA型 売り（SELL）"));
+  });
+
+  // 2026-12-29 (docs §8.176): Yahoo's answers go back now and then
+  it("where the feed goes back a bar, that bar's signal is no new one; the next bar's is", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const base = readFor("USD/JPY", "15min");
+    const upTo = (datetime: string, side: "SELL" | "BUY" | null) => ({
+      ...base, now: { ...base.now, datetime }, nextClose: new Date(Date.now() + 10_000).toISOString(),
+      latest: { rsiSar: null, gainz: side && { ...base.marks[0], datetime, barsAgo: 0, rule: "gainz", side } },
+    });
+    const answers = [["10:15", null], ["10:00", "SELL"], ["10:15", null], ["10:30", "BUY"]] as const;
+    let calls = 0;
+    const loadBars = vi.fn(async () => {
+      const [h, side] = answers[Math.min(calls++, answers.length - 1)];
+      return upTo(`2026-09-25 ${h}:00`, side);
+    });
+    render(<LiveChart defaultInterval="15min" loadBars={loadBars} loadTicks={vi.fn(async () => ({}))} />);
+    await waitFor(() => expect(screen.getByTestId("live-signals")).toBeTruthy());
+    const said: (string | null)[] = [];
+    for (const n of [2, 3, 4]) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(14_500);
+      });
+      await waitFor(() => expect(loadBars).toHaveBeenCalledTimes(n));
+      said.push(screen.queryByTestId("live-fresh")?.textContent ?? null);
+    }
+    expect(said).toEqual([null, null, "新しいサイン: GA型 買い（BUY）"]);
+  });
+
+  // (docs §8.176: what a Tokyo share's shorter bars do in the breaks is in tokyo-bars.test.tsx)
+  it("a Tokyo share's daily chart says the next close, as before, while the new day has no price yet", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, now: Date.parse("2026-12-29T09:05:00+09:00") });
+    setChartPrefs({ live: { pair: "9999.T", interval: "1day", view: "gainz" } } as never);
+    const loadBars = vi.fn(async () => readFor("9999.T", "1day", { source: "yahoo", formingOpen: null, nextClose: "2026-12-30T00:00:00.000Z" }));
+    render(<LiveChart loadBars={loadBars} loadTicks={vi.fn(async () => ({}))} />);
+    await waitFor(() => expect(screen.getByTestId("live-next-close").textContent).toMatch(/^次の足の確定 09:00（あと 23:5/));
+    resetChartPrefsCache();
+    localStorage.clear();
   });
 
   it("says so when the chart cannot be read", async () => {

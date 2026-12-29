@@ -1041,6 +1041,20 @@ const DEV25_NOTE: Record<"ja" | "en", Swap> = {
     "Signal marks and indicators are drawn, but none has been shown to win on stocks (counted on past prices: \"25-day average −20%: line and signals\" on Tokyo shares' daily charts, and the breaks of \"Trend lines ① ② and ④ (automatic)\" on 12 stocks' 1-hour charts).",
   ],
 };
+// 2026-12-29 (docs §8.176): and that a Tokyo share's bar is over once its late
+// prices are in
+const TOKYO_NOTE: Record<"ja" | "en", Swap> = {
+  ja: ["（2026-11-06 に測りました）。サインの印と", "（2026-11-06 に測りました）。そのため日本株の1時間足までの足は、その足の取引時間が終わって約16分たってから確定します（11:30 と 15:30 のあとも、約15分は動きます）。サインの印と"],
+  en: [
+    "(measured on 2026-11-06). Signal marks",
+    "(measured on 2026-11-06). So a Japanese stock's bar, up to the 1-hour one, closes here once about 16 minutes have passed since its trading time was up (and it goes on moving for about 15 minutes after 11:30 and 15:30). Signal marks",
+  ],
+};
+// 2026-12-29 (docs §8.177): and that its weeks and months are made of its days
+const SPANS_NOTE: Record<"ja" | "en", Swap> = {
+  ja: ["1時間足、日足、週足、月足）だけで、1分足は", "1時間足、日足）と、日足をまとめた週足・月足だけで、1分足は"],
+  en: ["1 hour, daily, weekly, monthly), the 1-minute bars", "1 hour, daily) and weeks and months made of its days, the 1-minute bars"],
+};
 const V53S_NOTES: Record<number, "notes0" | "notes1" | "notes2" | "notes3" | "notes5"> = { 0: "notes0", 1: "notes1", 2: "notes2", 3: "notes3", 5: "notes5" };
 // (v54: from the screen's texts, v54's words put back first, view53)
 const view51 = (now: typeof jaNow, lang: "ja" | "en"): typeof jaNow => {
@@ -1052,7 +1066,7 @@ const view51 = (now: typeof jaNow, lang: "ja" | "en"): typeof jaNow => {
   return {
     ...d,
     lp: { ...d.lp, faqs },
-    live: { ...d.live, stockNote: back43(d.live.stockNote, [DEV25_NOTE[lang], V53S.stockNote[lang]]) },
+    live: { ...d.live, stockNote: back43(d.live.stockNote, [SPANS_NOTE[lang], TOKYO_NOTE[lang], DEV25_NOTE[lang], V53S.stockNote[lang]]) },
     alerts: {
       ...d.alerts,
       macdxNotes: d.alerts.macdxNotes.map((t, k) => (k === 0 ? V51_NOTE0[lang] : t)),

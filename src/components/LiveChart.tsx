@@ -43,6 +43,7 @@ import {
   type Tick,
 } from "@/lib/liveChart";
 import { isStock, isStockQuery, learnStockName, matchListed, stockMarketOf, stockName, type StockHit } from "@/lib/stocks";
+import { tokyoLast, tokyoOver, tokyoPriceMs } from "../../supabase/functions/_shared/tokyo";
 
 // #114: which rule's signals the chart shows; GA-style is the recommended
 // view. #138: the chart opens on 4h, the owner's base timeframe (the
@@ -252,7 +253,8 @@ const LiveChart = ({
   const [tickAt, setTickAt] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
   // the newest signal seen per rule, so a new one can be pointed out
-  const seen = useRef<{ key: string; initial: boolean }>({ key: "", initial: true });
+  // (`at`: the newest closed bar of the reads so far)
+  const seen = useRef<{ key: string; initial: boolean; at: string }>({ key: "", initial: true, at: "" });
   const [fresh, setFresh] = useState<string | null>(null);
   // what is on screen now: a read for a chart the user has left is dropped
   const current = useRef({ pair, interval });
@@ -266,10 +268,14 @@ const LiveChart = ({
       // read of this same chart is new: say so once
       const newest = [r.latest.rsiSar, r.latest.gainz].filter((m): m is NonNullable<typeof m> => m !== null && m.barsAgo === 0);
       const key = `${p}|${iv}|${newest.map((m) => `${m.rule}:${m.side}:${m.datetime}`).join(",")}`;
-      if (!maMode && !seen.current.initial && newest.length > 0 && key !== seen.current.key) {
-        setFresh(newest.map((m) => `${m.rule === "gainz" ? l.ruleGa : l.ruleRsiSar} ${l.sides[m.side]}`).join(" / "));
+      // (docs §8.176: not where the feed has gone back a bar: that one's is no new signal)
+      const at = r.now.datetime ?? "";
+      if (at >= seen.current.at) {
+        if (!maMode && !seen.current.initial && newest.length > 0 && key !== seen.current.key) {
+          setFresh(newest.map((m) => `${m.rule === "gainz" ? l.ruleGa : l.ruleRsiSar} ${l.sides[m.side]}`).join(" / "));
+        }
+        seen.current = { key, initial: false, at };
       }
-      seen.current = { key, initial: false };
       setRead(r);
       setReopens(r.reopens);
       setError(null);
@@ -285,7 +291,7 @@ const LiveChart = ({
   useEffect(() => {
     setRead(null);
     setFresh(null);
-    seen.current = { key: "", initial: true };
+    seen.current = { key: "", initial: true, at: "" };
     void load(pair, interval);
   }, [pair, interval, load]);
 
@@ -298,8 +304,11 @@ const LiveChart = ({
   const dev25Shown = indicatorsAllowed && !maMode && chartPrefs.overlays.dev25 && isDev25Chart(pair, interval);
   const method = dev25Shown && read?.pair === pair && read.interval === interval ? read.dev25 : null;
   const askAt = method?.ask_at ? Date.parse(method.ask_at) : null;
+  // (docs §8.176: a Tokyo share's prices come late: the function says when they are in)
+  const barsAt = read?.askAt ?? (read?.nextClose ? Date.parse(read.nextClose) : null);
+  const barsDue = barsAt === null ? null : barsAt + AFTER_CLOSE_MS;
   useEffect(() => {
-    if (!read?.nextClose && askAt === null) return;
+    if (barsDue === null && askAt === null) return;
     const waitFor = (at: number) => {
       const due = at - Date.now();
       // a close already past means no bar is forming (the market is shut):
@@ -307,14 +316,14 @@ const LiveChart = ({
       return due <= 0 ? RETRY_MS : Math.min(Math.max(due, 5_000), 3_600_000);
     };
     const wait = Math.min(
-      ...(read?.nextClose ? [waitFor(Date.parse(read.nextClose) + AFTER_CLOSE_MS)] : []),
+      ...(barsDue !== null ? [waitFor(barsDue)] : []),
       // (a time already past, while Yahoo's answer stays the one before: five
       // minutes on, as the function asks for them itself)
       ...(askAt !== null ? [askAt > Date.now() ? waitFor(askAt) : ASK_AGAIN_MS] : []),
     );
     const id = window.setTimeout(() => void load(pair, interval), wait);
     return () => window.clearTimeout(id);
-  }, [read, askAt, pair, interval, load]);
+  }, [read, barsDue, askAt, pair, interval, load]);
 
   // A read that failed is tried again, once a minute
   useEffect(() => {
@@ -583,7 +592,13 @@ const LiveChart = ({
   // 25-day-average method the candle of a day not judged yet follows them to
   // the close, and the price over the chart, the candle and the method's
   // numbers stay one
-  const moves = tick !== null && (tick.open || (method !== null && tick.time !== null && tokyoDay(Date.parse(tick.time)) > (method.to ?? "")));
+  // §8.176: and a Tokyo share's other charts follow every price of today, the
+  // market open or not: those of the last quarter of an hour before 11:30 and
+  // before 15:30 come after it. From nine to the day's first one it is yesterday's
+  const tokyo = isStock(pair) && stockMarketOf(pair) === "jp";
+  const moves = tick !== null && (tokyo && method === null
+    ? tick.time !== null && tokyoDay(Date.parse(tick.time)) === tokyoDay(now)
+    : tick.open || (method !== null && tick.time !== null && tokyoDay(Date.parse(tick.time)) > (method.to ?? "")));
   // #147: the bars the prices have made on top of the read — the forming
   // bar's high and low kept, the next bar started as soon as its time comes
   // (tickLive, withRead); and when the newest candle's price is from (null:
@@ -621,11 +636,13 @@ const LiveChart = ({
     if (!tick || !moves || tickMs === null) return;
     setLive((prev) => {
       if (!prev || prev.key !== chartKey) return prev;
-      const bars = tickLive(prev.bars, tick.mid, tickMs, step, endOf);
+      const last = prev.bars.candles[prev.bars.candles.length - 1];
+      const open = tokyo && last ? parseUtcCandleTime(last.datetime) : null;
+      const bars = tickLive(prev.bars, tick.mid, open === null ? tickMs : tokyoPriceMs(tickMs, open, endOf(open)), step, endOf);
       const taken = bars.candles[bars.candles.length - 1]?.close === tick.mid;
       return { ...prev, bars, pricedAt: taken && tick.time ? tickMs : prev.pricedAt, ticked: tickSpan(prev.ticked, bars, tick.mid, tickMs) };
     });
-  }, [tick, moves, tickMs, chartKey, step, endOf]);
+  }, [tick, moves, tickMs, tokyo, chartKey, step, endOf]);
   // ... and when a price is of a day the answer has not got, or of the close it
   // waits for, the bars are asked for at once, then once a minute, five times
   // (after that at the time the function says, above)
@@ -647,7 +664,7 @@ const LiveChart = ({
     const onVisible = () => {
       if (document.visibilityState !== "visible" || !read) return;
       const due = Math.min(
-        read.nextClose ? Date.parse(read.nextClose) + AFTER_CLOSE_MS : Infinity,
+        barsDue ?? Infinity,
         askAt ?? Infinity,
         // docs §8.172: and while the day still trades, for the low it made
         // meanwhile, or while a day is not whole or the answer is behind the
@@ -658,7 +675,7 @@ const LiveChart = ({
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
-  }, [read, method, askAt, late, pair, interval, load]);
+  }, [read, method, barsDue, askAt, late, pair, interval, load]);
   // (docs §8.172: but no candle of a day gone by that the function could not
   // make whole. On the morning of a share split the prices seen of it here last
   // evening, and the ticker's until the open, are of another size than the rows)
@@ -702,7 +719,11 @@ const LiveChart = ({
     return own.sort((a, b) => (a.datetime < b.datetime ? 1 : -1))[0] ?? null;
   })();
   // #147: the bar forming on screen, which may be one the prices started
-  const nextCloseMs = shown?.formingOpen != null ? endOf(shown.formingOpen) : read?.nextClose ? Date.parse(read.nextClose) : null;
+  // (§8.176: a Tokyo share's, once its last prices are in; and where none forms and
+  // nothing trades up to that time, in the lunch break and after 15:30, no bar closes)
+  const closeMs = shown?.formingOpen != null ? endOf(shown.formingOpen) : read?.nextClose ? Date.parse(read.nextClose) : null;
+  const idle = tokyo && step < 86_400_000 && shown?.formingOpen == null && closeMs !== null && tokyoLast(closeMs) < closeMs;
+  const nextCloseMs = closeMs === null || idle ? null : tokyo ? tokyoOver(closeMs) : closeMs;
   const remain = nextCloseMs !== null ? Math.max(0, Math.round((nextCloseMs - now) / 1000)) : null;
   const hms = (sec: number) => `${Math.floor(sec / 3600)}:${String(Math.floor((sec % 3600) / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
   // #181: a week's and a month's bars close days away: the days said apart

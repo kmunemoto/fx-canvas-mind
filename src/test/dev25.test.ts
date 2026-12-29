@@ -913,9 +913,9 @@ describe("live-chart answers it with a Tokyo share's daily bars, and with nothin
     expect(jp.read!.dev25!.means).toHaveLength(121);
     expect(jp.read!.candles.length).toBeLessThanOrEqual(121);
     for (const other of [week, us, usDay]) expect("dev25" in other.read!).toBe(false);
-    // one read for the Tokyo share's days, from 2000 on; the others as before
+    // one read for the Tokyo share's days, from 2000 on, which its weeks are made of too (docs §8.177); the others as before
     expect(urls.map((u) => [u.includes("9999.T"), u.includes("period1=946684800&"), u.match(/interval=(\w+)/)![1]])).toEqual([
-      [true, true, "1d"], [true, false, "1wk"], [false, false, "60m"], [false, false, "1d"],
+      [true, true, "1d"], [false, false, "60m"], [false, false, "1d"],
     ]);
     expect(normalizeDev25(jp.read!.dev25)).toEqual(jp.read!.dev25);
   });
@@ -967,13 +967,13 @@ describe("live-chart answers it with a Tokyo share's daily bars, and with nothin
     expect(ten.read!.dev25).toMatchObject({ to: d, cut: true, order: { side: "buy" } });
   });
 
-  it("every other chart is as it was: a newest row without a close is no candle there, and nothing more is asked for", async () => {
+  it("a share of another market has its newest day made whole too, on its daily chart and in its weeks and months; without the method", async () => {
     const days = made([...flat(40), 75]);
     const night = () => new Response(JSON.stringify(yahoo("X", days, at(dayName(40), "15:30"), { left: ["close"] })));
-    for (const chart of [{ pair: "ZZZZ", interval: "1day" }, { pair: "9999.T", interval: "1week" }]) {
-      const { out: [r], urls } = await asked(at(dayName(41), "02:00"), { short: night, one: night }, [{ action: "bars", ...chart }]);
+    for (const interval of ["1day", "1week", "1month"]) {
+      const { out: [r], urls } = await asked(at(dayName(41), "02:00"), { long: night, short: night }, [{ action: "bars", pair: "ZZZZ", interval }]);
       expect(urls).toHaveLength(1);
-      expect(r.read!.candles.map((c) => c.close)).not.toContain(75);
+      expect([interval, r.read!.candles[r.read!.candles.length - 1].close]).toEqual([interval, 75]);
       expect(r.read!.dev25).toBeUndefined();
     }
   });
