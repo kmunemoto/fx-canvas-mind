@@ -6,18 +6,26 @@
 // after a bar's end (at the last time: 16) what was kept of it at each time before is held against the bar as it is then.
 // Prints counts, clock times and percentages over all the shares only: no price, and no share's own result (this repository and
 // its logs are public).
-// usage: deno run --allow-net=query1.finance.yahoo.com research/stock-bars-late.ts SHARES TIMES
+// usage: deno run --allow-net=query1.finance.yahoo.com research/stock-bars-late.ts SHARES TIMES [us]
 //   TIMES  when to look, in Japan, parted by commas (2026-12-29T10:00:04); one gone by is left out
+//   us     shares of New York instead, whose prices come at once: is a bar whole a few seconds after its end?
 import { barEndMs, fallbackRead, TWELVE_CHART_BARS } from "../supabase/functions/live-chart/logic.ts";
 import { parseYahooChart, yahooChartUrl, YAHOO_HEADERS } from "../supabase/functions/live-chart/stocks.ts";
 
 const most = Number(Deno.args[0] ?? 40);
 const times = (Deno.args[1] ?? "").split(",").filter(Boolean).map((t) => Date.parse(`${t.length < 19 ? `${t}:00` : t}+09:00`));
-const LISTED = ["7203.T", "6758.T", "7974.T", "9984.T", "8306.T", "7267.T", "4063.T", "9432.T", "6861.T", "8035.T"];
+const US = Deno.args[2] === "us";
+const LISTED = US ? ["NVDA", "INTC", "AAPL", "MSFT", "GOOGL", "AMZN", "META", "TSLA", "AMD", "JPM", "KO", "PFE", "F", "T", "WMT", "DIS", "BA", "CSCO", "XOM", "NKE", "PLTR", "SOFI", "RIVN", "SNAP", "AAL", "CCL", "UAL", "LUV", "M", "KSS", "WEN", "CAKE", "BJRI", "DENN", "HOG", "WGO", "LEG", "GT", "XRX", "SIRI", "PZZA", "SHAK", "PLAY", "EAT", "DIN", "CBRL", "TXRH", "RH", "WSM", "BBWI"] : ["7203.T", "6758.T", "7974.T", "9984.T", "8306.T", "7267.T", "4063.T", "9432.T", "6861.T", "8035.T"];
 const seeded = (seed: number) => () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
 const rnd = seeded(2512);
-const codes = [...new Set([...LISTED, ...Array.from({ length: most * 5 }, () => `${1300 + Math.floor(rnd() * 8700)}.T`)])];
+const codes = [...new Set([...LISTED, ...(US ? [] : Array.from({ length: most * 5 }, () => `${1300 + Math.floor(rnd() * 8700)}.T`))])];
 const TFS = ["1h", "15min"] as const;
+// when a bar of that time begins, on the timeframe's own grid (Tokyo's hours are whole hours of the world's clock; New York's
+// begin at its half hours)
+const startOf = (ms: number, tf: string): number => {
+  const [step, off] = tf === "1h" ? [3_600_000, US ? 1_800_000 : 0] : [900_000, 0];
+  return Math.floor((ms - off) / step) * step + off;
+};
 const WHOLE_MS = 40 * 60_000;
 const LAST_WHOLE_MS = 16 * 60_000; // at the last time
 const sleep = (ms: number) => new Promise((f) => setTimeout(f, Math.max(0, ms)));
@@ -49,7 +57,7 @@ interface Look {
   priced: number | null; // when Yahoo's last price was made
   next: string | null; // when the chart asks again
 }
-// a chart's bars, by when each one began on the timeframe's own grid (Tokyo's hours are whole hours of the world's clock)
+// a chart's bars, by when each one began on the timeframe's own grid
 const kept = new Map<string, Look[]>();
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const same = (a: number, b: number) => Math.abs(a / b - 1) < 1e-6;
@@ -106,7 +114,7 @@ for (const [n, when] of times.entries()) {
       // of the bar its last price is in: has the answer that bar's own row yet, or only the point it puts at the price?
       const rows = rowsOf(body);
       if (priced !== null) {
-        const open = Math.floor(priced / step) * step;
+        const open = startOf(priced, tf);
         const there = rows.filter((x) => x.ms >= open && x.ms < open + step);
         const own = there.find((x) => x.ms === open && x.volume !== 0);
         shapes.push({ tf, open, kind: own ? (own.price ? "its own row" : "its own row without a price") : there.some((x) => x.price) ? "the price's point only" : "nothing", minutes: (priced - open) / 60_000 });
@@ -123,11 +131,11 @@ for (const [n, when] of times.entries()) {
         const c = read.candles[i];
         const t = Date.parse(`${c.datetime.replace(" ", "T")}Z`);
         if (t < nowMs - 2 * 3_600_000 - step) break;
-        const key = `${symbol}|${tf}|${Math.floor(t / step) * step}`;
+        const key = `${symbol}|${tf}|${startOf(t, tf)}`;
         const looks = kept.get(key) ?? [];
         // (two rows of one bar: the first of them is the bar)
         const mine: Look = {
-          at: began, bar: { open: c.open, high: c.high, low: c.low, close: c.close, volume: c.volume }, own: t % step === 0 && c.volume !== 0, closed: t !== forming,
+          at: began, bar: { open: c.open, high: c.high, low: c.low, close: c.close, volume: c.volume }, own: t === startOf(t, tf) && c.volume !== 0, closed: t !== forming,
           rsi: read.rsi[i] ?? null, marks: read.marks.filter((m) => m.datetime === c.datetime).map((m) => `${m.rule} ${m.side}`).sort(), priced, next: read.next_close,
         };
         if (looks[looks.length - 1]?.at === began) looks[looks.length - 1] = mine;

@@ -9,7 +9,10 @@ on:
   workflow_dispatch:
     inputs:
       times:
-        description: "When to look, today in Japan, parted by spaces (10:00:04). Empty: the day's hours"
+        description: "When to look, today in Japan, parted by spaces (10:00:04; of another day 2026-12-30T00:30:04). Empty: the day's hours"
+        default: ""
+      market:
+        description: "us: shares of New York"
         default: ""
   push:
     branches: [claude/app-confirmation-jvmk03]
@@ -32,9 +35,10 @@ jobs:
       - name: Around 10:00, or at the times asked for
         env:
           TIMES: ${{ inputs.times || '09:55 10:00:04 10:15:10 10:15:40 10:16:10 10:17:00 10:19:00 10:21:00 10:24:00 10:41' }}
+          MARKET: ${{ inputs.market }}
         run: |
           d=$(TZ=Asia/Tokyo date +%F)
-          deno run --allow-net=query1.finance.yahoo.com research/stock-bars-late.ts 40 "$(for t in $TIMES; do printf '%sT%s,' "$d" "$t"; done | sed 's/,$//')"
+          deno run --allow-net=query1.finance.yahoo.com research/stock-bars-late.ts 40 "$(for t in $TIMES; do case $t in *T*) printf '%s,' "$t";; *) printf '%sT%s,' "$d" "$t";; esac; done | sed 's/,$//')" $MARKET
   day:
     if: ${{ (github.event_name == 'workflow_dispatch' && !inputs.times) || contains(github.event.head_commit.message, '[look at the bars]') }}
     runs-on: ubuntu-latest
