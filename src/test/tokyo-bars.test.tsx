@@ -289,8 +289,9 @@ const yahooAt = (clock: number, iv: string, shape: Shape, one = false) => {
         else if (last - t >= Math.min(rowAfter * MIN, ms) || upTo - t >= ms) rows.push(row(t, b));
       }
     }
-    // (before the day's first price it is the closing price of the day before, at 15:30)
-    rows.push([last / 1000, [p, p, p, p, 0]]);
+    // (before the day's first price it is the closing price of the day before, at 15:30; and none from 15:30 on till that day's
+    // closing price is in: so on 2026-12-29 at 15:31 to 15:42)
+    if (now < at("15:30") || last === at("15:30")) rows.push([last / 1000, [p, p, p, p, 0]]);
   }
   const [q0, q1, q2, q3, q4] = [0, 1, 2, 3, 4].map((i) => rows.map((r) => r[1][i]));
   return {
