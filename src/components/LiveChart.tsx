@@ -722,12 +722,13 @@ const LiveChart = ({
   // (§8.176: on a Tokyo share's intraday chart the first one not judged yet, once its
   // last prices are in: those of the next begin to come a minute before. Where none
   // forms and nothing trades up to that time, in the lunch break and after 15:30, no
-  // bar closes)
+  // bar closes; and none begins with the closing auction's orders at 15:25)
   const tokyoBars = tokyo && step < 86_400_000;
   const unjudged = tokyoBars && read && shown ? shown.candles[read.candles.length - (formingOpen !== null ? 1 : 0)] : undefined;
   const formingMs = unjudged ? parseUtcCandleTime(unjudged.datetime) : shown?.formingOpen ?? null;
   const closeMs = formingMs !== null ? endOf(formingMs) : read?.nextClose ? Date.parse(read.nextClose) : null;
-  const idle = tokyoBars && formingMs === null && closeMs !== null && tokyoLast(closeMs) < closeMs;
+  const idle = tokyoBars && formingMs === null && closeMs !== null &&
+    (tokyoLast(closeMs) < closeMs || tokyoLast(closeMs - step) > closeMs - step);
   const nextCloseMs = closeMs === null || idle ? null : tokyo ? tokyoOver(closeMs) : closeMs;
   // (the bars asked for since then, and it is not over: its last price is not in yet)
   const held = read !== null && unjudged !== undefined && nextCloseMs !== null && nextCloseMs <= Math.min(now, Date.parse(read.at));

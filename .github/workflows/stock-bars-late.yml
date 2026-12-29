@@ -68,11 +68,17 @@ jobs:
         with:
           deno-version: v2.9.6
       - run: deno run --allow-net=query1.finance.yahoo.com research/closing-rows.ts 40
-  # a day of Tokyo by the draft's own rule: the morning, then the afternoon (a job may run for 350 minutes). Start it by 8:50
+  # a day of Tokyo by the draft's own rule: the morning, and the afternoon, which begins by the clock, whatever became of the
+  # morning's job (a job may run for 350 minutes: begun early, it would be stopped before the day's end). Two draws of the shares,
+  # each on a runner of its own: the ten known ones in both, thirty more in each. Start it by 8:50
   rule-am:
     if: ${{ startsWith(inputs.other, '20') }}
     runs-on: ubuntu-latest
     timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        draw: [2512, 1230]
     steps:
       - uses: actions/checkout@v4
       - uses: denoland/setup-deno@v2
@@ -80,17 +86,29 @@ jobs:
           deno-version: v2.9.6
       - env:
           DAY: ${{ inputs.other }}
-        run: deno run --allow-net=query1.finance.yahoo.com research/tokyo-rule-day.ts "${DAY}T08:55" "${DAY}T12:31" 40
-  rule-pm:
-    needs: rule-am
-    if: ${{ !cancelled() && startsWith(inputs.other, '20') }}
+        run: deno run --allow-net=query1.finance.yahoo.com research/tokyo-rule-day.ts "${DAY}T08:55" "${DAY}T12:31" 40 ${{ matrix.draw }}
+  rule-noon:
+    if: ${{ startsWith(inputs.other, '20') }}
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:
+      - env:
+          DAY: ${{ inputs.other }}
+        run: s=$(( $(TZ=Asia/Tokyo date -d "$DAY 12:31" +%s) - $(date +%s) )); if [ "$s" -gt 0 ]; then sleep "$s"; fi
+  rule-pm:
+    needs: rule-noon
+    if: ${{ !cancelled() && startsWith(inputs.other, '20') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        draw: [2512, 1230]
+    steps:
       - uses: actions/checkout@v4
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.9.6
       - env:
           DAY: ${{ inputs.other }}
-        run: deno run --allow-net=query1.finance.yahoo.com research/tokyo-rule-day.ts "${DAY}T12:32" "${DAY}T16:46" 40
+        run: deno run --allow-net=query1.finance.yahoo.com research/tokyo-rule-day.ts "${DAY}T12:32" "${DAY}T16:46" 40 ${{ matrix.draw }}

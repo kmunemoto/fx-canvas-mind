@@ -160,10 +160,12 @@ describe("which of a Tokyo share's bars are over (live-chart/tokyo.ts)", () => {
     expect(none("1h", ["00:00", "08:59:59", "09:00", "09:14:30", "09:15:29", "09:15:30", "09:16", "11:29", "11:46:04", "12:29:59"])).toEqual([
       "09:15:30", "09:15:30", "09:15:30", "09:15:30", "09:16:00", "09:16:00", "09:17:00", "11:30:00", "11:47:00", "12:30:00",
     ]);
+    // (some minutes past the hour too: the bar over in its last one may be asked for in vain)
+    expect(none("1h", ["12:30", "12:34:59", "16:30", "16:34:59"])).toEqual(["12:31:00", "12:35:00", "16:31:00", "16:35:00"]);
     // the break over, when the afternoon's first is
-    expect(none("1h", ["12:30", "12:45", "12:45:40", "15:46:04", "16:29:59", "16:30", "23:00"])).toEqual(["12:45:30", "12:46:00", "12:46:00", "15:47:00", "16:30:00", "2026-12-29 09:15:30", "2026-12-29 09:15:30"]);
+    expect(none("1h", ["12:35", "12:45", "12:45:40", "15:46:04", "16:29:59", "16:35", "23:00"])).toEqual(["12:45:30", "12:46:00", "12:46:00", "15:47:00", "16:30:00", "2026-12-29 09:15:30", "2026-12-29 09:15:30"]);
     // a day's, a week's and a month's: all the share's days each time, so every ten minutes after the first ten
-    expect(none("1day", ["08:00", "09:15:10", "09:16:04", "09:25:29", "09:25:30", "12:10", "12:30", "13:00", "16:30"])).toEqual([
+    expect(none("1day", ["08:00", "09:15:10", "09:16:04", "09:25:29", "09:25:30", "12:10", "12:35", "13:00", "16:35"])).toEqual([
       "09:15:30", "09:16:00", "09:17:00", "09:26:00", "09:35:00", "12:20:00", "12:45:30", "13:10:00", "2026-12-29 09:15:30",
     ]);
   });
@@ -501,6 +503,8 @@ describe("the live chart of a Tokyo share, the function and the screen together"
     expect(await said("10:04", "10:05")).toBe("次の足の確定 10:16（あと 11:00）");
     // the prices of the next one begin to come before the last one is judged: that one first, then the next
     expect(await said("10:15", "10:15:30")).toBe("次の足の確定 10:16（あと 0:30）");
+    // (nothing for the four seconds till the bars are asked for)
+    expect(await said("10:15", "10:16")).toBeNull();
     expect(await said("10:15", "10:16:10")).toBe("次の足の確定 11:16（あと 59:50）");
     expect(await said("10:05", "10:05:30", undefined, "5min")).toBe("次の足の確定 10:06（あと 0:30）");
     // its last price is later than usual: no time to say
@@ -516,8 +520,9 @@ describe("the live chart of a Tokyo share, the function and the screen together"
     expect(await said("12:09", "12:10", undefined, "15min")).toBeNull();
     // (till Yahoo has the row of the morning's closing price, a bar of its own there)
     expect(await said("11:49", "11:50", undefined, "15min")).toBe(waits);
-    // and in the evening none
+    // and in the evening none, on 5 minutes from when the closing price is in
     expect(await said("16:04", "16:05")).toBeNull();
+    expect(await said("15:45:20", "15:45:30", undefined, "5min")).toBeNull();
     // a share of another market: when its time is up
     expect(await said("10:04", "10:05", "AAPL")).toBe("次の足の確定 11:00（あと 55:00）");
   });

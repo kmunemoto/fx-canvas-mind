@@ -72,10 +72,11 @@ export const tokyoBars = (bars: StockCandle[], interval: string, nowMs: number, 
   });
   if (askAt !== null) return { closed, forming, askAt };
   // None forming: each minute from when the first price is due, while it trades and for
-  // an hour after, as the last ones and their rows still come; else not till the next
-  // first one. (A day's, a week's and a month's answer is all the share's days: after
-  // ten minutes, every ten)
-  const due = (tokyoFrom(nowMs - ROW_MS) ?? tokyoFrom(nowMs) ?? tokyoNext(nowMs)) + TOKYO_LATE_MS + FIRST_MS;
+  // an hour after, as the last ones and their rows still come (and five minutes more, for
+  // the bar over in that hour's last one, should Yahoo not answer just then); else not till
+  // the next first one. (A day's, a week's and a month's answer is all the share's days:
+  // after ten minutes, every ten)
+  const due = (tokyoFrom(nowMs - ROW_MS - 5 * MIN) ?? tokyoFrom(nowMs) ?? tokyoNext(nowMs)) + TOKYO_LATE_MS + FIRST_MS;
   const again = minute(step === null && nowMs >= due + 10 * MIN ? nowMs + 9 * MIN : nowMs);
   return { closed, forming: null, askAt: Math.max(due, again) };
 };
