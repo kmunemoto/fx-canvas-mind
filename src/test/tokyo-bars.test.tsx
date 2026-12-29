@@ -549,9 +549,11 @@ describe("the live chart of a Tokyo share, the function and the screen together"
     // and in the evening none, on 5 minutes from when the closing price is in
     expect(await said("16:04", "16:05")).toBeNull();
     expect(await said("15:45:20", "15:45:30", undefined, "5min")).toBeNull();
-    // nor where the last bars before the close have no trade of their own
-    thin = ["09:00:20", "15:17:10", "15:30"].map((h) => at(h));
-    for (const interval of ["5min", "15min", "30min"]) expect([interval, await said("15:45:12", "15:45:30", undefined, interval)]).toEqual([interval, null]);
+    // nor where nothing but the closing price was traded in the day's last bar
+    for (const [interval, last] of [["5min", "15:17:10"], ["15min", "15:12:10"], ["30min", "14:47:10"]]) {
+      thin = ["09:00:20", last, "15:30"].map((h) => at(h));
+      expect([interval, await said("15:45:12", "15:45:30", undefined, interval)]).toEqual([interval, null]);
+    }
     thin = null;
     // a share of another market: when its time is up
     expect(await said("10:04", "10:05", "AAPL")).toBe("次の足の確定 11:00（あと 55:00）");

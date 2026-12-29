@@ -20,8 +20,9 @@ const FIRST_MS = 30_000;
 // A bar's last price is in once the answer has one from its end or after: so it was in all
 // of 5,056 looks (2026-12-29, forty shares). Where nothing has been traded since there is
 // none, and the bar is over so long after its last moment of trading. The clock alone, at
-// sixteen minutes, had called 20 of 33 shares' bars over too soon at 11:31, and 6 of 34 at
-// 15:31, when Yahoo's prices were later than ever; half an hour on all of 82 were whole
+// sixteen minutes, had called 20 of 33 shares' 15-minute bars over too soon at 11:31, and
+// 6 of 34 at 15:31, when Yahoo's prices were later than ever; half an hour on all of 82
+// were whole
 const WAIT_MS = 35 * MIN;
 // ... and a bar's own row may come later still: of 29 shares with one at 11:30, the
 // morning's closing price, half had it at noon, all at 12:16 (that day). Trading over for
