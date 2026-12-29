@@ -122,7 +122,8 @@ describe("which of a Tokyo share's bars are over (live-chart/tokyo.ts)", () => {
     // the first minute at which a 1-minute bar with no later price is over, by when it ended: a row of its own, or a price alone
     const till = (alone: boolean) => (end: string) => {
       const c = alone ? one(at(end) - 20_000, 1003) : bar(at(end) - MIN);
-      for (let t = at(end); ; t += MIN) if (tokyoBars([c], "1min", t, t, at(end) - 20_000).closed.length === 1) return jst(t)!.slice(11, 16);
+      for (let t = at(end); t < at(end) + 180 * MIN; t += MIN) if (tokyoBars([c], "1min", t, t, at(end) - 20_000).closed.length === 1) return jst(t)!.slice(11, 16);
+      return "never";
     };
     expect(["10:00", "10:54", "10:55", "11:00", "11:15", "11:16", "11:30"].map(till(false))).toEqual(["10:35", "11:29", "11:50", "11:50", "11:50", "11:51", "12:05"]);
     expect(["13:00", "14:54", "14:55", "15:00", "15:15", "15:16", "15:30"].map(till(false))).toEqual(["13:35", "15:29", "15:50", "15:50", "15:50", "15:51", "16:05"]);
@@ -256,12 +257,11 @@ const tradesOf = (() => {
     return made.get(day)!;
   };
 })();
-const barOf = (day: string, from: number, end: number, upTo = Infinity): (StockCandle & { last: number }) | null => {
-  const ts = tradesOf(day);
+const barOf = (day: string, from: number, end: number, upTo = Infinity, ofYahoo = false): (StockCandle & { last: number }) | null => {
+  const ts = tradesOf(day).filter((t) => !ofYahoo || t !== at("15:30", day));
   const close = at("15:30", day);
   let bar: (StockCandle & { last: number }) | null = null;
-  // (the closing price goes into the last bar that has another, and makes none: on 5 minutes Yahoo's 15:25 row is empty, and
-  // on 1 hour the share with nothing else from 15:00 on had none of 15:00 on 2026-12-29)
+  // (the closing price goes into the last bar that has another, and makes none; in Yahoo's own rows, `ofYahoo`, it is nowhere)
   for (let i = ts.findIndex((t) => t >= from); i >= 0 && i < ts.length && ts[i] <= upTo && (bar === null ? ts[i] < end && ts[i] !== close : ts[i] < end || ts[i] === close); i++) {
     const p = price(ts[i]);
     bar = bar
@@ -281,9 +281,8 @@ const OLD = ((): string[] => {
 // then, and while a day trades, its answer ends with one point at its last price, stamped with that price's time
 // (`refused`: it answers nothing now; `quoted`: until a day's first price, the price it names is so many times its rows', as
 // on the morning of a share split; `lazy`: no row either for a bar's first price till another has come after it; `held`: from
-// the first of these times to the second no new price comes, then all of them; `later`: the share's day is so much later;
-// `down`: from the first of these times to the second the function itself does not answer for the bars)
-interface Shape { late: number; rowAfter: number; refused?: boolean; quoted?: number; lazy?: boolean; held?: [string, string]; later?: number; down?: [string, string] }
+// the first of these times to the second no new price comes, then all of them; `later`: the share's day is so much later)
+interface Shape { late: number; rowAfter: number; refused?: boolean; quoted?: number; lazy?: boolean; held?: [string, string]; later?: number }
 const USUAL: Shape = { late: 905, rowAfter: 1.5 };
 // The prices of up to when have come by `now`
 const cameBy = (now: number, { late, held }: Shape) => (held && now >= at(held[0]) && now < at(held[1]) ? at(held[0]) : now) - late * 1000;
@@ -303,12 +302,12 @@ const yahooAt = (clock: number, iv: string, shape: Shape, one = false) => {
   } else {
     const ms = YAHOO_MIN[iv] * MIN;
     for (const d of OLD.slice(iv === "60m" ? 0 : -6)) for (let t = at("09:00", d); t < at("15:30", d); t += ms) {
-      const b = barOf(d, t, t + ms);
+      const b = barOf(d, t, t + ms, Infinity, true);
       if (b) rows.push(row(t, b));
     }
     if (came.length > 0) {
       for (let t = at("09:00"); t <= upTo && t < at("15:30"); t += ms) {
-        const b = barOf(DAY, t, t + ms, upTo);
+        const b = barOf(DAY, t, t + ms, upTo, true);
         // (the lunch break's: the first price of all of it, 11:30's, then nothing)
         if (!b) rows.push(row(t, null));
         else if (lazy && last === came.find((x) => x >= t)) continue;
@@ -351,10 +350,7 @@ const functionWith = async (shape: Shape): Promise<{ post: (body: Record<string,
     const u = String(url);
     if (u.endsWith("/functions/v1/live-chart")) {
       const body = JSON.parse(String(init!.body));
-      if (body.action === "bars") {
-        reads.push(Date.now());
-        if (shape.down && Date.now() >= at(shape.down[0]) && Date.now() < at(shape.down[1])) return new Response("no", { status: 503 });
-      }
+      if (body.action === "bars") reads.push(Date.now());
       return post(body);
     }
     if (u.includes("/auth/v1/user")) return new Response(JSON.stringify({ id: "a-user" }));
@@ -553,8 +549,10 @@ describe("the live chart of a Tokyo share, the function and the screen together"
     // and in the evening none, on 5 minutes from when the closing price is in
     expect(await said("16:04", "16:05")).toBeNull();
     expect(await said("15:45:20", "15:45:30", undefined, "5min")).toBeNull();
-    // a day's chart whose bars are not answered from before nine on: once its first price is in, the new day's own close
-    expect(await said("08:57", "09:16", undefined, "1day", { ...USUAL, down: ["08:58", "09:30"] })).toBe("次の足の確定 09:00（あと 23:44:00）");
+    // nor where the last bars before the close have no trade of their own
+    thin = ["09:00:20", "15:17:10", "15:30"].map((h) => at(h));
+    for (const interval of ["5min", "15min", "30min"]) expect([interval, await said("15:45:12", "15:45:30", undefined, interval)]).toEqual([interval, null]);
+    thin = null;
     // a share of another market: when its time is up
     expect(await said("10:04", "10:05", "AAPL")).toBe("次の足の確定 11:00（あと 55:00）");
   });

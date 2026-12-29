@@ -381,6 +381,37 @@ describe("#113 the live chart card", () => {
     localStorage.clear();
   });
 
+  it("... and once it has one, its bars not read again since before nine: the new day's own close, not the day before's", async () => {
+    vi.useFakeTimers({ now: Date.parse("2026-12-29T08:57:00+09:00") });
+    // (without the 25-day-average method, whose chart the prices alone begin no day on)
+    setChartPrefs({ live: { pair: "9999.T", interval: "1day", view: "gainz" }, overlays: { dev25: false } } as never);
+    const day = (datetime: string) => ({ datetime, open: 1000, high: 1010, low: 990, close: 1005 });
+    const read = readFor("9999.T", "1day", {
+      source: "yahoo", feed: "stock", at: new Date().toISOString(), candles: [day("2026-12-25"), day("2026-12-28")], formingOpen: Date.parse("2026-12-28T00:00:00Z"), nextClose: "2026-12-29T00:00:00.000Z",
+    });
+    let asked = 0;
+    const loadBars = vi.fn(async () => {
+      if (asked++ > 0) throw new Error("no answer");
+      return read;
+    });
+    const loadTicks = vi.fn(async () =>
+      Date.now() < Date.parse("2026-12-29T09:15:05+09:00") ? {} : { "9999.T": { bid: 1007, ask: 1007, mid: 1007, time: "2026-12-29T00:00:03.000Z", open: true } });
+    render(<LiveChart loadBars={loadBars} loadTicks={loadTicks} />);
+    const said: (string | null)[] = [];
+    for (const until of ["08:59", "09:15", "09:17"]) {
+      while (Date.now() < Date.parse(`2026-12-29T${until}:00+09:00`)) {
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(5_000);
+        });
+      }
+      said.push(screen.queryByTestId("live-next-close")?.textContent ?? null);
+    }
+    expect(asked).toBeGreaterThan(1);
+    expect(said).toEqual(["次の足の確定 09:00（あと 1:00）", null, "次の足の確定 09:00（あと 23:43:00）"]);
+    resetChartPrefsCache();
+    localStorage.clear();
+  });
+
   it("says so when the chart cannot be read", async () => {
     const loadBars = vi.fn(async () => {
       throw new Error("feed_unavailable");
