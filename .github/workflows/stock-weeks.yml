@@ -65,8 +65,10 @@ jobs:
                   if not w: continue
                   mine, whole = spans(days, iv), {}
                   live = [x for x in w[1] if x[6]]
+                  # (asked for from a Saturday on, the weeks of a share traded then already are named by their Saturdays)
+                  named = collections.Counter(x[0].strftime("%a") for x in w[1] if not x[6])
                   for x in w[1]:
-                      if not x[6]: whole[x[0]] = x
+                      if not x[6]: whole[x[0] if iv == "1mo" else x[0] + datetime.timedelta(days=7 - x[0].weekday()) if x[0].weekday() > 4 else x[0] - datetime.timedelta(days=x[0].weekday())] = x
                   newest = max(mine)
                   both = [k for k in mine if k in whole and k != newest and k != min(mine)]
                   bad = {n: [k for k in both if not near(mine[k][i], whole[k][i + 1])] for i, n in enumerate(("open", "high", "low", "close"))}
@@ -85,7 +87,7 @@ jobs:
                   for k in both:
                       total[f"{where} {iv} {'another' if k in any_bad else 'the same'}, its first weekday {'traded' if begins(k) else 'not traded'}"] += 1
                   odd += [(iv, sym, str(k), [n for n in bad if k in bad[n]], mine[k][5]) for k in any_bad if begins(k)]
-                  line += f"\n  {iv} ({w[0].get('dataGranularity')}): {len(both)} of both, the same four prices in {len(both) - len(any_bad)}; another " + ", ".join(f"{n} in {len(v)}" for n, v in bad.items()) + f"; by year {dict(sorted(years.items())) if years else '-'}; the same volume in {vol}; only in mine {len(only_mine)}, only in Yahoo's {len(only_theirs)}; newest {newest} of {mine[newest][5]} day(s)" + (f", Yahoo's row of it {'the same' if newest in whole and all(near(mine[newest][i], whole[newest][i + 1]) for i in range(4)) else 'another' if newest in whole else 'not there'}, a live row beside it {'yes' if live else 'no'}")
+                  line += f"\n  {iv} ({w[0].get('dataGranularity')}{', begun on ' + ', '.join(f'{k} {n}' for k, n in named.most_common()) if iv == '1wk' else ''}): {len(both)} of both, the same four prices in {len(both) - len(any_bad)}; another " + ", ".join(f"{n} in {len(v)}" for n, v in bad.items()) + f"; by year {dict(sorted(years.items())) if years else '-'}; the same volume in {vol}; only in mine {len(only_mine)}, only in Yahoo's {len(only_theirs)}; newest {newest} of {mine[newest][5]} day(s)" + (f", Yahoo's row of it {'the same' if newest in whole and all(near(mine[newest][i], whole[newest][i + 1]) for i in range(4)) else 'another' if newest in whole else 'not there'}, a live row beside it {'yes' if live else 'no'}")
                   time.sleep(0.4)
               print(line, flush=True)
               time.sleep(0.4)
