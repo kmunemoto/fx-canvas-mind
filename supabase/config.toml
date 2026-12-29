@@ -69,3 +69,8 @@ verify_jwt = false
 # 自動で出す一覧には入れていない。deploy-functions.yml を、名前（profit-watch）を指して動かして出す。
 [functions.profit-watch]
 verify_jwt = false
+
+# 約定メールの受け口（2026-12-29）。Apps Script が Google の ID トークンを付けて呼ぶ（Supabase の JWT ではない）。
+# 自動で出す一覧には入れていない。deploy-functions.yml を、名前（fill-ingest）を指して動かして出す。
+[functions.fill-ingest]
+verify_jwt = false
