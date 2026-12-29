@@ -22,7 +22,7 @@ jobs:
           python3 - <<'PY'
           import collections, concurrent.futures, datetime, json, time, urllib.error, urllib.request
           MOST = 200
-          def drawn(n):  # the shares of research/dev25-day.ts and more of the same draw
+          def drawn(n):  # (a draw of its own: research/dev25-day.ts has the same formula, but there the product loses its last digits)
               seed, out = 2512, []
               for _ in range(n):
                   seed = (seed * 1103515245 + 12345) % 2147483648
@@ -73,5 +73,5 @@ jobs:
               if not mine: continue
               print(f"{g}: {len(mine)} shares; the close before, as Yahoo's one-day answer names it, is " + "; ".join(f"{k} in {n}" for k, n in collections.Counter(x[1] for x in mine).most_common()))
               off = sorted(x[3] for x in mine if x[1] != "the last close" and x[3] is not None)
-              if off: print(f"   another than the last close in {len(off)}, by {100 * off[len(off) // 2]:.2f}% in the middle; within 1% of that day's low and high, so taken for its close, in {sum(1 for x in mine if x[1] != 'the last close' and x[2])}")
+              if off: print(f"   another than the last close in {len(off)}, by {100 * off[len(off) // 2]:.2f}% in the middle; within 1% of that day's low and high (live-chart v22 would have taken it for its close) in {sum(1 for x in mine if x[1] != 'the last close' and x[2])}")
           PY

@@ -26,25 +26,33 @@ const dayAt = (s: unknown, offsetMs: number): string | null => {
   return ms >= 0 && ms < 4_102_444_800_000 ? new Date(ms).toISOString().slice(0, 10) : null; // to the year 2100
 };
 
-// ---- the newest days, made whole ----------------------------------------------------------
+// ---- the newest day, made whole -----------------------------------------------------------
 //
-// On the night looked at, Yahoo had left the close of the Tokyo day just over
-// out of every answer longer than one day (2026-12-26 at 1:57, 1:59 and 2:01 in
-// Japan: 434 shares of 434, 59 of 60, 60 of 61; the one row that was whole
-// closed at Yahoo's last price), though the row had its open, high and low (428
-// of the 434, counted at 3:15; five on which nothing was traded that day had no
-// price at all). By 7:00 the close was there, in each of the 61 shares asked at
-// that hour. A row without a close is no bar, so all night the day just finished
-// would be missing from the chart and from the method — the very hours in which
-// its signal has to be seen. But the close stands in the same answer: the last
-// price (meta.regularMarketPrice), which is of that day. So of the day of the
-// last price the rows are made one, and the last price is its close: always
-// while it is that day in Japan (the row may lag behind the price), and later
-// where the row has none. `oneDay`: Yahoo's answer of that day alone (the
-// ticker's request), which had the whole row at the same hours, for a day the
-// long answer lacks altogether; and it names the close before that day, for a
-// day before that still has none the next morning. `lacking`: one of the two is
-// not there.
+// From midnight in Japan until the morning Yahoo leaves the close of the Tokyo
+// day just over out of the daily rows of its longer answers, on both nights
+// looked at: 2026-12-26 at 1:57 to 2:01 (434 shares of 434, 59 of 60, 60 of 61)
+// and 2026-12-29 at 0:05 to 3:55 (40 of 40, each of which had it at 23:55; 39 of
+// them from 2:00 on), though the row has its open, high and low (428 of the 434,
+// counted at 3:15; five on which nothing was traded that day had no price at
+// all). In the morning it is there again: at 7:00 on the first of them in each of
+// 61 shares, at 8:50 on the second in each of the 40. A row without a close is no
+// bar, so all night the day just finished would be missing from the chart and
+// from the method — the very hours in which its signal has to be seen. But the
+// close stands in the same answer: the last price (meta.regularMarketPrice),
+// which is of that day. So of the day of the last price the rows are made one,
+// and the last price is its close: always while it is that day in Japan (the row
+// may lag behind the price), and later where the row has none. `oneDay`: Yahoo's
+// answer of that day alone (the ticker's request), which had the whole row at the
+// same hours, for a day the long answer lacks altogether. `lacking`: that day is
+// not whole without it.
+// (A day before it that still had no close once the next one's first price is in
+// would be left without one, and said not to be there: dev25Read. v22 took the
+// close that the one-day answer names as the one before; but that is not always
+// that day's. In the first minutes after a day's first price it was another in
+// most shares, on both mornings looked at, 2026-12-28 and 29; and on the 29th, at
+// 9:44, it was another in each of the 16 shares of 195 that began to trade
+// without their dividend that day — the close less the dividend in 10, some other
+// number in 6 — and the right one in the other 179.)
 // (Yahoo's rows are in single precision, 150.10000610351562 where meta says
 // 150.1: a price put into a row is made so too, or it would be under the same
 // price paid on another day. And on the morning of a share split the rows may
@@ -91,21 +99,6 @@ export const newestWhole = (body: unknown, nowMs: number, oneDay: unknown = null
       const place = rest.filter((x) => (x.day ?? "") < day).length;
       rows = [...rest.slice(0, place), { s: own.length ? own[0].s : b.meta.regularMarketTime, day, v }, ...rest.slice(place)];
     }
-  }
-  // the trading day before it. (The close named for it was right for 60 shares
-  // of 60, but at an hour when the close of the day before THAT was the last one
-  // there was: whether Yahoo names the right day's while this one's is out has
-  // not been seen. So the same number as the close before it is not taken: a
-  // share that did not move waits too.)
-  const past = rows.filter((x) => x.day !== null && x.day < day && x.v.some((y) => y !== null));
-  const before = past[past.length - 1];
-  if (before && before.v[0] !== null && before.v[3] === null) {
-    const named = o && o.day === day ? num(o.meta.chartPreviousClose) : null;
-    const said = named === null ? null : Math.fround(named);
-    const seen = before.v.slice(0, 3).filter((v): v is number => v !== null);
-    const older = past.map((x) => x.v[3]).filter((v): v is number => v !== null);
-    if (said === null || !fits(said, seen, seen) || said === older[older.length - 1]) lacking = true;
-    else rows = rows.map((x) => (x === before ? { ...x, v: closing(x.v, said) } : x));
   }
   if (rows === b.rows) return { body, lacking };
   const quote = { ...b.q, ...Object.fromEntries(PRICES.map((k, i) => [k, rows.map((x) => x.v[i])])) };

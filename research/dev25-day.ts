@@ -1,8 +1,8 @@
 // docs/OPERATIONS.md §8.172: a Tokyo day as the app reads it, looked at from before the open until after the close (research/
 // dev25-look.ts is the night after). At each time, for some known shares and some drawn at random: of when is Yahoo's last
 // price, what has the row of today in the long answer and in the one-day answer, of which day is the newest row before it and
-// has it a close, whose close does the one-day answer name as the one before (the function trusts it only where it is not the
-// last whole one's, days.ts), what does the function make of it (live-chart/days.ts newestWhole) and what does the method say
+// has it a close, whose close does the one-day answer name as the one before (not that day's always: so the function does not
+// take it, days.ts), what does the function make of it (live-chart/days.ts newestWhole) and what does the method say
 // of today (_shared/dev25.ts), and is the open still the one first seen? For the known shares also: has the newest week and
 // month its close?
 // Prints counts and clock times only: no price, and no share's own result (this repository and its logs are public).
@@ -81,24 +81,13 @@ for (const [n, at] of times.entries()) {
       const closes = past.flatMap((r) => (r.close === null ? [] : [r.close]));
       const whole = closes[closes.length - 1] ?? NaN;
       const [right, last] = [was !== undefined && Math.fround(named) === Math.fround(was.price), Math.fround(named) === Math.fround(whole)];
-      // (2026-12-28: it was another in 34 shares of 37 at 9:17, in 2 of 39 at 9:25, in none of 40 at 9:40)
+      // (2026-12-28: it was another in 34 shares of 37 at 9:17, in 2 of 39 at 9:25, in none of 40 at 9:40; 2026-12-29, when
+      // many shares began to trade without their dividend: in 38 of 39 at 9:17, 7 of 40 at 9:25, 5 of 40 at 9:40)
       const back = closes.slice(-6, -1).reverse().findIndex((c) => Math.fround(c) === Math.fround(named)) + 1;
       count("the close before, as the one-day answer names it", Number.isNaN(named) ? "none"
         : !was ? `the last price before today was not seen; ${last ? "the last whole close there is" : "not the last whole close there is"}`
         : right && last ? "the last price before today, and the last whole close there is" : right ? "the last price before today, whose close is not there" : last ? "the last whole close there is, not the last price before today"
         : back ? `another: the close ${back === 1 ? "one trading day" : `${back} trading days`} before the last whole one` : "another, and none of the five closes before the last whole one");
-      // what the function makes of the close of the day before where it is out; and what it would make of it, were it out: taken
-      // out of a copy, the one-day answer being the one Yahoo gave while that close was there (as in every share on 2026-12-28)
-      const truth = newest?.close ?? (was && was.day === newest?.day ? was.price : null);
-      const out = JSON.parse(JSON.stringify(long)) as { chart: { result: { timestamp: number[]; indicators: { quote: { close: (number | null)[] }[] } }[] } };
-      const res = out.chart.result[0];
-      const row = res.timestamp.findLastIndex((t) => Math.abs(t) < 4e9 && tokyoDay(t * 1000) === newest?.day);
-      if (row >= 0 && newest && truth !== null) {
-        res.indicators.quote[0].close[row] = null;
-        const made = newestWhole(out, nowMs, day1);
-        const got = yahooDays(made.body)?.rows.find((r) => r.day === newest.day)?.close ?? null;
-        count(`the day before's close, ${newest.close === null ? "which is out" : "had it been out"}`, got === null ? "waited for" : Math.fround(got) === Math.fround(truth) ? "made right" : "MADE WRONG");
-      }
     }
     // as the function does it
     const once = newestWhole(long, nowMs);
