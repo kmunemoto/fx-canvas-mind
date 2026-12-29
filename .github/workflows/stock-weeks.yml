@@ -86,6 +86,10 @@ jobs:
                   where = "Tokyo" if sym.endswith(".T") else "US"
                   for k in both:
                       total[f"{where} {iv} {'another' if k in any_bad else 'the same'}, its first weekday {'traded' if begins(k) else 'not traded'}"] += 1
+                      if not begins(k) and k in any_bad:
+                          # does Yahoo's open there at the close of the day before the holiday?
+                          first = next(i for i, x in enumerate(days) if x[0] >= k)
+                          total[f"{where} {iv} another, begun with a holiday: {'opened at the close before it' if near(whole[k][1], days[first - 1][4]) else 'opened as mine' if near(whole[k][1], mine[k][0]) else 'opened elsewhere'}"] += 1
                   odd += [(iv, sym, str(k), [n for n in bad if k in bad[n]], mine[k][5]) for k in any_bad if begins(k)]
                   line += f"\n  {iv} ({w[0].get('dataGranularity')}{', begun on ' + ', '.join(f'{k} {n}' for k, n in named.most_common()) if iv == '1wk' else ''}): {len(both)} of both, the same four prices in {len(both) - len(any_bad)}; another " + ", ".join(f"{n} in {len(v)}" for n, v in bad.items()) + f"; by year {dict(sorted(years.items())) if years else '-'}; the same volume in {vol}; only in mine {len(only_mine)}, only in Yahoo's {len(only_theirs)}; newest {newest} of {mine[newest][5]} day(s)" + (f", Yahoo's row of it {'the same' if newest in whole and all(near(mine[newest][i], whole[newest][i + 1]) for i in range(4)) else 'another' if newest in whole else 'not there'}, a live row beside it {'yes' if live else 'no'}")
                   time.sleep(0.4)
