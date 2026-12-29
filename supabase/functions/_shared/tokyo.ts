@@ -9,7 +9,8 @@ const JST = 9 * HOUR;
 const [OPEN, LUNCH, AFTERNOON, ORDERS, CLOSE] = [9 * HOUR, 11.5 * HOUR, 12.5 * HOUR, 15 * HOUR + 25 * MIN, 15.5 * HOUR];
 
 // Yahoo had a Tokyo price 891 to 933 seconds after it was made (2026-11-06, 1,418
-// reads of 14 shares): it is due after LATE, and there by IN
+// reads of 14 shares): it is due after LATE, and mostly there by IN (not always: about
+// 11:30 and 15:30 on 2026-12-29 later, live-chart/tokyo.ts)
 export const TOKYO_LATE_MS = 15 * MIN;
 export const TOKYO_IN_MS = 16 * MIN;
 
@@ -40,8 +41,8 @@ export const tokyoNext = (ms: number): number => {
   return open > ms ? open : open + DAY;
 };
 
-// When a bar ending at `endMs` is over on a chart of these prices: at its end, or
-// once the last of them is in
+// When a bar ending at `endMs` is mostly over on a chart of these prices: at its end, or
+// once the last of them should be in
 export const tokyoOver = (endMs: number): number => Math.max(endMs, tokyoLast(endMs) + TOKYO_IN_MS);
 
 // The time a price made at `ms` counts for where the newest bar is [openMs, endMs): the

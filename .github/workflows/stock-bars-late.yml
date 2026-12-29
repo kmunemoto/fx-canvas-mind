@@ -14,6 +14,9 @@ on:
       market:
         description: "us: shares of New York"
         default: ""
+      other:
+        description: "Another count instead: closing (research/closing-rows.ts), or the day by the draft's own rule (research/tokyo-rule-day.ts), 2026-12-30"
+        default: ""
   push:
     branches: [claude/app-confirmation-jvmk03]
     paths: [".github/workflows/stock-bars-late.yml"]
@@ -24,7 +27,7 @@ permissions:
 jobs:
   first:
     # a push starts it only when its message asks for it
-    if: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[look at the bars]') }}
+    if: ${{ !inputs.other && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[look at the bars]')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:
@@ -40,7 +43,7 @@ jobs:
           d=$(TZ=Asia/Tokyo date +%F)
           deno run --allow-net=query1.finance.yahoo.com research/stock-bars-late.ts 40 "$(for t in $TIMES; do case $t in *T*) printf '%s,' "$t";; *) printf '%sT%s,' "$d" "$t";; esac; done | sed 's/,$//')" $MARKET
   day:
-    if: ${{ (github.event_name == 'workflow_dispatch' && !inputs.times) || contains(github.event.head_commit.message, '[look at the bars]') }}
+    if: ${{ !inputs.other && ((github.event_name == 'workflow_dispatch' && !inputs.times) || contains(github.event.head_commit.message, '[look at the bars]')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:
@@ -54,3 +57,40 @@ jobs:
         run: |
           d=$(TZ=Asia/Tokyo date +%F)
           deno run --allow-net=query1.finance.yahoo.com research/stock-bars-late.ts 40 "$(for t in $TIMES; do printf '%sT%s,' "$d" "$t"; done | sed 's/,$//')"
+  # the price a day closes at, in the rows of the days gone by
+  closing:
+    if: ${{ inputs.other == 'closing' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.6
+      - run: deno run --allow-net=query1.finance.yahoo.com research/closing-rows.ts 40
+  # a day of Tokyo by the draft's own rule: the morning, then the afternoon (a job may run for 350 minutes). Start it by 8:50
+  rule-am:
+    if: ${{ startsWith(inputs.other, '20') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.6
+      - env:
+          DAY: ${{ inputs.other }}
+        run: deno run --allow-net=query1.finance.yahoo.com research/tokyo-rule-day.ts "${DAY}T08:55" "${DAY}T12:31" 40
+  rule-pm:
+    needs: rule-am
+    if: ${{ !cancelled() && startsWith(inputs.other, '20') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.6
+      - env:
+          DAY: ${{ inputs.other }}
+        run: deno run --allow-net=query1.finance.yahoo.com research/tokyo-rule-day.ts "${DAY}T12:32" "${DAY}T16:46" 40

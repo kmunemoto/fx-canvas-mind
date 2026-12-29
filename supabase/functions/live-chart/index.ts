@@ -111,7 +111,7 @@ import { isPossiblyClosed, isPossiblyClosedFor, nextOpen } from "../_shared/mark
 import { GMO_INTERVALS, GMO_SYMBOLS, jstDayKey, type Fetcher } from "../track-outcomes/quotes.ts";
 import { keepableKlines, klineFileEnded, klineFileKey, klineFileOf } from "../signal-alerts/indicators.ts";
 import { dev25Read, isDev25Chart, type Dev25Read } from "../_shared/dev25.ts";
-import { answerTimes, joinClosing } from "./closing.ts";
+import { joinClosing, pricedOf } from "./closing.ts";
 import { newestWhole, yahooDays, yahooDaysUrl } from "./days.ts";
 import { isSpan, spansOf } from "./spans.ts";
 import { isTokyo, tokyoBars, tokyoRead } from "./tokyo.ts";
@@ -616,10 +616,10 @@ Deno.serve(async (req: Request) => {
         }
       };
       const keep = (got: StockChart, body: unknown, dev25?: Dev25Read | null) => {
-        const { priced, ends } = answerTimes(body);
+        const tokyo = isTokyo(symbol);
         const read: StockRead = {
-          bars: interval === "1day" ? got.bars : joinClosing(got.bars, ends),
-          dev25, priced: isTokyo(symbol) ? priced : undefined,
+          bars: interval === "1day" ? got.bars : joinClosing(got.bars, tokyo),
+          dev25, priced: tokyo ? pricedOf(body) : undefined,
         };
         if (stockCache.size > CACHE_KEYS) stockCache.clear();
         stockCache.set(key, { at: nowMs, ...read });

@@ -10,32 +10,31 @@
 // bars with too.
 
 import { barOpenMs } from "../analyze/state.ts";
+import { nyOffsetMs } from "../_shared/market-hours.ts";
 import type { StockCandle } from "./stocks.ts";
 
 type Rec = Record<string, unknown>;
-const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const rec = (v: unknown): Rec | null => (v !== null && typeof v === "object" && !Array.isArray(v) ? (v as Rec) : null);
 
-// An answer's own times (ms): its last price's, and when the session it names as the
-// current one ends (today's; after the close, or on a holiday, maybe another day's)
-export const answerTimes = (body: unknown): { priced: number | null; ends: number | null } => {
+// When an answer's last price was made (ms)
+export const pricedOf = (body: unknown): number | null => {
   const result = rec(rec(body)?.chart)?.result;
-  const meta = rec(rec(Array.isArray(result) ? result[0] : null)?.meta);
-  const [priced, ends] = [num(meta?.regularMarketTime), num(rec(rec(meta?.currentTradingPeriod)?.regular)?.end)];
-  return { priced: priced === null ? null : priced * 1000, ends: ends === null ? null : ends * 1000 };
+  const v = rec(rec(Array.isArray(result) ? result[0] : null)?.meta)?.regularMarketTime;
+  return typeof v === "number" && Number.isFinite(v) ? v * 1000 : null;
 };
 
-const DAY = 86_400_000;
-// The bars of an answer whose session ends at `ends`: the last one, if it is one price
-// without a volume, made when trading ends or later in its day, goes into the bar
-// before it, when that is of the same day (a day trades less than twelve hours, and is
-// shut for more). One made earlier in the day is of a bar of its own: a share seldom
-// traded. (After a day that ended early the row stands, as before)
-export const joinClosing = (bars: StockCandle[], ends: number | null): StockCandle[] => {
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+// An answer's bars: the last one, if it is one price without a volume, made when the
+// market shuts or later by its own clock (15:30 in Tokyo, else 16:00 in New York), goes
+// into the bar before it, when that is of the same day (a day trades less than twelve
+// hours, and is shut for more). One made earlier in the day is of a bar of its own: a
+// share seldom traded. (After a day that ended early the row stands, as before)
+export const joinClosing = (bars: StockCandle[], tokyo: boolean): StockCandle[] => {
   const [prev, last] = bars.slice(-2);
-  if (!last || ends === null || last.volume !== 0 || last.high !== last.low) return bars;
+  if (!last || last.volume !== 0 || last.high !== last.low) return bars;
   const at = barOpenMs(last.datetime);
-  const after = (((at - ends) % DAY) + DAY) % DAY;
-  if (after >= DAY / 2 || at - barOpenMs(prev.datetime) >= DAY / 2) return bars;
+  const clock = (at + (tokyo ? 9 * HOUR : nyOffsetMs(at))) % DAY;
+  if (clock < (tokyo ? 15.5 : 16) * HOUR || at - barOpenMs(prev.datetime) >= DAY / 2) return bars;
   return [...bars.slice(0, -2), { ...prev, high: Math.max(prev.high, last.high), low: Math.min(prev.low, last.low), close: last.close }];
 };

@@ -719,11 +719,18 @@ const LiveChart = ({
     return own.sort((a, b) => (a.datetime < b.datetime ? 1 : -1))[0] ?? null;
   })();
   // #147: the bar forming on screen, which may be one the prices started
-  // (§8.176: a Tokyo share's, once its last prices are in; and where none forms and
-  // nothing trades up to that time, in the lunch break and after 15:30, no bar closes)
-  const closeMs = shown?.formingOpen != null ? endOf(shown.formingOpen) : read?.nextClose ? Date.parse(read.nextClose) : null;
-  const idle = tokyo && step < 86_400_000 && shown?.formingOpen == null && closeMs !== null && tokyoLast(closeMs) < closeMs;
+  // (§8.176: on a Tokyo share's intraday chart the first one not judged yet, once its
+  // last prices are in: those of the next begin to come a minute before. Where none
+  // forms and nothing trades up to that time, in the lunch break and after 15:30, no
+  // bar closes)
+  const tokyoBars = tokyo && step < 86_400_000;
+  const unjudged = tokyoBars && read && shown ? shown.candles[read.candles.length - (formingOpen !== null ? 1 : 0)] : undefined;
+  const formingMs = unjudged ? parseUtcCandleTime(unjudged.datetime) : shown?.formingOpen ?? null;
+  const closeMs = formingMs !== null ? endOf(formingMs) : read?.nextClose ? Date.parse(read.nextClose) : null;
+  const idle = tokyoBars && formingMs === null && closeMs !== null && tokyoLast(closeMs) < closeMs;
   const nextCloseMs = closeMs === null || idle ? null : tokyo ? tokyoOver(closeMs) : closeMs;
+  // (the bars asked for since then, and it is not over: its last price is not in yet)
+  const held = read !== null && unjudged !== undefined && nextCloseMs !== null && nextCloseMs <= Math.min(now, Date.parse(read.at));
   const remain = nextCloseMs !== null ? Math.max(0, Math.round((nextCloseMs - now) / 1000)) : null;
   const hms = (sec: number) => `${Math.floor(sec / 3600)}:${String(Math.floor((sec % 3600) / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
   // #181: a week's and a month's bars close days away: the days said apart
@@ -732,6 +739,12 @@ const LiveChart = ({
     : remain >= 3600
     ? hms(remain)
     : `${Math.floor(remain / 60)}:${String(remain % 60).padStart(2, "0")}`;
+  // #181: a close on another day says which (a week's, a month's, and the daily's across midnight)
+  const nextCloseText = held
+    ? l.nextCloseWaits
+    : nextCloseMs !== null && nextCloseMs > now
+    ? l.nextClose(nextCloseMs - now >= 86_400_000 ? jstDay(nextCloseMs) : jstClock(nextCloseMs).slice(0, 5), remainText)
+    : null;
 
   // #389: the search for a share, in the card's list and the full-screen
   // sheet: the listed ones whose name holds the words, then Yahoo's finds
@@ -1191,11 +1204,7 @@ const LiveChart = ({
       {/* #201: the moving averages' own chart says when the bar closes and what it is */}
       {read && maMode && (
         <div className="space-y-0.5 text-xs" data-testid="ma-chart-info">
-          {nextCloseMs !== null && nextCloseMs > now && (
-            <p className="text-muted-foreground font-mono" data-testid="live-next-close">
-              {l.nextClose(nextCloseMs - now >= 86_400_000 ? jstDay(nextCloseMs) : jstClock(nextCloseMs).slice(0, 5), remainText)}
-            </p>
-          )}
+          {nextCloseText && <p className="text-muted-foreground font-mono" data-testid="live-next-close">{nextCloseText}</p>}
           <p className="text-[10px] text-muted-foreground" data-testid="ma-chart-note">{l.maNote(indicatorsAllowed)}</p>
         </div>
       )}
@@ -1229,12 +1238,7 @@ const LiveChart = ({
                 {sideText(read.now.gainz)}
               </span>
             </p>
-            {nextCloseMs !== null && nextCloseMs > now && (
-              <p className="text-muted-foreground font-mono" data-testid="live-next-close">
-                {/* #181: a close on another day says which (a week's, a month's, and the daily's across midnight) */}
-                {l.nextClose(nextCloseMs - now >= 86_400_000 ? jstDay(nextCloseMs) : jstClock(nextCloseMs).slice(0, 5), remainText)}
-              </p>
-            )}
+            {nextCloseText && <p className="text-muted-foreground font-mono" data-testid="live-next-close">{nextCloseText}</p>}
           </div>
           {/* docs §8.172 */}
           {dev25Shown && (
