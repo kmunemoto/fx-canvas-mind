@@ -281,8 +281,9 @@ const OLD = ((): string[] => {
 // then, and while a day trades, its answer ends with one point at its last price, stamped with that price's time
 // (`refused`: it answers nothing now; `quoted`: until a day's first price, the price it names is so many times its rows', as
 // on the morning of a share split; `lazy`: no row either for a bar's first price till another has come after it; `held`: from
-// the first of these times to the second no new price comes, then all of them; `later`: the share's day is so much later)
-interface Shape { late: number; rowAfter: number; refused?: boolean; quoted?: number; lazy?: boolean; held?: [string, string]; later?: number }
+// the first of these times to the second no new price comes, then all of them; `later`: the share's day is so much later;
+// `mute`: the function gives the chart no price between its reads)
+interface Shape { late: number; rowAfter: number; refused?: boolean; quoted?: number; lazy?: boolean; held?: [string, string]; later?: number; mute?: boolean }
 const USUAL: Shape = { late: 905, rowAfter: 1.5 };
 // The prices of up to when have come by `now`
 const cameBy = (now: number, { late, held }: Shape) => (held && now >= at(held[0]) && now < at(held[1]) ? at(held[0]) : now) - late * 1000;
@@ -351,7 +352,7 @@ const functionWith = async (shape: Shape): Promise<{ post: (body: Record<string,
     if (u.endsWith("/functions/v1/live-chart")) {
       const body = JSON.parse(String(init!.body));
       if (body.action === "bars") reads.push(Date.now());
-      return post(body);
+      return shape.mute && body.action === "ticker" ? new Response("no", { status: 503 }) : post(body);
     }
     if (u.includes("/auth/v1/user")) return new Response(JSON.stringify({ id: "a-user" }));
     const iv = /finance\/chart\/.*interval=(\w+)/.exec(u)?.[1];
@@ -548,7 +549,7 @@ describe("the live chart of a Tokyo share, the function and the screen together"
     expect(await said("11:49", "11:50", undefined, "15min")).toBe(waits);
     // and in the evening none, on 5 minutes from when the closing price is in
     expect(await said("16:04", "16:05")).toBeNull();
-    expect(await said("15:45:20", "15:45:30", undefined, "5min")).toBeNull();
+    for (const mute of [false, true]) expect(await said("15:45:20", "15:45:30", undefined, "5min", { ...USUAL, mute })).toBeNull();
     // nor where nothing but the closing price was traded in the day's last bar
     for (const [interval, last] of [["5min", "15:17:10"], ["15min", "15:12:10"], ["30min", "14:47:10"]]) {
       thin = ["09:00:20", last, "15:30"].map((h) => at(h));

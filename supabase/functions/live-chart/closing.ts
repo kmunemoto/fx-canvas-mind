@@ -2,12 +2,12 @@
 // Yahoo's answer on a short timeframe ends with the price the closing auction made, a
 // row of its own at the session's end: one price, no volume. While Yahoo still names
 // that session as the current one, parseYahooChart joins it to the day's last bar. But
-// from midnight there Yahoo names the next (2026-12-29, New York: the day before's at
-// 21:21, the day's at 0:22), and on 30 minutes and less the row stood as a bar of its
-// own until the next day's first price: at 16:00 for a share of New York, all the
-// afternoon and evening in Japan; at 15:30 for a Tokyo one, till 9:15 (40 of 40 that
-// morning). Joined here all the same. Apart from stocks.ts, which the emails read their
-// bars with too.
+// from midnight there, it seems, Yahoo names the next (New York, 2026-12-28: that day's
+// at 21:21, the next day's at 0:22; the change itself was not seen), and on 30 minutes
+// and less the row stood as a bar of its own until the next day's first price: at 16:00
+// for a share of New York, by that all the afternoon and evening in Japan; at 15:30 for a
+// Tokyo one, till 9:15 (40 of 40 on 2026-12-29). Joined here all the same. Apart from
+// stocks.ts, which the emails read their bars with too.
 
 import { barOpenMs } from "../analyze/state.ts";
 import { nyOffsetMs } from "../_shared/market-hours.ts";

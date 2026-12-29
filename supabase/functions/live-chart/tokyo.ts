@@ -30,8 +30,9 @@ const WAIT_MS = 35 * MIN;
 const ROW_MS = 60 * MIN;
 // But neither wait runs out while the auction's price of 11:30 or 15:30 is on its way: it
 // tells of the bars before it, and may bring them what they lack. That day a share's last
-// trade before the close, made by 15:10, was not there at 15:42 and was with the closing price
-// at 15:45; and where nothing had been traded since 15:00 that price is the 14:00 bar's own
+// bar before the close, over at 15:10, had no row at 15:42 (its price was the answer's last
+// one already) and had one with the closing price, at 15:45; and where nothing had been
+// traded since 15:00 that price is the 14:00 bar's own
 const SHUT_MS = 20 * MIN;
 const waited = (last: number, wait: number): number => {
   const shut = tokyoShut(last + wait);

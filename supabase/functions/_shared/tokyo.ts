@@ -19,7 +19,8 @@ const midnight = (ms: number) => Math.floor((ms + JST) / DAY) * DAY - JST;
 // When the last price of a bar ending at `endMs` is made: at its end, if Tokyo
 // trades then; else the last time it did, 11:30 for the hour the lunch break cuts,
 // 15:30 for the last one and for a day's. (On 5 minutes and less the last one with
-// trades ends by 15:25, and has the auction's price as well: tokyoPriceMs)
+// trades ends at 15:25, or at 15:26 on 2 minutes, and has the auction's price as well:
+// tokyoPriceMs)
 export const tokyoLast = (endMs: number): number => {
   const day = midnight(endMs);
   const t = endMs - day;
