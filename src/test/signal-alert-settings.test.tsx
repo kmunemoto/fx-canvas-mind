@@ -1044,10 +1044,10 @@ const DEV25_NOTE: Record<"ja" | "en", Swap> = {
 // 2026-12-29 (docs §8.176): and that a Tokyo share's bar is over once its late
 // prices are in
 const TOKYO_NOTE: Record<"ja" | "en", Swap> = {
-  ja: ["（2026-11-06 に測りました）。サインの印と", "（2026-11-06 に測りました）。そのため日本株の1時間足までの足は、足の時間が終わり、最後の値段も届いてから確定します（ふつうは足の時間が終わって約16分後、そのあと売買がなければ約30分後です。11:30 と 15:30 のあとも、約15分は動きます）。サインの印と"],
+  ja: ["（2026-11-06 に測りました）。サインの印と", "（2026-11-06 に測りました）。そのため日本株の1時間足までの足は、足の時間が終わり、最後の値段も届いてから確定します（ふつうは足の時間が終わって約16分後、そのあと売買がなければ約35分後です。11:30 と 15:30 のあとも、約15分は動きます）。サインの印と"],
   en: [
     "(measured on 2026-11-06). Signal marks",
-    "(measured on 2026-11-06). So a Japanese stock's bar, up to the 1-hour one, closes here once its time is up and its last price is in (mostly about 16 minutes after its time is up, or about 30 where nothing is traded after it; and it goes on moving for about 15 minutes after 11:30 and 15:30). Signal marks",
+    "(measured on 2026-11-06). So a Japanese stock's bar, up to the 1-hour one, closes here once its time is up and its last price is in (mostly about 16 minutes after its time is up, or about 35 where nothing is traded after it; and it goes on moving for about 15 minutes after 11:30 and 15:30). Signal marks",
   ],
 };
 // 2026-12-29 (docs §8.177): and that its weeks and months are made of its days

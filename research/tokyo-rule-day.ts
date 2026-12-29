@@ -1,7 +1,7 @@
 // docs/OPERATIONS.md §8.176: a day of Tokyo's shares by the live chart's own rule of which bars are over (live-chart/tokyo.ts), on
 // Yahoo's answers as they come. Each chart (a share on a timeframe) is asked for its bars when the rule says to, as the app's screen
 // asks; each bar it calls over is kept as it was then, and at the end held against itself: was it whole? How long after its end was
-// it called over, and by what: a later price, or the half hour in which none came? How many more, or fewer, would have been called
+// it called over, and by what: a later price, or a wait in which none came? How many more, or fewer, would have been called
 // over too soon after another wait? And how old was Yahoo's newest price, by the time of the day?
 // Prints counts, clock times and percentages over all the shares only: no price, and no share's own result (this repository and its
 // logs are public).
@@ -33,7 +33,9 @@ interface Bar { open: number; high: number; low: number; close: number }
 interface Over { at: number; bar: Bar; by: "a later price" | "the clock" | "a point"; changed: number | null }
 interface Chart { symbol: string; tf: string; next: number; over: Map<number, Over>; held: Map<number, { minute: number; bar: Bar }[]>; last: Map<number, Bar>; reads: number }
 const charts: Chart[] = [];
-const ages = new Map<number, number[]>(); // by the five minutes of the day, how old the last price was, in minutes
+const ages = new Map<number, number[]>(); // by the time of the day, how old the last price was, in minutes
+// (by the five minutes; by the minute from 11:25 and 15:25 on, where it was later than ever)
+const slot = (m: number) => ((m >= 685 && m < 715) || (m >= 925 && m < 955) ? Math.floor(m) : Math.floor(m / 5) * 5);
 const skew: number[] = [];
 let [asked, failed, refused, offGrid, points] = [0, 0, 0, 0, 0];
 
@@ -72,7 +74,7 @@ const look = async (ch: Chart, last = false): Promise<void> => {
   const step = LIVE_STEP_MS[ch.tf as keyof typeof LIVE_STEP_MS];
   const priced = pricedOf(body);
   if (priced !== null && priced >= DAY + 540 * MIN) {
-    const k = Math.floor((nowMs - DAY) / (5 * MIN));
+    const k = slot((nowMs - DAY) / MIN);
     ages.set(k, [...(ages.get(k) ?? []), (nowMs - priced) / MIN]);
   }
   const today = bars.filter((c) => openMs(c) >= DAY);
@@ -145,7 +147,7 @@ const PLACES: [string, (last: number, open: number) => boolean][] = [
 const placeOf = (last: number, open: number) => PLACES.find(([, is]) => is((last - DAY) / MIN, (open - DAY) / MIN))![0];
 for (const tf of TFS) {
   const mine = charts.filter((c) => c.tf === tf && c.last.size > 0);
-  const all = mine.flatMap((c) => [...c.over].map(([open, o]) => ({ o, open, last: tokyoLast(barEndMs(tf, open)), due: tokyoOver(barEndMs(tf, open)), now: c.last.get(open) ?? null })));
+  const all = mine.flatMap((c) => [...c.over].map(([open, o]) => ({ o, open, last: tokyoLast(barEndMs(tf, open)), due: tokyoOver(barEndMs(tf, open)), now: c.last.get(open) ?? null, newest: open === Math.max(...c.last.keys()) })));
   if (all.length === 0) continue;
   console.log(`---- ${tf}: ${mine.length} charts, asked ${num(at(mine.map((c) => c.reads), 0.5))} times in the middle (${num(at(mine.map((c) => c.reads), 0.9))} at the 90th of 100); ${all.length} times a bar was called over, ${new Set(all.map((x) => x.open)).size} bars of the day`);
   for (const by of ["a later price", "the clock", "a point"] as const) for (const [place] of PLACES) {
@@ -154,7 +156,7 @@ for (const tf of TFS) {
     const bad = v.filter((x) => x.now === null || !alike(x.o.bar, x.now));
     const after = v.map((x) => (x.o.at - x.last) / MIN);
     const late = v.map((x) => (x.o.at - x.due) / MIN);
-    console.log(`   by ${by}, ${place}: ${v.length}; not the whole bar ${bad.length} (its close ${bad.filter((x) => x.now !== null && !same(x.o.bar.close, x.now.close)).length}, its high or low ${bad.filter((x) => x.now !== null && (!same(x.o.bar.high, x.now.high) || !same(x.o.bar.low, x.now.low))).length}, its open ${bad.filter((x) => x.now !== null && !same(x.o.bar.open, x.now.open)).length}, not there at the end ${bad.filter((x) => x.now === null).length}); changed after it was called over ${v.filter((x) => x.o.changed !== null).length}; over ${num(at(after, 0.5))} minutes after its last moment of trading in the middle, ${num(at(after, 0.9))} at the 90th of 100; at the first asking ${late.filter((m) => m < 1).length}, within five minutes more ${late.filter((m) => m >= 1 && m < 6).length}, later ${late.filter((m) => m >= 6).length}`);
+    console.log(`   by ${by}, ${place}: ${v.length}; not the whole bar ${bad.length} (its close ${bad.filter((x) => x.now !== null && !same(x.o.bar.close, x.now.close)).length}, its high or low ${bad.filter((x) => x.now !== null && (!same(x.o.bar.high, x.now.high) || !same(x.o.bar.low, x.now.low))).length}, its open ${bad.filter((x) => x.now !== null && !same(x.o.bar.open, x.now.open)).length}, not there at the end ${bad.filter((x) => x.now === null).length}; the closing price put into a bar before the last ${bad.filter((x) => x.newest && x.last < DAY + 930 * MIN).length}); changed after it was called over ${v.filter((x) => x.o.changed !== null).length}; over ${num(at(after, 0.5))} minutes after its last moment of trading in the middle, ${num(at(after, 0.9))} at the 90th of 100; at the first asking ${late.filter((m) => m < 1).length}, within five minutes more ${late.filter((m) => m >= 1 && m < 6).length}, later ${late.filter((m) => m >= 6).length}`);
   }
   // had the wait been shorter: the bars still without a later price so many minutes after, and were they whole then?
   const held = mine.flatMap((c) => [...c.held].flatMap(([open, looks]) => looks.map((l) => ({ ...l, place: placeOf(tokyoLast(barEndMs(tf, open)), open), now: c.last.get(open) ?? null }))));
@@ -167,4 +169,4 @@ for (const tf of TFS) {
   console.log(`   there at the end and never called over: ${none.length}${none.length ? ` (${[...new Set(none)].sort().map((o) => `${clock(o)} in ${none.filter((x) => x === o).length}`).join(", ")})` : ""}`);
 }
 console.log("---- how old Yahoo's last price was, minutes, at the 10th of 100 and in the middle, by the time of the day");
-console.log(`   ${[...ages].sort(([a], [b]) => a - b).map(([k, v]) => `${clock(DAY + k * 5 * MIN)} ${num(at(v, 0.1))}/${num(at(v, 0.5))} (${v.length})`).join("; ")}`);
+console.log(`   ${[...ages].sort(([a], [b]) => a - b).map(([k, v]) => `${clock(DAY + k * MIN)} ${num(at(v, 0.1))}/${num(at(v, 0.5))} (${v.length})`).join("; ")}`);
