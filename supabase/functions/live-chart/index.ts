@@ -171,8 +171,8 @@ import {
 // next one was closed too. The closing price is the last bar's all night, no bar of
 // its own (closing.ts). And a share's weeks and months are made of its days
 // (spans.ts): asked for its weeks, Yahoo had answered months or quarters. The newest
-// day is made whole (days.ts, v22) for a share of New York too: for some hours of
-// its evening Yahoo leaves a price of it out.
+// day is made whole (days.ts, v22) for a share of New York too: at 21:21 there on
+// 2026-12-28 Yahoo's row of it lacked a price (at 19:31 and from 0:21 on it was whole).
 const FUNCTION_VERSION = "live-chart-v24-2026-12-29";
 // v3: Twelve Data fetches this instance may make in a minute for the
 // fallback, so a person flipping through every pair and timeframe cannot

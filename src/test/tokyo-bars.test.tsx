@@ -256,8 +256,9 @@ const OLD = ((): string[] => {
 // then, and while a day trades, its answer ends with one point at its last price, stamped with that price's time
 // (`refused`: it answers nothing now; `quoted`: until a day's first price, the price it names is so many times its rows', as
 // on the morning of a share split; `lazy`: no row either for a bar's first price till another has come after it; `held`: from
-// the first of these times to the second no new price comes, then all of them; `later`: the share's day is so much later)
-interface Shape { late: number; rowAfter: number; refused?: boolean; quoted?: number; lazy?: boolean; held?: [string, string]; later?: number }
+// the first of these times to the second no new price comes, then all of them; `later`: the share's day is so much later;
+// `down`: from the first of these times to the second the function itself does not answer for the bars)
+interface Shape { late: number; rowAfter: number; refused?: boolean; quoted?: number; lazy?: boolean; held?: [string, string]; later?: number; down?: [string, string] }
 const USUAL: Shape = { late: 905, rowAfter: 1.5 };
 // The prices of up to when have come by `now`
 const cameBy = (now: number, { late, held }: Shape) => (held && now >= at(held[0]) && now < at(held[1]) ? at(held[0]) : now) - late * 1000;
@@ -325,7 +326,10 @@ const functionWith = async (shape: Shape): Promise<{ post: (body: Record<string,
     const u = String(url);
     if (u.endsWith("/functions/v1/live-chart")) {
       const body = JSON.parse(String(init!.body));
-      if (body.action === "bars") reads.push(Date.now());
+      if (body.action === "bars") {
+        reads.push(Date.now());
+        if (shape.down && Date.now() >= at(shape.down[0]) && Date.now() < at(shape.down[1])) return new Response("no", { status: 503 });
+      }
       return post(body);
     }
     if (u.includes("/auth/v1/user")) return new Response(JSON.stringify({ id: "a-user" }));
@@ -524,6 +528,8 @@ describe("the live chart of a Tokyo share, the function and the screen together"
     // and in the evening none, on 5 minutes from when the closing price is in
     expect(await said("16:04", "16:05")).toBeNull();
     expect(await said("15:45:20", "15:45:30", undefined, "5min")).toBeNull();
+    // a day's chart whose bars are not answered from before nine on: once its first price is in, the new day's own close
+    expect(await said("08:57", "09:16", undefined, "1day", { ...USUAL, down: ["08:58", "09:30"] })).toBe("次の足の確定 09:00（あと 23:44:00）");
     // a share of another market: when its time is up
     expect(await said("10:04", "10:05", "AAPL")).toBe("次の足の確定 11:00（あと 55:00）");
   });

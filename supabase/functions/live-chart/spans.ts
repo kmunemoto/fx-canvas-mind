@@ -4,7 +4,8 @@
 // row of its own beside its month's or its week's, which the chart took for the whole
 // of it. Its days come as days: made of them, the 12,071 weeks and months of 8 US
 // shares were as Yahoo's own asked for by their dates, and of 14 Tokyo ones 21,117 of
-// 23,047; the rest begin, nearly all, with a holiday, on which Yahoo's have a price.
+// 23,047; of the 1,930 others 1,883 begin with a holiday, and Yahoo's had the close
+// before it for their opening price in 1,795.
 
 import type { StockCandle } from "./stocks.ts";
 

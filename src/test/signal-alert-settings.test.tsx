@@ -1050,6 +1050,15 @@ const TOKYO_NOTE: Record<"ja" | "en", Swap> = {
     "(measured on 2026-11-06). So a Japanese stock's bar, up to the 1-hour one, closes here once its time is up and its last price is in (mostly about 16 minutes after its time is up, or 35 minutes to an hour where nothing is traded after it; and it goes on moving for about 15 minutes after 11:30 and 15:30). Signal marks",
   ],
 };
+// 2026-12-29 (docs §8.176): a Tokyo share's bars do move a while after 11:30 and 15:30, on
+// the prices still on their way: only what is traded outside the session is not read
+const HOURS_NOTE: Record<"ja" | "en", Swap> = {
+  ja: ["）の外は動きません（時間外取引は読みません）。時間足は", "）の外の取引（時間外取引）は読みません。時間足は"],
+  en: [
+    "Outside the regular session (New York 9:30-16:00 for US stocks, Tokyo 9:00-11:30 and 12:30-15:30 for Japanese ones) it does not move (no pre- or after-market).",
+    "Trades outside the regular session (New York 9:30-16:00 for US stocks, Tokyo 9:00-11:30 and 12:30-15:30 for Japanese ones) are not read (no pre- or after-market).",
+  ],
+};
 // 2026-12-29 (docs §8.177): and that its weeks and months are made of its days
 const SPANS_NOTE: Record<"ja" | "en", Swap> = {
   ja: ["1時間足、日足、週足、月足）だけで、1分足は", "1時間足、日足）と、日足をまとめた週足・月足だけで、1分足は"],
@@ -1066,7 +1075,7 @@ const view51 = (now: typeof jaNow, lang: "ja" | "en"): typeof jaNow => {
   return {
     ...d,
     lp: { ...d.lp, faqs },
-    live: { ...d.live, stockNote: back43(d.live.stockNote, [SPANS_NOTE[lang], TOKYO_NOTE[lang], DEV25_NOTE[lang], V53S.stockNote[lang]]) },
+    live: { ...d.live, stockNote: back43(d.live.stockNote, [HOURS_NOTE[lang], SPANS_NOTE[lang], TOKYO_NOTE[lang], DEV25_NOTE[lang], V53S.stockNote[lang]]) },
     alerts: {
       ...d.alerts,
       macdxNotes: d.alerts.macdxNotes.map((t, k) => (k === 0 ? V51_NOTE0[lang] : t)),
