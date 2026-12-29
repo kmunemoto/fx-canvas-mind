@@ -7,7 +7,7 @@
 // Apart from logic.ts, which the emails read their bars with too.
 
 import { barOpenMs } from "../analyze/state.ts";
-import { TOKYO_LATE_MS, tokyoFrom, tokyoLast, tokyoNext, tokyoOver } from "../_shared/tokyo.ts";
+import { TOKYO_LATE_MS, tokyoFrom, tokyoLast, tokyoNext, tokyoOver, tokyoShut } from "../_shared/tokyo.ts";
 import { barEndMs, LIVE_STEP_MS, readBars, type ReadSource } from "./logic.ts";
 import { stockMarketOf, type StockCandle } from "./stocks.ts";
 
@@ -21,14 +21,21 @@ const FIRST_MS = 30_000;
 // of 5,056 looks (2026-12-29, forty shares). Where nothing has been traded since there is
 // none, and the bar is over so long after its last moment of trading. The clock alone, at
 // sixteen minutes, had called 20 of 33 shares' bars over too soon at 11:31, and 6 of 34 at
-// 15:31, when Yahoo's prices were later than ever; half an hour on all of 82 were whole.
-// (Some minutes more than that: the auctions' prices of 11:30 and 15:30 are due just then,
-// and tell of the bars before them)
+// 15:31, when Yahoo's prices were later than ever; half an hour on all of 82 were whole
 const WAIT_MS = 35 * MIN;
 // ... and a bar's own row may come later still: of 29 shares with one at 11:30, the
 // morning's closing price, half had it at noon, all at 12:16 (that day). Trading over for
 // the morning or for the day, its last bars are asked for so long too
 const ROW_MS = 60 * MIN;
+// But neither wait runs out while the auction's price of 11:30 or 15:30 is on its way: it
+// tells of the bars before it, and may bring them what they lack. That day a share's last
+// trade before the close, made by 15:10, was not there at 15:42 and was with the closing price
+// at 15:45; and where nothing had been traded since 15:00 that price is the 14:00 bar's own
+const SHUT_MS = 20 * MIN;
+const waited = (last: number, wait: number): number => {
+  const shut = tokyoShut(last + wait);
+  return Math.max(last + wait, shut === null ? 0 : shut + SHUT_MS);
+};
 const stamp = (ms: number) => new Date(ms).toISOString().slice(0, 19).replace("T", " ");
 // The next whole minute after `ms` (the chart asks a few seconds after it)
 const minute = (ms: number) => (Math.floor(ms / MIN) + 1) * MIN;
@@ -60,7 +67,7 @@ export const tokyoBars = (bars: StockCandle[], interval: string, nowMs: number, 
     const point = newest && step !== null && (off > 0 || (c.volume === 0 && c.high === c.low));
     const bar = point ? { datetime: stamp(open), open: c.open, high: c.high, low: c.low, close: c.close } : c;
     const [last, due] = [tokyoLast(end), tokyoOver(end)];
-    const none = last + (point ? ROW_MS : WAIT_MS);
+    const none = waited(last, point ? ROW_MS : WAIT_MS);
     // (a newer bar has a price: nothing more of this one is to come)
     if (end <= nowMs && (!newest || none <= readMs || (!point && priced !== null && last <= priced))) closed.push(bar);
     // else it stopped forming while Yahoo gave no newer answer: left out till it does (#146)

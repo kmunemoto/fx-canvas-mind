@@ -35,6 +35,14 @@ export const tokyoFrom = (ms: number): number | null => {
   const t = ms - day;
   return t < OPEN || t >= CLOSE ? null : day + (t < LUNCH ? OPEN : AFTERNOON);
 };
+// When trading stopped, where it is shut at `ms`: 11:30 in the lunch break, 15:30 from the
+// close on and overnight; null while it goes on
+export const tokyoShut = (ms: number): number | null => {
+  const day = midnight(ms);
+  const t = ms - day;
+  if (t < OPEN) return day - DAY + CLOSE;
+  return t >= CLOSE ? day + CLOSE : t >= LUNCH && t < AFTERNOON ? day + LUNCH : null;
+};
 // The next nine o'clock after `ms`
 export const tokyoNext = (ms: number): number => {
   const open = midnight(ms) + OPEN;
