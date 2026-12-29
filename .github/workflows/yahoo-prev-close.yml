@@ -51,6 +51,7 @@ jobs:
               ev = long.get("events") or {}
               div = [d["amount"] for d in (ev.get("dividends") or {}).values() if day(d["date"]) == today]
               split = [1 for d in (ev.get("splits") or {}).values() if day(d["date"]) == today]
+              if len(before) < 8: return None
               c1, c2 = before[-1], before[-2]
               kind = ("the last close" if near(named, c1[1]) else "the last close less the dividend" if div and near(named, c1[1] - sum(div)) else "the last close adjusted" if near(named, c1[2]) else
                       "the close before the last" if near(named, c2[1]) else "one of the five before it" if any(near(named, x[1]) for x in before[-7:-2]) else "none of these")
