@@ -53,6 +53,7 @@ jobs:
               return out
           near = lambda a, b, by=1e-4: abs(a - b) <= by * abs(b)
           total = collections.Counter()
+          odd = []
           for sym in JP + US:
               d = get(sym, "1d")
               if not d: continue
@@ -75,9 +76,21 @@ jobs:
                   only_theirs = [k for k in whole if k not in mine and k > min(mine)]
                   for n, v in (("spans", len(both)), ("same", len(both) - len(any_bad)), ("volume", vol), ("only mine", len(only_mine)), ("only theirs", len(only_theirs))): total[f"{'Tokyo' if sym.endswith('.T') else 'US'} {iv} {n}"] += v
                   years = collections.Counter(k.year for k in any_bad)
+                  # does it begin with a weekday on which this share has no price of a trade?
+                  traded = {x[0] for x in days}
+                  def begins(k):
+                      while k.weekday() > 4: k += datetime.timedelta(days=1)
+                      return k in traded
+                  where = "Tokyo" if sym.endswith(".T") else "US"
+                  for k in both:
+                      total[f"{where} {iv} {'another' if k in any_bad else 'the same'}, its first weekday {'traded' if begins(k) else 'not traded'}"] += 1
+                  odd += [(iv, sym, str(k), [n for n in bad if k in bad[n]], mine[k][5]) for k in any_bad if begins(k)]
                   line += f"\n  {iv} ({w[0].get('dataGranularity')}): {len(both)} of both, the same four prices in {len(both) - len(any_bad)}; another " + ", ".join(f"{n} in {len(v)}" for n, v in bad.items()) + f"; by year {dict(sorted(years.items())) if years else '-'}; the same volume in {vol}; only in mine {len(only_mine)}, only in Yahoo's {len(only_theirs)}; newest {newest} of {mine[newest][5]} day(s)" + (f", Yahoo's row of it {'the same' if newest in whole and all(near(mine[newest][i], whole[newest][i + 1]) for i in range(4)) else 'another' if newest in whole else 'not there'}, a live row beside it {'yes' if live else 'no'}")
                   time.sleep(0.4)
               print(line, flush=True)
               time.sleep(0.4)
+          print("\nanother, though its first weekday was traded:", flush=True)
+          for x in odd: print("  ", *x, flush=True)
+          # where Yahoo's days have a row without a price or without a trade on a weekday (Tokyo's holidays), and what its weeks do
           print("\ntogether: " + "; ".join(f"{k} {v}" for k, v in sorted(total.items())), flush=True)
           PY
