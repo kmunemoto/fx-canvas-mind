@@ -1,0 +1,76 @@
+# docs §8.172: read only. What is the "close before" that Yahoo names in its one-day answer of a Tokyo share
+# (meta.chartPreviousClose)? On 2026-12-29, a day from which many shares trade without their dividend, it was not the last
+# close for some of them. Counts only are printed: no price, and no share's own result (the log is public). Runs once per
+# push of this file, or by hand.
+name: yahoo-prev-close
+on:
+  push:
+    branches:
+      - claude/app-confirmation-jvmk03
+    paths:
+      - .github/workflows/yahoo-prev-close.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  prev:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Hold it against the days
+        run: |
+          python3 - <<'PY'
+          import collections, concurrent.futures, datetime, json, time, urllib.error, urllib.request
+          MOST = 200
+          def drawn(n):  # the shares of research/dev25-day.ts and more of the same draw
+              seed, out = 2512, []
+              for _ in range(n):
+                  seed = (seed * 1103515245 + 12345) % 2147483648
+                  out.append(f"{1300 + int(seed / 2147483648 * 8700)}.T")
+              return out
+          codes = list(dict.fromkeys("7203.T 6758.T 7974.T 9984.T 8306.T 7267.T 4063.T 9432.T 6861.T 8035.T".split() + drawn(MOST * 5)))
+          def get(sym, q):
+              for n in range(3):
+                  try:
+                      return json.load(urllib.request.urlopen(urllib.request.Request(f"https://query1.finance.yahoo.com/v8/finance/chart/{sym}?{q}", headers={"User-Agent": "Mozilla/5.0"}), timeout=15))["chart"]["result"][0]
+                  except urllib.error.HTTPError as e:
+                      if e.code == 404: return None
+                  except Exception: pass
+                  time.sleep(1 + 2 * n)
+          JST = datetime.timezone(datetime.timedelta(hours=9))
+          day = lambda t: datetime.datetime.fromtimestamp(t, JST).date()
+          today = datetime.datetime.now(JST).date()
+          near = lambda a, b: a is not None and b is not None and abs(a / b - 1) < 1e-5
+          def one(sym):
+              one, long = get(sym, "interval=1d&range=1d"), get(sym, "interval=1d&range=3mo&events=div%7Csplit")
+              if not one or not long or not long.get("timestamp"): return None
+              if day(one["meta"].get("regularMarketTime", 0)) != today: return "no trade today yet"
+              named = one["meta"].get("chartPreviousClose")
+              q, adj = long["indicators"]["quote"][0], (long["indicators"].get("adjclose") or [{}])[0].get("adjclose") or []
+              before = [(day(t), q["close"][i], adj[i] if i < len(adj) else None) for i, t in enumerate(long["timestamp"]) if day(t) < today and q["close"][i]]
+              ev = long.get("events") or {}
+              div = [d["amount"] for d in (ev.get("dividends") or {}).values() if day(d["date"]) == today]
+              split = [1 for d in (ev.get("splits") or {}).values() if day(d["date"]) == today]
+              c1, c2 = before[-1], before[-2]
+              kind = ("the last close" if near(named, c1[1]) else "the last close less the dividend" if div and near(named, c1[1] - sum(div)) else "the last close adjusted" if near(named, c1[2]) else
+                      "the close before the last" if near(named, c2[1]) else "one of the five before it" if any(near(named, x[1]) for x in before[-7:-2]) else "none of these")
+              row = [i for i, t in enumerate(long["timestamp"]) if day(t) == before[-1][0]][-1]
+              lo, hi = q["low"][row], q["high"][row]
+              return ("a dividend from today" if div else "a split from today" if split else "no dividend from today", kind, None if named is None else 0.99 * lo <= named <= 1.01 * hi, None if named is None else abs(named / c1[1] - 1))
+          print(f"{datetime.datetime.now(JST):%m/%d %H:%M:%S} in Japan", flush=True)
+          got = []
+          with concurrent.futures.ThreadPoolExecutor(4) as ex:
+              todo = iter(codes)
+              while len(got) < MOST:
+                  batch = [s for _, s in zip(range(16), todo)]
+                  if not batch: break
+                  got += [x for x in ex.map(one, batch) if x]
+          print(f"{len(got)} shares, {got.count('no trade today yet')} of them without a trade today yet")
+          got = [x for x in got if isinstance(x, tuple)]
+          for g in ("no dividend from today", "a dividend from today", "a split from today"):
+              mine = [x for x in got if x[0] == g]
+              if not mine: continue
+              print(f"{g}: {len(mine)} shares; the close before, as Yahoo's one-day answer names it, is " + "; ".join(f"{k} in {n}" for k, n in collections.Counter(x[1] for x in mine).most_common()))
+              off = sorted(x[3] for x in mine if x[1] != "the last close" and x[3] is not None)
+              if off: print(f"   another than the last close in {len(off)}, by {100 * off[len(off) // 2]:.2f}% in the middle; within 1% of that day's low and high, so taken for its close, in {sum(1 for x in mine if x[1] != 'the last close' and x[2])}")
+          PY
