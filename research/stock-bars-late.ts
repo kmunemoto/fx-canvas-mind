@@ -4,6 +4,8 @@
 // At each time the charts of some known shares and some drawn at random are read as the function reads them (stocks.ts
 // parseYahooChart, logic.ts fallbackRead); the bars of the last two hours are kept; and at the first time 40 minutes or more
 // after a bar's end (at the last time: 16) what was kept of it at each time before is held against the bar as it is then.
+// Beside it, of a Tokyo share, the rule to be tried (docs §8.176): a bar is over once its last price is in, not at its end; and
+// the point Yahoo puts at its last price, before the bar's own row is there, is no bar.
 // Prints counts, clock times and percentages over all the shares only: no price, and no share's own result (this repository and
 // its logs are public).
 // usage: deno run --allow-net=query1.finance.yahoo.com research/stock-bars-late.ts SHARES TIMES [us]
@@ -25,6 +27,22 @@ const TFS = ["1h", "15min"] as const;
 const startOf = (ms: number, tf: string): number => {
   const [step, off] = tf === "1h" ? [3_600_000, US ? 1_800_000 : 0] : [900_000, 0];
   return Math.floor((ms - off) / step) * step + off;
+};
+// The rule to be tried: over once Yahoo's last price is from the last moment of trading in the bar's time or after (11:30 for the
+// hour the lunch break cuts, 15:30 for the last one), or once one made then would be there, 16 minutes on
+const IN_MS = 16 * 60_000;
+const lastTrade = (end: number): number => {
+  const day = Math.floor((end + 9 * 3_600_000) / 86_400_000) * 86_400_000 - 9 * 3_600_000;
+  const m = (end - day) / 60_000;
+  return m <= 540 ? day - 86_400_000 + 930 * 60_000 : m > 690 && m <= 750 ? day + 690 * 60_000 : m > 930 ? day + 930 * 60_000 : end;
+};
+type Tried = "over" | "on its way" | "a point" | "left out";
+const triedOf = (c: Bar, t: number, newer: boolean, tf: string, nowMs: number, priced: number | null): Tried => {
+  const end = barEndMs(tf, t);
+  const last = lastTrade(end);
+  if (end <= nowMs && (newer || last <= Math.max(priced ?? -Infinity, nowMs - IN_MS))) return "over";
+  if (t > nowMs || nowMs >= Math.max(end, last + IN_MS)) return "left out";
+  return t !== startOf(t, tf) || (c.volume === 0 && c.open === c.close && c.high === c.low) ? "a point" : "on its way";
 };
 const WHOLE_MS = 40 * 60_000;
 const LAST_WHOLE_MS = 16 * 60_000; // at the last time
@@ -56,6 +74,7 @@ interface Look {
   marks: string[]; // the function's marks on it
   priced: number | null; // when Yahoo's last price was made
   next: string | null; // when the chart asks again
+  tried: Tried; // by the rule to be tried
 }
 // a chart's bars, by when each one began on the timeframe's own grid
 const kept = new Map<string, Look[]>();
@@ -78,6 +97,8 @@ const newest = new Map<string, number>(); // the newest of Yahoo's last prices o
 let again = 0;
 // the chart asks for its bars a few seconds after a bar's end, and what it is given then it keeps: all the day's such looks
 const day = new Map<string, { bars: number; shares: number; wrong: number; off: number[]; rsi: number[]; zones: number; marks: number; gone: number; come: number; forming: number; none: number }>();
+// and by the rule to be tried, 16 minutes and a few seconds after a bar's last moment of trading
+const tries = new Map<string, { bars: number; over: number; wrong: number; close: number; zones: number; points: number; not: number }>();
 
 for (const [n, when] of times.entries()) {
   if (when < Date.now() - 60_000 && n < times.length - 1) { console.log(`==== ${clock(when)} in Japan: left out, it was ${clock(Date.now())} already`); continue; }
@@ -137,6 +158,7 @@ for (const [n, when] of times.entries()) {
         const mine: Look = {
           at: began, bar: { open: c.open, high: c.high, low: c.low, close: c.close, volume: c.volume }, own: t === startOf(t, tf) && c.volume !== 0, closed: t !== forming,
           rsi: read.rsi[i] ?? null, marks: read.marks.filter((m) => m.datetime === c.datetime).map((m) => `${m.rule} ${m.side}`).sort(), priced, next: read.next_close,
+          tried: triedOf(c, t, i < read.candles.length - 1, tf, nowMs, priced),
         };
         if (looks[looks.length - 1]?.at === began) looks[looks.length - 1] = mine;
         else looks.push(mine);
@@ -203,8 +225,21 @@ for (const [n, when] of times.entries()) {
         console.log(`   read at ${clock(w)}, ${((w - end) / 60_000).toFixed(1)} minutes after its end: ${seen.length} of the ${read} read then had it, ${closed.length} called closed, ${seen.filter((x) => !x.l.own).length} at a price's time; not the whole bar yet ${wrong.length} of ${closed.length} (its close ${off.filter((v) => v > 1e-6).length}, its high or low ${closed.filter((x) => !same(x.l.bar!.high, x.bar.high) || !same(x.l.bar!.low, x.bar.low)).length}, its open ${closed.filter((x) => !same(x.l.bar!.open, x.bar.open)).length})`);
         console.log(`      its close apart by ${pct(at(off, 0.5))} in the middle, ${pct(at(off, 0.9))} at the 90th of 100; RSI by ${at(rsi, 0.5).toFixed(1)} and ${at(rsi, 0.9).toFixed(1)}, on another side of 30 or 70 in ${zones}; marks on it ${marks.length}, gone since ${marks.filter((m) => !m).length}, come since ${more}`);
         console.log(`      Yahoo's last price from its end or after in ${past.length}: whole there ${whole(past)}; from before its end in ${late.length}: whole there ${whole(late)}; without a time in ${seen.length - past.length - late.length}; asks again ${[...new Map(seen.map((x) => [x.l.next === null ? "never" : clock(Date.parse(x.l.next), 5), 0])).keys()].map((k) => `${k} in ${seen.filter((x) => (x.l.next === null ? "never" : clock(Date.parse(x.l.next), 5)) === k).length}`).join(", ")}`);
+        if (US) continue;
+        const over = seen.filter((x) => x.l.tried === "over");
+        const bad = over.filter((x) => !alike(x.l.bar!, x.bar)).length;
+        const badClose = over.filter((x) => !same(x.l.bar!.close, x.bar.close)).length;
+        const badZone = over.filter((x) => x.l.rsi !== null && x.last.rsi !== null && zone(x.l.rsi) !== zone(x.last.rsi)).length;
+        const points = seen.filter((x) => x.l.tried === "a point").length;
+        console.log(`      by the rule to be tried: over in ${over.length}, not the whole bar yet in ${bad} of them (its close ${badClose}), RSI on another side of 30 or 70 in ${badZone}; still on its way in ${seen.filter((x) => x.l.tried === "on its way").length}, only a point in ${points}, left out in ${seen.filter((x) => x.l.tried === "left out").length}`);
+        const since = w - (Math.max(end, lastTrade(end) + IN_MS));
+        if (since >= 0 && since < 9_000) {
+          const d = tries.get(tf) ?? { bars: 0, over: 0, wrong: 0, close: 0, zones: 0, points: 0, not: 0 };
+          tries.set(tf, { bars: d.bars + 1, over: d.over + over.length, wrong: d.wrong + bad, close: d.close + badClose, zones: d.zones + badZone, points: d.points + points, not: d.not + seen.length - over.length - points });
+        }
       }
     }
   }
 }
+for (const [tf, d] of tries) console.log(`==== ${tf}, by the rule to be tried, all the looks a few seconds after a bar's last price is due (16 minutes): ${d.bars} bars, ${d.over} times a share's bar was over, not the whole bar yet ${d.wrong} (its close ${d.close}), RSI on another side of 30 or 70 in ${d.zones}; ${d.points} times only a point there, ${d.not} times not over`);
 for (const [tf, d] of day) console.log(`==== ${tf}, all the looks a few seconds after a bar's end: ${d.bars} bars, ${d.shares} times a share's bar was called closed (${d.forming} times still forming, ${d.none} times not on the chart), not the whole bar yet ${d.wrong}; its close apart by ${pct(at(d.off, 0.5))} in the middle, ${pct(at(d.off, 0.9))} at the 90th of 100; RSI by ${at(d.rsi, 0.5).toFixed(1)} and ${at(d.rsi, 0.9).toFixed(1)}, on another side of 30 or 70 in ${d.zones}; marks ${d.marks}, gone since ${d.gone}, come since ${d.come}`);
