@@ -728,7 +728,7 @@ const yahoo = (symbol: string, days: Dev25Day[], pricedMs: number, o: { granular
   };
 };
 
-describe("Yahoo's newest days, made whole (live-chart/days.ts newestWhole)", () => {
+describe("Yahoo's newest day, made whole (live-chart/days.ts newestWhole)", () => {
   const days = made([...flat(3), { o: 98, h: 103, l: 91, c: 95 }]);
   const last = days[3];
   const rowsOf = (body: unknown) => yahooDays(body)!.rows;
@@ -764,17 +764,6 @@ describe("Yahoo's newest days, made whole (live-chart/days.ts newestWhole)", () 
     }
     // the method waits at the day before it, and says so
     expect(dev25Read(rowsOf(body), later, yahooDays(body)!.priced, false, 121)).toMatchObject({ to: days[2].day, missing: last.day, price: 100 });
-    // the day before the last price's likewise
-    const nowMs = at(last.day, "09:20");
-    const morning = yahoo("X", days, at(last.day, "09:05"));
-    morning.chart.result[0].indicators.quote[0].close[2] = null;
-    const { chart } = yahoo("X", [last], at(last.day, "09:06"));
-    const said = (before: number) => ({ chart: { ...chart, result: [{ ...chart.result[0], meta: { ...chart.result[0].meta, chartPreviousClose: before } }] } });
-    for (const before of [200, 101.5, 98.5]) {
-      expect(whole(morning, said(before), nowMs).lacking).toBe(true);
-      expect(rowsOf(whole(morning, said(before), nowMs).body)[2].close).toBeNull();
-    }
-    expect(rowsOf(whole(morning, said(100.5), nowMs).body)[2].close).toBe(100.5);
     // a small split too: the rows divided by 1.1, the last price not (95 × 1.1), over the day's high by a hundredth and a half
     expect(whole(yahoo("X", days, at(last.day, "15:30"), { left: ["close"], price: 104.5 })).lacking).toBe(true);
     expect(whole(yahoo("X", days, at(last.day, "15:30"), { left: ["close"], price: 90 })).lacking).toBe(true);
@@ -808,11 +797,13 @@ describe("Yahoo's newest days, made whole (live-chart/days.ts newestWhole)", () 
     expect(rows[3]).toEqual({ day: last.day, open: 98, high: 103, low: 90, close: 96, volume: 7000 });
   });
 
-  it("a day without an open, or with no row at all, is lacking until Yahoo's answer of that day alone gives it", () => {
+  it("a day without an open, a high or a low, or with no row at all, is lacking until Yahoo's answer of that day alone gives it", () => {
     const one = yahoo("X", [last], at(last.day, "15:30"));
     for (const body of [
       yahoo("X", days, at(last.day, "15:30"), { left: ["open", "high", "low", "close"] }),
       yahoo("X", days, at(last.day, "15:30"), { left: ["open"] }),
+      yahoo("X", days, at(last.day, "15:30"), { left: ["high"] }),
+      yahoo("X", days, at(last.day, "15:30"), { left: ["low"] }),
       yahoo("X", days.slice(0, 3), at(last.day, "15:30"), { price: 95 }),
     ]) {
       expect(whole(body)).toEqual({ body, lacking: true });
@@ -832,35 +823,19 @@ describe("Yahoo's newest days, made whole (live-chart/days.ts newestWhole)", () 
     expect(rowsOf(body).map((r) => [r.day, r.close])).toEqual([[d0.day, 100], [d1.day, 100], [d2.day, 100], [d3.day, null]]);
   });
 
-  it("a day before it still without its close the next morning takes the close Yahoo's one-day answer says was before; else it is lacking", () => {
+  it("a day before it still without its close the next morning stays so, whatever close Yahoo's one-day answer names as the one before", () => {
     // 9:20: the last price is of the fourth day, and the third day's row (high 101, low 99) has no close yet
-    const morning = () => {
-      const body = yahoo("X", [...days.slice(0, 2), { ...days[2], high: 101, low: 99 }, last], at(last.day, "09:05"));
-      body.chart.result[0].indicators.quote[0].close[2] = null;
-      return body;
-    };
+    const morning = yahoo("X", [...days.slice(0, 2), { ...days[2], high: 101, low: 99 }, last], at(last.day, "09:05"));
+    morning.chart.result[0].indicators.quote[0].close[2] = null;
     const nowMs = at(last.day, "09:20");
-    const one = (before: number | undefined, on = last.day) => {
-      const body = yahoo("X", [last], at(on, "09:06"));
+    const one = (before: number | undefined) => {
+      const body = yahoo("X", [last], at(last.day, "09:06"));
       return { chart: { ...body.chart, result: [{ ...body.chart.result[0], meta: { ...body.chart.result[0].meta, chartPreviousClose: before } }] } };
     };
-    expect(whole(morning(), null, nowMs)).toMatchObject({ lacking: true });
-    // (none said, none that can be, of another day; or the number the day before it closed at, 100: that day's may be all Yahoo has)
-    for (const none of [one(undefined), one(0), one(98.5, days[2].day), one(100)]) {
-      const got = whole(morning(), none, nowMs);
-      expect(got.lacking).toBe(true);
-      expect(rowsOf(got.body)[2].close).toBeNull();
-    }
-    const got = whole(morning(), one(98.5), nowMs);
-    expect(got.lacking).toBe(false);
-    expect(rowsOf(got.body)[2]).toMatchObject({ day: days[2].day, open: 100, high: 101, low: 98.5, close: 98.5 });
-    expect(rowsOf(whole(morning(), one(100.1), nowMs).body)[2].close).toBe(Math.fround(100.1));
-    expect(dayBars(rowsOf(got.body))).toHaveLength(4);
-    // the same number, told apart in single precision: 100.1 in the last price's own form, 100.09999847 in the row
-    const same = morning();
-    same.chart.result[0].indicators.quote[0].close[1] = Math.fround(100.1);
-    expect(whole(same, one(100.1), nowMs).lacking).toBe(true);
-    expect(whole(same, one(100.2), nowMs).lacking).toBe(false);
+    // (none; that day's own, 100, less a dividend, or another number, as seen on 2026-12-29; the right one)
+    for (const said of [null, one(undefined), one(98.5), one(100.5), one(100)]) expect(whole(morning, said, nowMs)).toEqual({ body: morning, lacking: false });
+    // the method waits at the day before that one, and says which is not there
+    expect(dev25Read(rowsOf(morning), nowMs, yahooDays(morning)!.priced, false, 121)).toMatchObject({ to: days[1].day, today: null, missing: days[2].day, price: 100 });
   });
 
   it("what cannot be read is passed on as it is", () => {
@@ -1019,25 +994,32 @@ describe("live-chart answers it with a Tokyo share's daily bars, and with nothin
     }
   });
 
-  it("the next morning, while the day before still has no close: its close from the one-day answer; without that it waits, and says so", async () => {
+  it("the next morning, while the day before still has no close: it waits, and says so, until the row has it", async () => {
     const days = made([...flat(40), 75, { o: 78, c: 77 }]);
     const [d, next] = [dayName(40), dayName(41)];
-    const half = () => {
-      const body = yahoo("X", days, at(next, "09:05"));
-      body.chart.result[0].indicators.quote[0].close[40] = null;
+    const long = (close: number | null, left?: Left) => () => {
+      const body = yahoo("X", days, at(next, "09:05"), { left });
+      body.chart.result[0].indicators.quote[0].close[40] = close;
       return new Response(JSON.stringify(body));
     };
+    // (the one-day answer names a close before, 75 less a dividend of 0.5: it is not asked for while the day has its own row)
     const one = () => {
       const body = yahoo("X", days.slice(41), at(next, "09:05"));
-      return new Response(JSON.stringify({ chart: { result: [{ ...body.chart.result[0], meta: { ...body.chart.result[0].meta, chartPreviousClose: 75 } }] } }));
+      return new Response(JSON.stringify({ chart: { result: [{ ...body.chart.result[0], meta: { ...body.chart.result[0].meta, chartPreviousClose: 74.5 } }] } }));
     };
-    const { out: [r], urls } = await asked(at(next, "09:20"), { long: half, one }, [daily]);
-    expect(urls).toHaveLength(2);
+    const { out: [m], urls } = await asked(at(next, "09:20"), { long: long(null), one }, [daily]);
+    expect(urls).toHaveLength(1);
+    expect(m.read!.candles.slice(-2)).toMatchObject([{ datetime: dayName(39) }, { datetime: next }]);
+    const waits = { to: dayName(39), today: null, missing: d, order: null, trades: [], price: 100, priced_at: null };
+    expect(m.read!.dev25).toMatchObject(waits);
+    // the first price before the row has it: the day is taken from that answer, the close before it is not
+    const { out: [e], urls: both } = await asked(at(next, "09:16"), { long: long(null, ["open", "high", "low", "close"]), one }, [daily]);
+    expect(both).toHaveLength(2);
+    expect(e.read!.candles.slice(-2)).toMatchObject([{ datetime: dayName(39) }, { datetime: next, close: 77 }]);
+    expect(e.read!.dev25).toMatchObject(waits);
+    const { out: [r] } = await asked(at(next, "09:25"), { long: long(75), one }, [daily]);
     expect(r.read!.candles.slice(-2)).toMatchObject([{ datetime: d, close: 75 }, { datetime: next, close: 77 }]);
     expect(r.read!.dev25).toMatchObject({ to: d, today: next, missing: null, trades: [{ signal: { day: d, close: 75 }, bought: next, paid: 78 }] });
-    const { out: [m] } = await asked(at(next, "09:20"), { long: half }, [daily]);
-    expect(m.read!.candles.slice(-2)).toMatchObject([{ datetime: dayName(39) }, { datetime: next }]);
-    expect(m.read!.dev25).toMatchObject({ to: dayName(39), today: null, missing: d, order: null, trades: [], price: 100, priced_at: null });
   });
 
   it("the morning as Yahoo answered it on 2026-12-28: no row of today, then an empty one; the first price before the row has it; then the row", async () => {
@@ -1050,7 +1032,7 @@ describe("live-chart answers it with a Tokyo share's daily bars, and with nothin
       (body.chart.result[0].indicators.quote[0].volume as (number | null)[])[41] = null;
       return body;
     };
-    // (it names another close before than the day before's, as in 34 shares of 37 at 9:17: not taken, that day's own being there)
+    // (it names another close before than the day before's, as in 34 shares of 37 at 9:17: that is not read)
     const early = yahoo("X", days.slice(41), at(next, "09:01"));
     Object.assign(early.chart.result[0].meta, { chartPreviousClose: 100 });
     const one = said(early);

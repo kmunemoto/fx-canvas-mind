@@ -212,10 +212,11 @@ export const dev25Walk = (days: ReadonlyArray<Dev25Day>, judged: number = days.l
 // ---- Tokyo's day ------------------------------------------------------------------------
 //
 // Yahoo's row of a day changes until the closing auction (15:30 in Japan) is in
-// it, and its Tokyo prices come some 15 minutes late (docs §8.141, measured on
-// its shorter bars; its daily row while a session trades has not been looked at.
-// At night the row of the day just finished has no close: the live-chart
-// function gives it the last price, days.ts newestWhole).
+// it, and its Tokyo prices come some 15 minutes late (docs §8.141, on its shorter
+// bars; docs §8.172, on the daily row: on 2026-12-28 the price of 15:30 came
+// between the looks at 15:44 and 15:46, and was the close of each of 40 shares).
+// From midnight until the morning the row of the day just finished has no close:
+// the live-chart function gives it the last price (days.ts newestWhole).
 // So a day is over once Yahoo's last price is of 15:30 or later AND the row's
 // close is that price; else once the bars were read at 16:30 or later (a share
 // without a trade at the close), which is `sure: false`; and on any later day in
@@ -305,11 +306,12 @@ export const dev25Read = (rows: ReadonlyArray<Dev25Row>, readMs: number, priced:
   const end = days[days.length - 1];
   if (end && end.day >= readDay && (pricedDay !== null ? pricedDay < end.day : end.day > readDay || !end.volume)) days = days.slice(0, -1);
   // a day gone by, right before the newest one or the newest itself, that has an
-  // open and still no close (newestWhole could not give it one): it will have
-  // one. Counted without it, the 25 closes would be others, and a signal given
-  // today could be taken back tomorrow — so the count waits at the day before it,
-  // and says which day is not there. (An older row without a close is no day, as
-  // in the study: one that never gets it would stop the count for 25 days.)
+  // open and still no close (days.ts newestWhole gives one only to the day of the
+  // last price, and not always): it will have one. Counted without it, the 25
+  // closes would be others, and a signal given today could be taken back tomorrow
+  // — so the count waits at the day before it, and says which day is not there.
+  // (An older row without a close is no day, as in the study: one that never gets
+  // it would stop the count for 25 days.)
   const prior = days[days.length - 2]?.day ?? "";
   const half = rows.filter((r) => r.open !== null && r.close === null && r.day > prior && r.day < readDay).map((r) => r.day);
   const hole = half.length === 0 ? null : half.reduce((a, b) => (b < a ? b : a));

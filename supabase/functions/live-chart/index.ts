@@ -151,10 +151,16 @@ import {
 // _shared/dev25.ts), counted on the share's days from 2000 on. Those are read
 // in one answer (days.ts), whose newest bars are the chart's, as before; when
 // Yahoo does not answer it, the ten years of before are read. The day just
-// finished is there too: Yahoo leaves its close out of the daily row all night
-// (days.ts newestWhole), so until now the chart lacked its candle. Every other
-// answer is as it was.
-const FUNCTION_VERSION = "live-chart-v22-2026-12-25";
+// finished is there too: Yahoo leaves its close out of the daily row from
+// midnight in Japan until the morning (days.ts newestWhole), so until now the
+// chart lacked its candle. Every other answer is as it was.
+// v23 (2026-12-29, docs §8.172): were a day still without its close once the next
+// one's first price is in, the chart would be without its candle, and the method
+// would say that it is not there yet. v22 took the close that Yahoo names as the
+// one before (days.ts), which that morning was another number in the 16 shares of
+// 195 that began to trade without their dividend. No such day has been seen; every
+// other answer is as it was.
+const FUNCTION_VERSION = "live-chart-v23-2026-12-29";
 // v3: Twelve Data fetches this instance may make in a minute for the
 // fallback, so a person flipping through every pair and timeframe cannot
 // spend the analysis's shared eight-a-minute key. #146: five — gold's
@@ -592,7 +598,7 @@ Deno.serve(async (req: Request) => {
         if (got.quote) stockQuoteCache.set(symbol, { at: nowMs, quote: got.quote });
         return { bars: got.bars, dev25, fetchedAt: new Date(nowMs).toISOString() };
       };
-      // ... and its newest days made whole; where the answer lacks what that
+      // ... and its newest day made whole; where the answer lacks what that
       // takes, Yahoo's answer of the newest day alone is asked for too
       const withNewest = async (body: unknown): Promise<unknown> => {
         const got = newestWhole(body, nowMs);

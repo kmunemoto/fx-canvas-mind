@@ -1,0 +1,56 @@
+name: Research stock-bars-late
+
+# docs/OPERATIONS.md §8.172: what the app's 1-hour and 15-minute charts show of a Tokyo share's bar that has just ended, while
+# Yahoo's Tokyo prices come some 15 minutes late (research/stock-bars-late.ts). Counts, clock times and percentages over all the
+# shares only: no price, and no share's own result. Start it between 09:40 and 09:54 in Japan: a job may run for 350 minutes,
+# and the second one's last look is at 15:24 (later again, where few shares answer). The first hour has a job of its own, so
+# that it can be read before noon.
+on:
+  workflow_dispatch:
+    inputs:
+      times:
+        description: "When to look, today in Japan, parted by spaces (10:00:04; of another day 2026-12-30T00:30:04). Empty: the day's hours"
+        default: ""
+      market:
+        description: "us: shares of New York"
+        default: ""
+  push:
+    branches: [claude/app-confirmation-jvmk03]
+    paths: [".github/workflows/stock-bars-late.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  first:
+    # a push starts it only when its message asks for it
+    if: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[look at the bars]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.6
+      - name: Around 10:00, or at the times asked for
+        env:
+          TIMES: ${{ inputs.times || '09:55 10:00:04 10:15:10 10:15:40 10:16:10 10:17:00 10:19:00 10:21:00 10:24:00 10:41' }}
+          MARKET: ${{ inputs.market }}
+        run: |
+          d=$(TZ=Asia/Tokyo date +%F)
+          deno run --allow-net=query1.finance.yahoo.com research/stock-bars-late.ts 40 "$(for t in $TIMES; do case $t in *T*) printf '%s,' "$t";; *) printf '%sT%s,' "$d" "$t";; esac; done | sed 's/,$//')" $MARKET
+  day:
+    if: ${{ (github.event_name == 'workflow_dispatch' && !inputs.times) || contains(github.event.head_commit.message, '[look at the bars]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.6
+      - name: Around each hour's end after that
+        env:
+          TIMES: ${{ '10:55 11:00:04 11:15:10 11:15:40 11:16:10 11:17:00 11:45:40 11:46:10 12:00:04 12:16:30 12:45:40 12:46:10 12:47:00 12:49:00 12:52:00 13:00:04 13:15:10 13:15:40 13:16:10 13:17:00 14:00:04 14:15:10 14:15:40 14:16:10 14:17:00 15:00:04 15:15:10 15:15:40 15:16:10 15:17:00 15:24' }}
+        run: |
+          d=$(TZ=Asia/Tokyo date +%F)
+          deno run --allow-net=query1.finance.yahoo.com research/stock-bars-late.ts 40 "$(for t in $TIMES; do printf '%sT%s,' "$d" "$t"; done | sed 's/,$//')"
