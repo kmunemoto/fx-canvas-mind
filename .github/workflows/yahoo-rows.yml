@@ -70,4 +70,16 @@ jobs:
                   for x in all_rows[-3:]:
                       print(f"    {x['at']:%Y-%m-%d %H:%M:%S}: {kind(x, r['meta'])}" + ("" if iv == "1d" or x["open"] is None else f"; made of {days_in(x, whole)}"), flush=True)
                   time.sleep(0.5)
+          print("\nwhat the app asks for each of its timeframes (supabase/functions/live-chart/stocks.ts), and what Yahoo calls it", flush=True)
+          for sym in ("7203.T", "9432.T", "AAPL", "NVDA"):
+              out = []
+              for name, iv, asked in (("1min", "1m", "range=5d"), ("2min", "2m", "range=1mo"), ("5min", "5m", "range=1mo"), ("15min", "15m", "range=60d"), ("30min", "30m", "range=60d"), ("1h", "60m", "range=1y"), ("1day", "1d", "range=10y"), ("1day by dates", "1d", f"period1=946684800&period2={int(time.time()) + 86400}"), ("1week", "1wk", "range=max"), ("1month", "1mo", "range=max")):
+                  r = get(sym, iv, asked)
+                  if not r: continue
+                  ts = r.get("timestamp", [])
+                  gaps = collections.Counter(round((b - a) / 60) for a, b in zip(ts, ts[1:]))
+                  k, n = gaps.most_common(1)[0]
+                  out.append(f"{name}: {r['meta'].get('dataGranularity')} ({len(ts)} rows, {k if k < 1440 else str(k // 1440) + ' days'}{' minutes' if k < 1440 else ''} apart in {round(100 * n / (len(ts) - 1))}%)")
+                  time.sleep(0.4)
+              print(f"  {sym}: " + "; ".join(out), flush=True)
           PY
