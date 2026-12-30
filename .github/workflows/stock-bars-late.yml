@@ -15,7 +15,7 @@ on:
         description: "us: shares of New York"
         default: ""
       other:
-        description: "Another count instead: closing (research/closing-rows.ts); days, the newest day in the daily answers at `times` (research/stock-rows-end.ts); app, the chart's function whole, the released one and this branch's side by side, at `times` (research/live-chart-real.ts); or a day by the draft's own rule (research/tokyo-rule-day.ts), 2026-12-30"
+        description: "Another count instead: closing (research/closing-rows.ts); days, the newest day in the daily answers at `times` (research/stock-rows-end.ts); app, the chart's function whole, the released one and this branch's side by side, at `times` (research/live-chart-real.ts); screen, shares' charts on the screen till `times` (research/live-chart-screen.test.tsx); or a day by the draft's own rule (research/tokyo-rule-day.ts), 2026-12-30"
         default: ""
   push:
     branches: [claude/app-confirmation-jvmk03]
@@ -108,6 +108,33 @@ jobs:
         run: |
           d=$(TZ=Asia/Tokyo date +%F)
           deno run --allow-env --allow-read --allow-net=query1.finance.yahoo.com,forex-api.coin.z.com research/live-chart-real.ts released 10 "$(for t in $TIMES; do case $t in *T*) printf '%s,' "$t";; *) printf '%sT%s,' "$d" "$t";; esac; done | sed 's/,$//')" 335
+  # six shares' charts, the screen and the function together, from now until `times` (one time): this branch's and the released one's
+  screen:
+    if: ${{ inputs.other == 'screen' && inputs.times }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix:
+        tree: [draft, released]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: released
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - env:
+          UNTIL: ${{ inputs.times }}
+          MARKET: ${{ inputs.market || 'jp' }}
+        run: |
+          cp research/live-chart-screen.* released/research/
+          cd ${{ matrix.tree == 'released' && 'released' || '.' }}
+          npm install --no-audit --no-fund --no-save 2>&1 | tail -3
+          case $UNTIL in *T*) ;; *) UNTIL=$(TZ=Asia/Tokyo date +%F)T$UNTIL;; esac
+          SHARES=6 UNTIL=$UNTIL npx vitest run --config research/live-chart-screen.config.ts
   # a day of Tokyo by the draft's own rule: the morning, and the afternoon, which begins by the clock, whatever became of the
   # morning's job (a job may run for 350 minutes: begun early, it would be stopped before the day's end). Two draws of the shares,
   # each on a runner of its own: the ten known ones in both, thirty more in each. Start it by 8:50
