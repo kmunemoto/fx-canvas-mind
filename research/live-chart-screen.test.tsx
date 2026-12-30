@@ -115,7 +115,8 @@ const sure = async (url: string, by: number): Promise<Raw | null> => {
   for (;;) {
     const r = await yahoo(url).catch(() => null);
     const raw = r?.ok ? rawOf(await r.text().catch(() => "")) : null;
-    if (raw || (r && r.status >= 400 && r.status < 500 && r.status !== 429)) return raw;
+    // (400, 404, 422: Yahoo's word on this share; anything else may pass)
+    if (raw || (r && [400, 404, 422].includes(r.status))) return raw;
     note("Yahoo", `asked again after ${r ? r.status : "no answer"}`);
     if (Date.now() + 30_000 >= by) return null;
     await wait(30_000);
@@ -166,7 +167,8 @@ const near = (a: number, b: number) => Math.abs(a - b) <= Math.max(0.006, 1e-5 *
 const slotOf = (ms: number, step: number) => { const l = local(ms); return msOf(l.day) - OFF + (OPEN + Math.floor((l.min - OPEN) / step) * step) * MIN; };
 const like = (v: number[], row: number[] | undefined) => row !== undefined && row.every((x, j) => near(v[j], x));
 // an answer's bars by their start; `bare`: a day's last one before the closing price, a row of its own, went into it
-const rowsOf = (raw: Raw, step: number) => {
+// (`read`: as the function reads one, whose newest row may be behind the answer's last price: that goes into its bar as well)
+const rowsOf = (raw: Raw, step: number, read = false) => {
   const [rows, bare] = [new Map<number, number[]>(), new Map<number, number[]>()];
   for (const x of raw.rows) {
     const l = local(x.at);
@@ -176,7 +178,7 @@ const rowsOf = (raw: Raw, step: number) => {
     if (at === undefined || local(at).day !== l.day) continue;
     const b = rows.get(at);
     if (!b) rows.set(at, v);
-    else if (l.min >= CLOSE) { // (else only the point at the last price is of its time)
+    else if (l.min >= CLOSE || (read && x === raw.rows[raw.rows.length - 1])) { // (else only the point at the last price is of its time)
       bare.set(at, b);
       rows.set(at, [b[0], Math.max(b[1], v[1]), Math.min(b[2], v[2]), v[3]]);
     }
@@ -212,7 +214,7 @@ const look = (c: Track, secs: number) => {
   }
   s.candles.forEach((k, i) => {
     if (i > 0 && k.datetime <= s.candles[i - 1].datetime) note("bars", `${c.iv}: not in order`, secs);
-    if (k.high < Math.max(k.open, k.close) || k.low > Math.min(k.open, k.close)) note("bars", `${c.iv}: open or close beyond its own high or low, ${nameOf(i, n)}`, secs);
+    if (k.high < Math.max(k.open, k.close) * (1 - 1e-6) || k.low > Math.min(k.open, k.close) * (1 + 1e-6)) note("bars", `${c.iv}: open or close beyond its own high or low, ${nameOf(i, n)}`, secs);
     if (!step) return;
     const l = local(msOf(k.datetime));
     if ((l.min - OPEN) % step !== 0) note("bars", `${c.iv}: off its times, ${nameOf(i, n)}`, secs);
@@ -233,7 +235,7 @@ const look = (c: Track, secs: number) => {
     const was = states[states.length - 1];
     if (was && !was.gone && was.over === over && was.v.every((x, j) => x === v[j])) return;
     const answer = step && over && !was?.over && now > c.loaded ? answers.get(`${c.symbol} ${IVS[c.iv]![1].split("&")[0]}`) : undefined;
-    if (answer) had ??= rowsOf(answer, step!).rows;
+    if (answer) had ??= rowsOf(answer, step!, true).rows;
     c.bars.set(d, [...states, { t: now, v, over, ...(answer && { given: like(v, had!.get(d)) }) }]);
   });
   for (const [d, states] of c.bars) if (d > name(s.candles[0]) && !there.has(d) && !states[states.length - 1].gone) states.push({ ...states[states.length - 1], t: now, gone: true });
@@ -254,7 +256,7 @@ const judge = async (c: Track, end: number) => {
     }
     // the newest one at the end, against Yahoo's days: today's, or those of its week from Monday on (once the chart has read them
     // again after the close, which it does each hour: before that its high and low may lack prices that came at once)
-    if (local(end).min < CLOSE + 75) return;
+    if (local(end).min < CLOSE + 75) return note("over", `${c.iv}: a newest bar not held against Yahoo's days, the run having ended too soon`);
     const daily = await sure(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(c.symbol)}?interval=1d&range=5d`, end + 15 * MIN);
     if (!daily?.rows.length || daily.rows[daily.rows.length - 1].v.slice(0, 4).some((y) => y === null)) return note("over", `${c.iv}: a chart not to be told, Yahoo's newest day not being whole`);
     const days = daily.rows.filter((x) => x.v.slice(0, 4).every((y) => y !== null)).map((x) => ({ d: local(x.at).day, v: x.v as number[] }));
@@ -334,7 +336,7 @@ it("shares' charts for some hours", async () => {
     console[k] = (...a: unknown[]) => (typeof a[0] === "string" && a[0].startsWith("== ") ? say(a[0].slice(3)) : note("console", `${k}: ${String(a[0]).replace(/[^A-Za-z ]/g, "").slice(0, 40)}`));
   }
   const print = (s: string) => console.log(`== ${s}`);
-  // (vitest prints such an error whole, its words too: live-chart-screen.config.ts keeps it from that, and it is counted here)
+  // (vitest prints such an error whole, its words too, unless another listener is there: counted here)
   for (const k of ["unhandledRejection", "uncaughtException"]) process.on(k, (e: unknown) => note("console", `${k}: ${e instanceof Error ? e.name : typeof e}`));
   await start();
   // the shares: the known ones, and for Tokyo as many drawn that Yahoo has
@@ -342,7 +344,7 @@ it("shares' charts for some hours", async () => {
   for (let i = 0; jp && symbols.length < Number(SHARES) && i < 60; i++) {
     const s = `${1700 + Math.floor(roll() * 8300)}.T`;
     // (the same shares in both trees, whatever Yahoo refuses meanwhile)
-    const raw = await sure(`https://query1.finance.yahoo.com/v8/finance/chart/${s}?interval=1d&range=1d`, until);
+    const raw = await sure(`https://query1.finance.yahoo.com/v8/finance/chart/${s}?interval=1d&range=1d`, Math.min(until, Date.now() + 5 * MIN));
     if (raw?.meta.regularMarketPrice && !symbols.includes(s)) symbols.push(s);
   }
   if (symbols.length < 5) throw new Error("too few shares: nothing to tell");

@@ -8,7 +8,7 @@ const root = path.resolve(__dirname, "..");
 export default defineConfig({
   root,
   plugins: [react()],
-  test: { environment: "jsdom", globals: true, setupFiles: [path.resolve(root, "src/test/setup.ts")], include: ["research/live-chart-screen.test.tsx"], testTimeout: 6 * 3_600_000, onUnhandledError: () => false },
+  test: { environment: "jsdom", globals: true, setupFiles: [path.resolve(root, "src/test/setup.ts")], include: ["research/live-chart-screen.test.tsx"], testTimeout: 6 * 3_600_000 },
   server: { fs: { strict: false } }, // (WORLD may be anywhere)
   resolve: { alias: { "@": path.resolve(root, "./src") } },
 });
