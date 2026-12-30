@@ -132,7 +132,8 @@ jobs:
         run: |
           cp research/live-chart-screen.* released/research/
           cd ${{ matrix.tree == 'released' && 'released' || '.' }}
-          npm install --no-audit --no-fund --no-save 2>&1 | tail -3
+          set -o pipefail
+          ok=; for i in 1 2 3; do if npm install --no-audit --no-fund --no-save 2>&1 | tail -3; then ok=1; break; fi; sleep 20; done; [ -n "$ok" ]
           case $UNTIL in *T*) ;; *) UNTIL=$(TZ=Asia/Tokyo date +%F)T$UNTIL;; esac
           SHARES=6 UNTIL=$UNTIL npx vitest run --config research/live-chart-screen.config.ts
   # a day of Tokyo by the draft's own rule: the morning, and the afternoon, which begins by the clock, whatever became of the

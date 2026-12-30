@@ -50,14 +50,14 @@ const jp = MARKET === "jp";
 const time = (s: string) => Date.parse(`${s.length < 19 ? `${s}:00` : s}+09:00`);
 const until = time(UNTIL);
 if (Number.isNaN(until)) throw new Error("until when?");
-const IVS: Record<string, [number, string] | null> = { "1min": [1, "1m&range=1d"], "2min": [2, "2m&range=1d"], "5min": [5, "5m&range=1d"], "15min": [15, "15m&range=1d"], "30min": [30, "30m&range=1d"], "1h": [60, "60m&range=1d"], "1day": null, "1week": null };
+const IVS: Record<string, [number, string] | null> = { "1min": [1, "1m&range=5d"], "2min": [2, "2m&range=5d"], "5min": [5, "5m&range=5d"], "15min": [15, "15m&range=5d"], "30min": [30, "30m&range=5d"], "1h": [60, "60m&range=5d"], "1day": null, "1week": null };
 if (ONLY) for (const iv of Object.keys(IVS)) if (!ONLY.split(",").includes(iv)) delete IVS[iv];
 const [OPEN, CLOSE] = jp ? [540, 930] : [570, 960];
 // the market's own clock (New York's: winter time only)
 const OFF = jp ? 9 * HOUR : -5 * HOUR;
 const local = (ms: number) => ({ day: new Date(ms + OFF).toISOString().slice(0, 10), min: ((ms + OFF) % DAY) / MIN });
 // when a bar's last trade may be, in minutes of its day
-const lastMinute = (start: number, step: number) => (!jp ? Math.min(CLOSE, start + step) : start + step > 690 && start + step <= 750 ? 690 : start + step > 925 ? 930 : start + step);
+const lastMinute = (start: number, step: number) => (!jp ? Math.min(CLOSE, start + step) : start + step > 690 && start + step <= 750 ? 690 : start + step >= 925 ? 930 : start + step);
 
 const LISTED = jp ? ["7203.T", "6758.T", "8306.T", "9984.T", "9432.T"] : ["AAPL", "MSFT", "NVDA", "TSLA", "AMZN", "KO"];
 const dice = (seed: number) => () => { // mulberry32
@@ -85,13 +85,21 @@ const part = (v: number[], q: number) => [...v].sort((a, b) => a - b)[Math.min(v
 // ---- Yahoo, the function and the time ----
 interface Meta { regularMarketPrice?: number; regularMarketTime?: number }
 interface Raw { meta: Meta; rows: { at: number; v: (number | null)[] }[] }
+const answers = new Map<string, Raw>(); // ... and its last answer on a share's timeframe
 const prices = new Map<string, { t: number; price: number; at: number }[]>(); // Yahoo's last prices of a share, as its answers came
 const net = globalThis.fetch;
 let world: ((u: URL, now: number) => Response) | null = null;
-const yahoo = async (url: string, headers?: HeadersInit): Promise<Response> => {
+const yahoo = async (url: string, headers: HeadersInit = { "User-Agent": "Mozilla/5.0" }): Promise<Response> => {
   if (world) return world(new URL(url), Date.now());
-  // (the page's AbortSignal is not one Node's own fetch takes)
-  return await Promise.race([net(url, { headers }), new Promise<never>((_, no) => setTimeout(() => no(new Error("too slow")), 10_000))]);
+  // (ten seconds for the whole answer, its body too, and the connection cut then: left alone it stays for five minutes)
+  const cut = new AbortController();
+  const id = setTimeout(() => cut.abort(), 10_000);
+  try {
+    const r = await net(url, { headers, signal: cut.signal });
+    return new Response(await r.text(), { status: r.status });
+  } finally {
+    clearTimeout(id);
+  }
 };
 const rawOf = (text: string): Raw | null => {
   try {
@@ -100,6 +108,17 @@ const rawOf = (text: string): Raw | null => {
     return r?.meta ? { meta: r.meta, rows: ((r.timestamp ?? []) as number[]).map((t, i) => ({ at: t * 1000, v: ["open", "high", "low", "close", "volume"].map((k) => q?.[k]?.[i] ?? null) })) } : null;
   } catch {
     return null;
+  }
+};
+// what this program itself asks Yahoo for; refused, or without an answer, asked again each half minute till `by`
+const sure = async (url: string, by: number): Promise<Raw | null> => {
+  for (;;) {
+    const r = await yahoo(url).catch(() => null);
+    const raw = r?.ok ? rawOf(await r.text().catch(() => "")) : null;
+    if (raw || (r && r.status >= 400 && r.status < 500 && r.status !== 429)) return raw;
+    note("Yahoo", `asked again after ${r ? r.status : "no answer"}`);
+    if (Date.now() + 30_000 >= by) return null;
+    await wait(30_000);
   }
 };
 const DB = "https://db.invalid";
@@ -122,9 +141,10 @@ const start = async () => {
     if (!url.startsWith("https://query1.finance.yahoo.com/")) return new Response("no", { status: 503 });
     const r = await yahoo(url, init?.headers).catch((e) => { note("Yahoo", "no answer"); throw e; });
     const text = await r.text();
-    note("Yahoo", `${r.status}`);
     const raw = r.ok ? rawOf(text) : null;
+    note("Yahoo", `${r.status}${r.ok && !raw?.meta.regularMarketPrice ? " without a price" : ""}`);
     const symbol = decodeURIComponent(new URL(url).pathname.split("/").pop()!);
+    if (raw) answers.set(`${symbol} ${new URL(url).searchParams.get("interval")}`, raw);
     if (raw?.meta.regularMarketPrice && raw.meta.regularMarketTime) prices.set(symbol, [...(prices.get(symbol) ?? []).slice(-200), { t: Date.now(), price: raw.meta.regularMarketPrice, at: raw.meta.regularMarketTime * 1000 }]);
     return new Response(text, { status: r.status });
   });
@@ -136,10 +156,33 @@ const wait = async (ms: number) => {
 };
 
 // ---- what a chart shows ----
-interface State { t: number; v: number[]; over: boolean; gone?: boolean }
-interface Track { key: string; symbol: string; iv: string; box: HTMLElement; opened: number; last: Shown | null; bars: Map<string, State[]>; said: number | null }
+// (`given`: over at the prices Yahoo's own answer had for it then; `loaded`: when a chart's bars were first seen; `named`: the
+// time the screen gave for each bar's end)
+interface State { t: number; v: number[]; over: boolean; gone?: boolean; given?: boolean }
+interface Track { key: string; symbol: string; iv: string; box: HTMLElement; opened: number; loaded: number; last: Shown | null; bars: Map<number, State[]>; named: Map<number, number> }
 const msOf = (d: string) => Date.parse(`${d.slice(0, 10)}T${d.slice(11) || "00:00:00"}Z`);
 const near = (a: number, b: number) => Math.abs(a - b) <= Math.max(0.006, 1e-5 * b);
+// (a bar goes by the time of its timeframe it falls in, wherever the chart lets it begin)
+const slotOf = (ms: number, step: number) => { const l = local(ms); return msOf(l.day) - OFF + (OPEN + Math.floor((l.min - OPEN) / step) * step) * MIN; };
+const like = (v: number[], row: number[] | undefined) => row !== undefined && row.every((x, j) => near(v[j], x));
+// an answer's bars by their start; `bare`: a day's last one before the closing price, a row of its own, went into it
+const rowsOf = (raw: Raw, step: number) => {
+  const [rows, bare] = [new Map<number, number[]>(), new Map<number, number[]>()];
+  for (const x of raw.rows) {
+    const l = local(x.at);
+    const v = x.v.slice(0, 4) as number[];
+    if (v.some((y) => y === null)) continue;
+    const at = l.min >= CLOSE ? [...rows.keys()].pop() : slotOf(x.at, step);
+    if (at === undefined || local(at).day !== l.day) continue;
+    const b = rows.get(at);
+    if (!b) rows.set(at, v);
+    else if (l.min >= CLOSE) { // (else only the point at the last price is of its time)
+      bare.set(at, b);
+      rows.set(at, [b[0], Math.max(b[1], v[1]), Math.min(b[2], v[2]), v[3]]);
+    }
+  }
+  return { rows, bare };
+};
 const nameOf = (i: number, n: number) => (i === n - 1 ? "the newest" : i === n - 2 ? "the one before" : "an older one");
 const look = (c: Track, secs: number) => {
   const now = Date.now();
@@ -152,43 +195,55 @@ const look = (c: Track, secs: number) => {
   if (said && c.iv !== "1week" && c.iv !== "1day") {
     let at = Math.floor((now + 9 * HOUR) / DAY) * DAY - 9 * HOUR + Number(said[1]) * HOUR + Number(said[2]) * MIN;
     if (at < now - 12 * HOUR) at += DAY;
-    c.said = at;
+    const oldest = s?.candles[s.candles.length - s.unjudged];
+    if (oldest) c.named.set(slotOf(msOf(oldest.datetime), IVS[c.iv]![0]), at);
     if (at < now - 2_000) note("next", `${c.iv}: a time gone by`, secs);
   }
   if (!s || s.candles.length === 0) { if (now - c.opened > 20_000) note("screen", `no candles (${c.iv})`, secs); return; }
+  c.loaded ||= now;
   const n = s.candles.length;
   const step = IVS[c.iv]?.[0];
   // the newest price: the last bar's close is one that Yahoo named within the last seconds
   const known = prices.get(c.symbol) ?? [];
   const latest = known[known.length - 1];
-  if (latest && now - c.opened > 20_000) {
+  if (latest && now - c.loaded > 20_000) {
     const lately = known.filter((x, i) => x.t >= now - 12_000 || known[i + 1] === undefined || known[i + 1].t >= now - 12_000);
     if (!lately.some((x) => near(x.price, s.candles[n - 1].close))) note("price", `${c.iv}: the newest bar at another price than Yahoo's last ones`, secs);
   }
   s.candles.forEach((k, i) => {
     if (i > 0 && k.datetime <= s.candles[i - 1].datetime) note("bars", `${c.iv}: not in order`, secs);
+    if (k.high < Math.max(k.open, k.close) || k.low > Math.min(k.open, k.close)) note("bars", `${c.iv}: open or close beyond its own high or low, ${nameOf(i, n)}`, secs);
     if (!step) return;
     const l = local(msOf(k.datetime));
     if ((l.min - OPEN) % step !== 0) note("bars", `${c.iv}: off its times, ${nameOf(i, n)}`, secs);
     if (l.min < OPEN || l.min >= CLOSE) note("bars", `${c.iv}: outside the hours, ${nameOf(i, n)}`, secs);
   });
+  if (step && new Set(s.candles.map((k) => slotOf(msOf(k.datetime), step))).size < n) note("bars", `${c.iv}: two bars of one time`, secs);
   if (s === c.last) return;
   c.last = s;
-  const there = new Set<string>();
+  const there = new Set<number>();
+  let had: Map<number, number[]> | null = null;
+  const name = (k: NumericCandle) => (step ? slotOf(msOf(k.datetime), step) : msOf(k.datetime));
   s.candles.forEach((k, i) => {
-    there.add(k.datetime);
+    const d = name(k);
+    if (there.has(d)) return; // (counted above)
+    there.add(d);
     const [v, over] = [[k.open, k.high, k.low, k.close], i < n - s.unjudged];
-    const states = c.bars.get(k.datetime) ?? [];
+    const states = c.bars.get(d) ?? [];
     const was = states[states.length - 1];
-    if (!was || was.gone || was.over !== over || was.v.some((x, j) => x !== v[j])) c.bars.set(k.datetime, [...states, { t: now, v, over }]);
+    if (was && !was.gone && was.over === over && was.v.every((x, j) => x === v[j])) return;
+    const answer = step && over && !was?.over && now > c.loaded ? answers.get(`${c.symbol} ${IVS[c.iv]![1].split("&")[0]}`) : undefined;
+    if (answer) had ??= rowsOf(answer, step!).rows;
+    c.bars.set(d, [...states, { t: now, v, over, ...(answer && { given: like(v, had!.get(d)) }) }]);
   });
-  for (const [d, states] of c.bars) if (d > s.candles[0].datetime && !there.has(d) && !states[states.length - 1].gone) states.push({ ...states[states.length - 1], t: now, gone: true });
+  for (const [d, states] of c.bars) if (d > name(s.candles[0]) && !there.has(d) && !states[states.length - 1].gone) states.push({ ...states[states.length - 1], t: now, gone: true });
 };
 
 // ---- at the end: each bar of the time it was open, against Yahoo's row of it ----
 const NAMES = ["open", "high", "low", "close"];
 const judge = async (c: Track, end: number) => {
   const step = IVS[c.iv]?.[0];
+  if (!c.loaded) return note("over", `${c.iv}: a chart that never had its bars`);
   if (!step) {
     // a day's and a week's bars: none is over while its day trades; those before stay as they are
     for (const states of c.bars.values()) for (let i = 1; i < states.length; i++) {
@@ -197,58 +252,74 @@ const judge = async (c: Track, end: number) => {
       if (a.over !== b.over) note("over", `${c.iv}: a bar has ${b.over ? "" : "un"}done forming`);
       if (b.gone) note("over", `${c.iv}: a bar has gone`);
     }
+    // the newest one at the end, against Yahoo's days: today's, or those of its week from Monday on (once the chart has read them
+    // again after the close, which it does each hour: before that its high and low may lack prices that came at once)
+    if (local(end).min < CLOSE + 75) return;
+    const daily = await sure(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(c.symbol)}?interval=1d&range=5d`, end + 15 * MIN);
+    if (!daily?.rows.length || daily.rows[daily.rows.length - 1].v.slice(0, 4).some((y) => y === null)) return note("over", `${c.iv}: a chart not to be told, Yahoo's newest day not being whole`);
+    const days = daily.rows.filter((x) => x.v.slice(0, 4).every((y) => y !== null)).map((x) => ({ d: local(x.at).day, v: x.v as number[] }));
+    const newest = Math.max(...c.bars.keys());
+    const own = days.filter((x) => msOf(x.d) >= newest);
+    if (!own.length) return note("over", `${c.iv}: a newest bar Yahoo has no day of`);
+    const v = c.bars.get(newest)!.slice(-1)[0].v;
+    const row = [own[0].v[0], Math.max(...own.map((x) => x.v[1])), Math.min(...own.map((x) => x.v[2])), daily.meta.regularMarketPrice ?? own[own.length - 1].v[3]];
+    const bad = NAMES.filter((_, j) => !near(v[j], row[j]));
+    note("over", `${c.iv}: the newest bar at the end ${bad.length ? `with another ${bad.join("+")} than Yahoo's days` : "as Yahoo's days"}`);
     return;
   }
-  const r = await yahoo(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(c.symbol)}?interval=${IVS[c.iv]![1]}`);
-  const raw = r.ok ? rawOf(await r.text()) : null;
+  const raw = await sure(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(c.symbol)}?interval=${IVS[c.iv]![1]}`, end + 15 * MIN);
   if (!raw) return note("over", `${c.iv}: a chart not to be told, Yahoo having refused`);
   const day = local(c.opened).day;
-  const rows = new Map<number, number[]>();
-  for (const x of raw.rows) {
-    const l = local(x.at);
-    const v = x.v.slice(0, 4) as number[];
-    if (l.day < day || v.some((y) => y === null)) continue;
-    // (the closing price's own row goes into the bar before it)
-    if (l.min >= CLOSE) { const k = [...rows.keys()].pop(); if (k !== undefined) { const b = rows.get(k)!; rows.set(k, [b[0], Math.max(b[1], v[1]), Math.min(b[2], v[2]), v[3]]); } continue; }
-    const at = msOf(l.day) - OFF + (OPEN + Math.floor((l.min - OPEN) / step) * step) * MIN;
-    if (!rows.has(at)) rows.set(at, v); // (after a bar's own row only the point at the last price is of its time)
-  }
-  for (const [d, states] of c.bars) {
-    const at = msOf(d);
+  const { rows, bare } = rowsOf(raw, step);
+  const since = Math.min(...rows.keys());
+  for (const [at, states] of c.bars) {
     const [row, l] = [rows.get(at), local(at)];
     const over = states.findIndex((s) => s.over && !s.gone);
-    if (states[0].over && states[0].t - c.opened < 30_000) {
-      // over when the chart was opened: does it stay as it was?
-      for (let i = 1; i < states.length; i++) if (!states[i].gone && states[i].v.some((x, j) => x !== states[i - 1].v[j])) note("over", `${c.iv}: over when the chart was opened, and changed since`);
+    if (states[0].over && states[0].t === c.loaded) {
+      // over when the chart was opened: is it as Yahoo's row, and does it stay as it was?
+      const which = `over when the chart was opened, ${l.day < day ? "of the days before" : "of today"}`;
+      if (at >= since) note("over", `${c.iv}: ${which}`);
+      if (!row && at >= since) note("over", `${c.iv}: ${which}, and no row of Yahoo's`);
+      if (row && !like(states[0].v, row)) note("over", `${c.iv}: ${which}, ${like(states[0].v, bare.get(at)) ? "the closing price not in it yet" : "with another price than Yahoo's row"}`);
+      for (let i = 1; i < states.length; i++) if (!states[i].gone && states[i].v.some((x, j) => x !== states[i - 1].v[j])) note("over", `${c.iv}: over when the chart was opened, and changed since${like(states[i - 1].v, bare.get(at)) && like(states[i].v, row) ? " by the closing price" : ""}`);
       if (states.some((s) => s.gone)) note("over", `${c.iv}: over when the chart was opened, and gone since`);
       continue;
     }
-    if (!row) { note("over", `${c.iv}: a bar Yahoo has no row of at the end`); note("seconds", `${c.iv}: a bar Yahoo has no row of at the end`, (((states.find((s) => s.gone)?.t ?? end) - states[0].t) / 1000)); continue; }
+    if (!row) { note("over", `${c.iv}: a bar Yahoo has no row of at the end${over < 0 ? "" : ", called over"}`); note("seconds", `${c.iv}: a bar Yahoo has no row of at the end`, (((states.find((s) => s.gone)?.t ?? end) - states[0].t) / 1000)); continue; }
     // forming: how long with another open, or beyond the bar's own high or low
     states.forEach((s, i) => {
-      if (s.over || s.gone) return;
       const secs = ((states[i + 1]?.t ?? end) - s.t) / 1000;
+      if (s.gone && !s.over) { note("over", `${c.iv}: gone while it was forming`); note("seconds", `${c.iv}: gone while it was forming`, secs); }
+      if (s.over || s.gone) return;
       note("seconds", `${c.iv}: forming`, secs);
       if (!near(s.v[0], row[0])) note("seconds", `${c.iv}: forming with another open`, secs);
       if ((s.v[1] > row[1] && !near(s.v[1], row[1])) || (s.v[2] < row[2] && !near(s.v[2], row[2]))) note("seconds", `${c.iv}: forming beyond its own high or low`, secs);
     });
-    if (over < 0) { note("over", `${c.iv}: not over by the end`); continue; }
+    if (over < 0) { if (!states[states.length - 1].gone) note("over", `${c.iv}: not over by the end`); continue; }
     note("over", `${c.iv}: called over`);
     const bad = NAMES.filter((_, j) => !near(states[over].v[j], row[j]));
-    if (bad.length) note("over", `${c.iv}: called over with another ${bad.join("+")}`);
+    const early = bad.length > 0 && like(states[over].v, bare.get(at));
+    if (early) note("over", `${c.iv}: called over whole, the closing price not in it yet`);
+    else if (bad.length) note("over", `${c.iv}: called over with another ${bad.join("+")}, ${states[over].given ? "as Yahoo's answer had it then" : "and not as Yahoo's answer had it"}`);
+    // as it stood just before, its last prices in: had it lacked a part of its high or low?
+    const till = states[over - 1];
+    if (till && !till.gone && ((till.v[1] < states[over].v[1] && !near(till.v[1], states[over].v[1])) || (till.v[2] > states[over].v[2] && !near(till.v[2], states[over].v[2])))) note("over", `${c.iv}: till then short of its own high or low`);
     for (let i = over + 1; i < states.length; i++) {
       const [a, b] = [states[i - 1], states[i]];
       if (b.gone) note("over", `${c.iv}: gone after it was over`);
       else if (!b.over && a.over) note("over", `${c.iv}: forming again after it was over`);
+      else if (early && like(a.v, bare.get(at)) && like(b.v, row)) note("over", `${c.iv}: the closing price come into it after it was over`);
       else if (a.v.some((x, j) => x !== b.v[j])) { note("over", `${c.iv}: changed after it was over`); span(`${c.iv}: changed so many minutes after it was called over`, (b.t - states[over].t) / MIN); }
     }
     const last = states[states.length - 1];
     if (NAMES.some((_, j) => !near(last.v[j], row[j]))) note("over", `${c.iv}: at the end still another than Yahoo's row`);
+    const named = c.named.get(at);
+    if (named !== undefined) span(`${c.iv}: called over so many minutes after the time the screen had named for it`, (states[over].t - named) / MIN);
     span(`${c.iv}: called over so many minutes after its last trades could be`, (states[over].t - (msOf(l.day) - OFF + lastMinute(l.min, step) * MIN)) / MIN);
   }
   // the bars the chart never had, of those Yahoo has a row of from its newest at the opening on
-  const first = [...c.bars].filter(([, s]) => s[0].t - c.opened < 30_000).map(([d]) => msOf(d)).sort((a, b) => b - a)[0] ?? 0;
-  for (const at of rows.keys()) if (at > first && !c.bars.has(new Date(at).toISOString().slice(0, 19).replace("T", " "))) note("over", `${c.iv}: never shown, though Yahoo has a row of it`);
+  const first = [...c.bars].filter(([, s]) => s[0].t === c.loaded).map(([d]) => d).sort((a, b) => b - a)[0] ?? 0;
+  for (const at of rows.keys()) if (at > first && !c.bars.has(at)) note("over", `${c.iv}: never shown, though Yahoo has a row of it`);
 };
 
 it("shares' charts for some hours", async () => {
@@ -263,13 +334,16 @@ it("shares' charts for some hours", async () => {
     console[k] = (...a: unknown[]) => (typeof a[0] === "string" && a[0].startsWith("== ") ? say(a[0].slice(3)) : note("console", `${k}: ${String(a[0]).replace(/[^A-Za-z ]/g, "").slice(0, 40)}`));
   }
   const print = (s: string) => console.log(`== ${s}`);
+  // (vitest prints such an error whole, its words too: live-chart-screen.config.ts keeps it from that, and it is counted here)
+  for (const k of ["unhandledRejection", "uncaughtException"]) process.on(k, (e: unknown) => note("console", `${k}: ${e instanceof Error ? e.name : typeof e}`));
   await start();
   // the shares: the known ones, and for Tokyo as many drawn that Yahoo has
   const symbols = LISTED.slice(0, jp ? Math.ceil(Number(SHARES) / 2) : Number(SHARES));
   for (let i = 0; jp && symbols.length < Number(SHARES) && i < 60; i++) {
     const s = `${1700 + Math.floor(roll() * 8300)}.T`;
-    const r = await yahoo(`https://query1.finance.yahoo.com/v8/finance/chart/${s}?interval=1d&range=1d`).catch(() => null);
-    if (r?.ok && rawOf(await r.text())?.meta.regularMarketPrice && !symbols.includes(s)) symbols.push(s);
+    // (the same shares in both trees, whatever Yahoo refuses meanwhile)
+    const raw = await sure(`https://query1.finance.yahoo.com/v8/finance/chart/${s}?interval=1d&range=1d`, until);
+    if (raw?.meta.regularMarketPrice && !symbols.includes(s)) symbols.push(s);
   }
   if (symbols.length < 5) throw new Error("too few shares: nothing to tell");
   const charts: Track[] = [];
@@ -279,7 +353,7 @@ it("shares' charts for some hours", async () => {
   for (const symbol of symbols) {
     for (const iv of Object.keys(IVS)) {
       const box = document.body.appendChild(document.createElement("div"));
-      const c: Track = { key: `${symbol} ${iv}`, symbol, iv, box, opened: Date.now(), last: null, bars: new Map(), said: null };
+      const c: Track = { key: `${symbol} ${iv}`, symbol, iv, box, opened: Date.now(), loaded: 0, last: null, bars: new Map(), named: new Map() };
       here.opening = c.key;
       const page = (
         <Chart value={c.key}>
@@ -308,6 +382,8 @@ it("shares' charts for some hours", async () => {
   const jst = (ms: number) => new Date(ms + 9 * HOUR).toISOString().slice(0, 19).replace("T", " ");
   print(`${symbols.length} shares of ${jp ? "Tokyo" : "New York"}, ${charts.length} charts, from ${jst(from)} to ${jst(Date.now())} in Japan; looked at each ${EACH} s (the longest gap ${slow.toFixed(1)} s)`);
   const end = Date.now();
+  // (the charts ask for nothing more meanwhile)
+  for (const r of roots) if (FROM) act(() => r.unmount()); else r.unmount();
   for (const c of charts) await judge(c, end).catch((e) => note("over", `${c.iv}: an error (${e instanceof Error ? e.name : "?"})`));
   print("bars, by timeframe:");
   for (const iv of Object.keys(IVS)) {
@@ -318,6 +394,5 @@ it("shares' charts for some hours", async () => {
     for (const [k, v] of spans) if (k.startsWith(`${iv}: `)) print(`         ${k.slice(iv.length + 2)} (least, middle, 90th of 100, most): ${[0, 0.5, 0.9, 1].map((q) => part(v, q).toFixed(1)).join(" ")}`);
   }
   for (const t of ["screen", "asked", "Yahoo", "console"]) print(`${t}: ${list(t)}`);
-  for (const r of roots) r.unmount();
   await wait(1_000);
 });
