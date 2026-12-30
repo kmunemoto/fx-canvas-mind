@@ -79,12 +79,16 @@ const OPENS: Record<string, string> = { ZZZZ: "09:30:00-05:00", "9999.T": "09:00
 interface Shape {
   // when the last price was made
   priced: string;
-  // the newest day's close left out of the long answer, as Yahoo does after midnight there
+  // the newest day's close left out of the long answer, as Yahoo does in the night after it
   noClose?: boolean;
+  // ... or its whole row, as Yahoo may in a day's first minutes
+  noRow?: boolean;
+  // the last price, where it is another than the newest day's own close
+  price?: number;
   // answers refused
   refused?: RegExp;
 }
-const yahoo = (url: string, { priced, noClose, refused }: Shape): Response => {
+const yahoo = (url: string, { priced, noClose, noRow, price, refused }: Shape): Response => {
   if (refused?.test(url)) return new Response("no", { status: 500 });
   const symbol = /chart\/([^?]+)/.exec(url)![1];
   const iv = /interval=(\w+)/.exec(url)![1];
@@ -104,7 +108,7 @@ const yahoo = (url: string, { priced, noClose, refused }: Shape): Response => {
     rows.push([last, value(nr(NEWEST))]);
   } else {
     const days = url.includes("range=1d") ? [NEWEST] : url.includes("range=10y") ? DAYS.slice(-1_500) : DAYS;
-    rows = days.map((d) => {
+    rows = days.filter((d) => !noRow || d !== NEWEST || days.length === 1).map((d) => {
       const v: (number | null)[] = value(nr(d));
       if (noClose && d === NEWEST && days.length > 1) v[3] = null;
       return [s(d), v];
@@ -112,7 +116,7 @@ const yahoo = (url: string, { priced, noClose, refused }: Shape): Response => {
   }
   const q = [0, 1, 2, 3, 4].map((i) => rows.map((r) => r[1][i]));
   const session = { start: s(NEWEST), end: s(NEWEST) + 6.5 * 3600 };
-  const meta = { symbol, gmtoffset: symbol === "ZZZZ" ? -18_000 : 32_400, regularMarketPrice: value(nr(NEWEST))[3], regularMarketTime: last, dataGranularity: granularity, currentTradingPeriod: { regular: session } };
+  const meta = { symbol, gmtoffset: symbol === "ZZZZ" ? -18_000 : 32_400, regularMarketPrice: price ?? value(nr(NEWEST))[3], regularMarketTime: last, dataGranularity: granularity, currentTradingPeriod: { regular: session } };
   return new Response(JSON.stringify({ chart: { result: [{ meta, timestamp: rows.map((r) => r[0]), indicators: { quote: [{ open: q[0], high: q[1], low: q[2], close: q[3], volume: q[4] }] } }], error: null } }));
 };
 
@@ -201,6 +205,29 @@ describe("the weekly and the monthly chart of a share (live-chart)", () => {
     expect(last(day.read!.candles)).toMatchObject({ datetime: NEWEST });
     expect([week, month, day].map((x) => "dev25" in x.read!)).toEqual([false, false, true]);
     expect(urls).toHaveLength(1);
+  });
+
+  // (2026-12-29: from about 20:00 to 21:20 in New York the day's row had no close; from 21:40 on it had one again, in one share
+  // of 38 another number than the last price)
+  it("a share of New York closes its day, and the week and the month of it, where its own row does, that evening too; at the last price only while the row has no close", async () => {
+    const own = value(nr(NEWEST))[3];
+    const charts = [{ pair: "ZZZZ", interval: "1day" }, ...both("ZZZZ")];
+    for (const [now, shape, close] of [
+      ["2026-12-30T00:30:00Z", {}, own], // 19:30, the bar over
+      ["2026-12-30T01:30:00Z", { noClose: true }, own + 1], // 20:30
+      ["2026-12-30T03:00:00Z", {}, own], // 22:00
+      ["2026-12-30T05:10:00Z", {}, own], // 0:10
+      ["2026-12-30T03:00:00Z", { noRow: true }, own], // the row from the answer of that day alone
+    ] as const) {
+      const { out } = await asked(now, { priced: "2026-12-29T21:00:01Z", price: own + 1, ...shape }, charts);
+      expect([now, ...out.map((o) => last(o.read!.candles).close)]).toEqual([now, close, close, close]);
+      expect(out.map((o) => last(o.read!.candles).datetime)).toEqual([NEWEST, "2026-12-28", "2026-12-01"]);
+      expect(out[0].read!.forming_open).toBeNull();
+      vi.unstubAllGlobals();
+    }
+    // (Tokyo's row may be behind the price while it is that day in Japan)
+    const { out: [jp] } = await asked("2026-12-29T09:00:00Z", { priced: "2026-12-29T06:30:00Z", price: own + 1 }, [{ pair: "9999.T", interval: "1day" }]);
+    expect(last(jp.read!.candles).close).toBe(own + 1);
   });
 
   it("a share of New York keeps its daily chart's own answer; and without the long one, its weeks are of ten years", async () => {

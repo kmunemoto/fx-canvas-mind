@@ -53,6 +53,14 @@ const dayAt = (s: unknown, offsetMs: number): string | null => {
 // 9:44, it was another in each of the 16 shares of 195 that began to trade
 // without their dividend that day — the close less the dividend in 10, some other
 // number in 6 — and the right one in the other 179.)
+// (v24, docs §8.177: a share of New York lacks its close too, but on the evening of
+// the day itself: on 2026-12-29 from 20:00 to 21:20 there, in each of 38 shares,
+// not at 19:40 nor from 21:40 on; so it was at 21:21 the evening before. And from
+// 21:40 on the row of one of the 38 closed at another number than the last price.
+// Yahoo has New York's prices without delay, and its row closed at the last price
+// when looked at while they were made (9:36 and 9:50, the 38 shares). So for it,
+// `behind` false, the close the row has stands on the day itself as well, and the
+// last price is put in only where there is none.)
 // (Yahoo's rows are in single precision, 150.10000610351562 where meta says
 // 150.1: a price put into a row is made so too, or it would be under the same
 // price paid on another day. And on the morning of a share split the rows may
@@ -71,7 +79,7 @@ const parts = (body: unknown) => {
   return { chart, r, meta, q, rows, dayOf: (s: unknown) => dayAt(s, offsetMs), day: dayAt(meta.regularMarketTime, offsetMs) };
 };
 const PRICES = ["open", "high", "low", "close", "volume"] as const;
-export const newestWhole = (body: unknown, nowMs: number, oneDay: unknown = null): { body: unknown; lacking: boolean } => {
+export const newestWhole = (body: unknown, nowMs: number, oneDay: unknown = null, behind = true): { body: unknown; lacking: boolean } => {
   const b = parts(body);
   const last = num(b?.meta.regularMarketPrice);
   if (!b || b.day === null || last === null || last <= 0) return { body, lacking: false };
@@ -89,7 +97,7 @@ export const newestWhole = (body: unknown, nowMs: number, oneDay: unknown = null
   const all = [0, 1, 2].every((k) => own.some((x) => x.v[k] !== null)) ? own : [...own, ...(o?.rows.filter((x) => x.day === day) ?? [])];
   const of = (k: number) => all.map((x) => x.v[k]).filter((v): v is number => v !== null);
   const [open, highs, lows, closes, volumes] = [of(0), of(1), of(2), of(3), of(4)];
-  const close = b.dayOf(nowMs / 1000) === day ? price : closes[closes.length - 1] ?? (fits(price, lows, highs) ? price : null);
+  const close = behind && b.dayOf(nowMs / 1000) === day ? price : closes[closes.length - 1] ?? (fits(price, lows, highs) ? price : null);
   let rows = b.rows;
   if (!open.length || !highs.length || !lows.length || close === null) lacking = true;
   else {

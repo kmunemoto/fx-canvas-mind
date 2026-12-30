@@ -171,8 +171,8 @@ import {
 // next one was closed too. The closing price is the last bar's all night, no bar of
 // its own (closing.ts). And a share's weeks and months are made of its days
 // (spans.ts): asked for its weeks, Yahoo had answered months or quarters. The newest
-// day is made whole (days.ts, v22) for a share of New York too: at 21:21 there on
-// 2026-12-28 Yahoo's row of it lacked a price (at 19:31 and from 0:21 on it was whole).
+// day is made whole (days.ts, v22) for a share of New York too: from about 20:00 to
+// 21:20 there Yahoo's row of it has no close (2026-12-29, each of 38 shares).
 const FUNCTION_VERSION = "live-chart-v24-2026-12-29";
 // v3: Twelve Data fetches this instance may make in a minute for the
 // fallback, so a person flipping through every pair and timeframe cannot
@@ -629,11 +629,12 @@ Deno.serve(async (req: Request) => {
       // ... and its newest day made whole; where the answer lacks what that
       // takes, Yahoo's answer of the newest day alone is asked for too
       const withNewest = async (body: unknown): Promise<unknown> => {
-        const got = newestWhole(body, nowMs);
+        const behind = isTokyo(symbol);
+        const got = newestWhole(body, nowMs, null, behind);
         if (!got.lacking) return got.body;
         try {
           const r = await fetch(yahooQuoteUrl(symbol), { headers: YAHOO_HEADERS, signal: AbortSignal.timeout(4_000) });
-          if (r.ok) return newestWhole(body, nowMs, await r.json().catch(() => null)).body;
+          if (r.ok) return newestWhole(body, nowMs, await r.json().catch(() => null), behind).body;
           console.error("yahoo day failed:", symbol, r.status);
           await r.body?.cancel();
         } catch (err) {

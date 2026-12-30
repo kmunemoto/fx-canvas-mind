@@ -788,6 +788,22 @@ describe("Yahoo's newest day, made whole (live-chart/days.ts newestWhole)", () =
     expect(whole(later).body).toBe(later);
   });
 
+  it("where the row is not behind the price (New York's), a close it has stands on the day itself too; the last price is put in only where there is none", () => {
+    const own = (body: unknown, one: unknown = null, h = "22:00") => newestWhole(body, at(last.day, h), one, false);
+    const other = yahoo("X", days, at(last.day, "15:30"), { price: 96 });
+    expect(own(other)).toEqual({ body: other, lacking: false });
+    expect(own(other).body).toBe(other);
+    const night = own(yahoo("X", days, at(last.day, "15:30"), { left: ["close"], price: 96 }));
+    expect(night.lacking).toBe(false);
+    expect(rowsOf(night.body)[3]).toMatchObject({ open: 98, high: 103, low: 91, close: 96 });
+    // the evening before a split, the rows halved already: no close of that day
+    expect(own(yahoo("X", days, at(last.day, "15:30"), { left: ["close"], price: 190 })).lacking).toBe(true);
+    // the whole day of the one-day answer, with the close that one has
+    const none = yahoo("X", days.slice(0, 3), at(last.day, "15:30"), { price: 96 });
+    expect(own(none).lacking).toBe(true);
+    expect(rowsOf(own(none, yahoo("X", [last], at(last.day, "15:30"), { price: 96 })).body)[3]).toMatchObject({ open: 98, high: 103, low: 91, close: 95 });
+  });
+
   it("two rows of that day are made one: the first open, the highest, the lowest, the last close", () => {
     const two = yahoo("X", [...days, { ...last, open: 96, high: 96, low: 90, close: 96 }], at(last.day, "15:30"), { price: 97 });
     two.chart.result[0].indicators.quote[0].close[3] = null;
