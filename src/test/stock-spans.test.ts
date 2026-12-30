@@ -137,7 +137,8 @@ describe("the weekly and the monthly chart of a share (live-chart)", () => {
     read?: { candles: Bar[]; forming_open: string | null; next_close: string; now: { datetime: string }; dev25?: unknown };
     history?: { candles: Bar[] };
   }
-  const asked = async (now: string, shape: Shape, bodies: { pair: string; interval: string; action?: string }[]) => {
+  // (`refusedAt`: asked at that later time, Yahoo giving nothing by then)
+  const asked = async (now: string, shape: Shape, bodies: { pair: string; interval: string; action?: string; refusedAt?: string }[]) => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(Date.parse(now));
     vi.spyOn(console, "error").mockImplementation(() => undefined);
@@ -157,7 +158,11 @@ describe("the weekly and the monthly chart of a share (live-chart)", () => {
     vi.resetModules();
     await import(/* @vite-ignore */ INDEX);
     const out: Out[] = [];
-    for (const b of bodies) {
+    for (const { refusedAt, ...b } of bodies) {
+      if (refusedAt) {
+        vi.setSystemTime(Date.parse(refusedAt));
+        shape = { ...shape, refused: /./ };
+      }
       const res = await handler!(new Request("https://example.test/live-chart", { method: "POST", headers: { Authorization: "Bearer t" }, body: JSON.stringify({ action: "bars", ...b }) }));
       out.push(await res.json());
     }
@@ -189,6 +194,17 @@ describe("the weekly and the monthly chart of a share (live-chart)", () => {
       expect(urls).toEqual([`${pair}?interval=1d&period1=946684800`]);
     });
   }
+
+  it("days kept while Yahoo gives none are as old as they are: the week and the month that were forming in them are not called over", async () => {
+    for (const pair of ["ZZZZ", "9999.T"] as const) {
+      const { now, priced } = WHILE[pair];
+      const later = "2027-01-04T18:00:00Z";
+      const { out } = await asked(now, { priced }, [...both(pair), ...both(pair).map((b) => ({ ...b, refusedAt: later })), { ...both(pair)[0], action: "history", refusedAt: later }]);
+      const newest = out.slice(0, 4).map(({ read }) => [last(read!.candles).datetime, read!.now.datetime, read!.forming_open !== null]);
+      expect([pair, ...newest]).toEqual([pair, ["2026-12-28", "2026-12-21", true], ["2026-12-01", "2026-11-01", true], ["2026-12-21", "2026-12-21", false], ["2026-11-01", "2026-11-01", false]]);
+      expect([pair, last(out[4].history!.candles).datetime]).toEqual([pair, "2026-12-21"]);
+    }
+  });
 
   it("what was before, for the reader who goes back: the weeks and months that are over", async () => {
     const { now, priced } = WHILE.ZZZZ;

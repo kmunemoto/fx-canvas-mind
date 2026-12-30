@@ -185,6 +185,9 @@ describe("#113 the client side", () => {
     const ok = normalizeLiveRead(r)!;
     expect(ok.candles).toHaveLength(r.candles.length);
     expect(ok.nextClose).toBe(r.next_close);
+    // docs §8.176: when a Tokyo share's bars are to be asked for, if the function says a time
+    const said = (ask_at: unknown) => normalizeLiveRead({ ...r, ask_at })!.askAt;
+    expect([ok.askAt, said("2026-12-28T01:16:00.000Z"), said(null), said("soon"), said(5)]).toEqual([null, Date.parse("2026-12-28T01:16:00Z"), null, null, null]);
     const bad = normalizeLiveRead({ ...r, candles: [...r.candles.slice(0, -1), { datetime: "x", open: "1" }] });
     expect(bad).toBeNull();
     // a misaligned series is dropped, not shifted
@@ -370,6 +373,139 @@ describe("#113 the live chart card", () => {
     expect(said).toEqual([null, null, "新しいサイン: GA型 買い（BUY）"]);
   });
 
+  it("... but bars of another source may begin at other times: back from Twelve Data's to GMO's, a signal of an earlier one is new, unless it was there before", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const base = readFor("USD/JPY", "4h");
+    const answers = [["gmo", "12:00", "SELL"], ["twelvedata", "17:00", null], ["gmo", "12:00", "SELL"], ["twelvedata", "21:00", null], ["gmo", "16:00", "BUY"], ["gmo", "12:00", "SELL"]] as const;
+    let calls = 0;
+    const loadBars = vi.fn(async () => {
+      const [source, h, side] = answers[Math.min(calls++, answers.length - 1)];
+      const datetime = `2026-09-25 ${h}:00`;
+      return {
+        ...base, source, now: { ...base.now, datetime }, nextClose: new Date(Date.now() + 10_000).toISOString(),
+        latest: { rsiSar: null, gainz: side && { ...base.marks[0], datetime, barsAgo: 0, rule: "gainz", side } },
+      };
+    });
+    render(<LiveChart defaultInterval="4h" loadBars={loadBars} loadTicks={vi.fn(async () => ({}))} />);
+    await waitFor(() => expect(screen.getByTestId("live-signals")).toBeTruthy());
+    const said: (string | null)[] = [];
+    for (const n of [2, 3, 4, 5, 6]) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(14_500);
+      });
+      await waitFor(() => expect(loadBars).toHaveBeenCalledTimes(n));
+      said.push(screen.queryByTestId("live-fresh")?.textContent ?? null);
+    }
+    const buy = "新しいサイン: GA型 買い（BUY）";
+    expect(said).toEqual([null, null, null, buy, buy]);
+  });
+
+  it("... and a chart chosen after another begins anew: the signal there at first is not told, its next bar's is, though the one before had a newer bar", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const upTo = (interval: string, h: string, side: "SELL" | "BUY" | null) => {
+      const base = readFor("USD/JPY", interval);
+      const datetime = `2026-09-25 ${h}:00`;
+      return {
+        ...base, now: { ...base.now, datetime }, nextClose: new Date(Date.now() + 10_000).toISOString(),
+        latest: { rsiSar: null, gainz: side && { ...base.marks[0], datetime, barsAgo: 0, rule: "gainz", side } },
+      };
+    };
+    let hours = 0;
+    const loadBars = vi.fn(async (_pair: string, interval: string) =>
+      interval === "15min" ? upTo(interval, "10:45", null) : hours++ === 0 ? upTo(interval, "09:00", "BUY") : upTo(interval, "10:00", "SELL"));
+    render(<LiveChart defaultInterval="15min" loadBars={loadBars} loadTicks={vi.fn(async () => ({}))} />);
+    await waitFor(() => expect(screen.getByTestId("live-signals")).toBeTruthy());
+    fireEvent.click(screen.getByTestId("live-interval-1h"));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000);
+    });
+    expect([hours, screen.queryByTestId("live-fresh")]).toEqual([1, null]);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(14_500);
+    });
+    await waitFor(() => expect(hours).toBe(2));
+    expect(screen.getByTestId("live-fresh").textContent).toBe("新しいサイン: GA型 売り（SELL）");
+  });
+
+  it("a share's price moves its bars though the device's clock is a day slow or nine hours fast, but not the next morning", async () => {
+    const shares = [["9999.T", "2026-12-29T06:00:00Z", "2026-12-29T06:05:00.000Z"], ["AAPL", "2026-12-29T15:30:00Z", "2026-12-29T15:35:00.000Z"]];
+    for (const [pair, open, priced, hours] of shares.flatMap((x) => [[...x, -24], [...x, 9], [...x, 17.5]] as [string, string, string, number][])) {
+      vi.useFakeTimers({ now: Date.parse(priced) + hours * 3_600_000 + 900_000 });
+      setChartPrefs({ live: { pair, interval: "1h", view: "gainz" } } as never);
+      const bar = (ms: number) => ({ datetime: new Date(ms).toISOString().slice(0, 19).replace("T", " "), open: 1000, high: 1010, low: 990, close: 1005 });
+      const at = Date.parse(open);
+      const read = readFor(pair, "1h", {
+        source: "yahoo", feed: "stock", at: new Date(at + 1_200_000).toISOString(), candles: [bar(at - 3_600_000), bar(at)], formingOpen: at, nextClose: new Date(at + 3_600_000).toISOString(),
+      });
+      const { unmount } = render(<LiveChart loadBars={vi.fn(async () => read)} loadTicks={vi.fn(async () => ({ [pair]: { bid: 1033, ask: 1033, mid: 1033, time: priced, open: true } }))} />);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(6_000);
+      });
+      const drawn = [...document.querySelectorAll("[data-testid='live-chart'] svg[role='img'] text")].map((x) => (x.textContent ?? "").replace(",", ""));
+      expect([pair, hours, drawn.length > 5, drawn.some((x) => x.includes("1033"))]).toEqual([pair, hours, true, hours < 12]);
+      unmount();
+      vi.useRealTimers();
+      resetChartPrefsCache();
+      localStorage.clear();
+    }
+  });
+
+  // A Tokyo share's hourly chart from 10:05 on, its bars to be asked for at `askAt`: how often they have been, so many seconds later
+  const hourly = (askAt: (interval: string) => number, fails: number[] = []) => {
+    vi.useFakeTimers({ now: Date.parse("2026-12-29T10:05:00+09:00") });
+    setChartPrefs({ live: { pair: "9999.T", interval: "1h", view: "gainz" } } as never);
+    const loadBars = vi.fn(async (_: string, interval: string) => {
+      if (fails.includes(loadBars.mock.calls.length)) throw new Error("x");
+      return readFor("9999.T", interval, { source: "yahoo", feed: "stock", askAt: askAt(interval) });
+    });
+    const { unmount } = render(<LiveChart loadBars={loadBars} loadTicks={vi.fn(async () => ({}))} />);
+    const after = async (...seconds: number[]) => {
+      const asked: number[] = [];
+      for (const s of seconds) {
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(s * 1000);
+        });
+        asked.push(loadBars.mock.calls.length);
+      }
+      return asked;
+    };
+    const end = () => {
+      unmount();
+      vi.useRealTimers();
+      resetChartPrefsCache();
+      localStorage.clear();
+    };
+    return { after, unmount, end };
+  };
+
+  it("a Tokyo share's bars are asked for when they are due, though the device's clock is set back or goes ahead meanwhile", async () => {
+    for (const hours of [-1, 1]) {
+      const { after, end } = hourly(() => Date.now() + 60_000);
+      expect([hours, ...(await after(25))]).toEqual([hours, 1]);
+      vi.setSystemTime(Date.now() + hours * 3_600_000);
+      // (sixty seconds and the margin of four; or at the next look at the clock)
+      expect([hours, ...(await after(4, 10, 20, 6))]).toEqual(hours < 0 ? [-1, 1, 1, 1, 2] : [1, 1, 2, 2, 2]);
+      end();
+    }
+  });
+
+  it("... and no more often: in a minute where that time is past or a read has failed, and not for a chart that has been left", async () => {
+    const past = hourly(() => Date.now() - 60_000);
+    expect(await past.after(1, 54, 10, 45, 20)).toEqual([1, 1, 2, 2, 3]);
+    past.end();
+    const failing = hourly(() => Date.now() + 60_000, [2, 3]);
+    expect(await failing.after(1, 62, 2, 50, 12, 45, 20)).toEqual([1, 1, 2, 2, 3, 3, 4]);
+    failing.end();
+    const due = Date.parse("2026-12-29T10:06:00+09:00");
+    const left = hourly((interval) => (interval === "1h" ? due : due + 3_600_000));
+    expect(await left.after(1, 24)).toEqual([1, 1]);
+    fireEvent.click(screen.getByTestId("live-interval-15min"));
+    expect(await left.after(1, 120)).toEqual([2, 2]);
+    left.unmount();
+    expect(await left.after(7200)).toEqual([2]);
+    left.end();
+  });
+
   // (docs §8.176: what a Tokyo share's shorter bars do in the breaks is in tokyo-bars.test.tsx)
   it("a Tokyo share's daily chart says the next close, as before, while the new day has no price yet", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true, now: Date.parse("2026-12-29T09:05:00+09:00") });
@@ -410,7 +546,7 @@ describe("#113 the live chart card", () => {
     expect(said).toEqual(["次の足の確定 09:00（あと 1:00）", null, "次の足の確定 09:00（あと 23:43:00）"]);
     resetChartPrefsCache();
     localStorage.clear();
-  });
+  }, 30_000);
 
   it("says so when the chart cannot be read", async () => {
     const loadBars = vi.fn(async () => {

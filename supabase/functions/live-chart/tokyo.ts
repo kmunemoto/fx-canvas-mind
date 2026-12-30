@@ -74,7 +74,9 @@ export const tokyoBars = (bars: StockCandle[], interval: string, nowMs: number, 
     if (end <= nowMs && (!newest || none <= readMs || (!point && priced !== null && last <= priced))) closed.push(bar);
     // else it stopped forming while Yahoo gave no newer answer: left out till it does (#146)
     else if (open <= nowMs && (nowMs < due || (due <= readMs && nowMs < none))) {
-      if (off === 0) forming = bar;
+      // (but on a share's first day of trading that point is all there is, and a chart
+      // needs a bar to go on from: the answer's only one is given)
+      if (off === 0 || bars.length === 1) forming = bar;
       // when its last price is due; not there by then, and for a row of its own, each minute
       askAt = point ? minute(nowMs) : Math.max(due, minute(nowMs));
     }

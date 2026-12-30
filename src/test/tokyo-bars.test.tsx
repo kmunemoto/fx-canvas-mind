@@ -170,6 +170,13 @@ describe("which of a Tokyo share's bars are over (live-chart/tokyo.ts)", () => {
     expect(tokyoBars([one(at("09:47:20"), 1003), bar(at("10:00"))], "15min", at("10:10"), at("10:10"), at("10:00:35")).closed).toEqual([one(at("09:47:20"), 1003)]);
   });
 
+  it("but the answer's only bar it is, on a share's first day of trading: a chart with none is no chart", () => {
+    const first = (now: string) => tokyoBars([one(at("09:02:42"), 1003)], "15min", at(now), at(now), at("09:02:42"));
+    expect(first("09:17:50")).toEqual({ closed: [], forming: { datetime: stamp(at("09:00")), open: 1003, high: 1003, low: 1003, close: 1003 }, askAt: at("09:18:00") });
+    expect(first("10:14:59").forming?.datetime).toBe(stamp(at("09:00")));
+    expect(first("10:15")).toMatchObject({ closed: [{ datetime: stamp(at("09:00")) }], forming: null });
+  });
+
   it("an answer kept while Yahoo gives none: a bar that was forming in it is no closed bar (#146)", () => {
     for (const [now, answered] of [["10:20", "09:45"], ["10:20", "10:15:59"], ["10:35", "10:34:58"]]) {
       expect(read(hours("08:00", "09:00"), "1h", now, "09:30", answered)).toMatchObject({ over: ["08:00"], forming: null });
@@ -282,14 +289,15 @@ const OLD = ((): string[] => {
 // (`refused`: it answers nothing now; `quoted`: until a day's first price, the price it names is so many times its rows', as
 // on the morning of a share split; `lazy`: no row either for a bar's first price till another has come after it; `held`: from
 // the first of these times to the second no new price comes, then all of them; `later`: the share's day is so much later;
-// `mute`: the function gives the chart no price between its reads)
-interface Shape { late: number; rowAfter: number; refused?: boolean; quoted?: number; lazy?: boolean; held?: [string, string]; later?: number; mute?: boolean }
+// `mute`: the function gives the chart no price between its reads; `lost`: nor any bars; `first`: it is the share's first day
+// of trading)
+interface Shape { late: number; rowAfter: number; refused?: boolean; quoted?: number; lazy?: boolean; held?: [string, string]; later?: number; mute?: boolean; lost?: boolean; first?: boolean }
 const USUAL: Shape = { late: 905, rowAfter: 1.5 };
 // The prices of up to when have come by `now`
 const cameBy = (now: number, { late, held }: Shape) => (held && now >= at(held[0]) && now < at(held[1]) ? at(held[0]) : now) - late * 1000;
 type Row = [number, (number | null)[]];
 const yahooAt = (clock: number, iv: string, shape: Shape, one = false) => {
-  const { rowAfter, quoted = 1, lazy, later = 0 } = shape;
+  const { rowAfter, quoted = 1, lazy, later = 0, first } = shape;
   const now = clock - later;
   const upTo = cameBy(now, shape);
   const came = tradesOf(DAY).filter((t) => t <= upTo);
@@ -298,11 +306,11 @@ const yahooAt = (clock: number, iv: string, shape: Shape, one = false) => {
   const row = (t: number, b: StockCandle | null): Row => [t / 1000, b ? [b.open, b.high, b.low, b.close, b.volume!] : [null, null, null, null, null]];
   const rows: Row[] = [];
   if (iv === "1d") {
-    for (const d of one && came.length > 0 ? [] : one ? [PREV] : OLD) rows.push(row(at("09:00", d), dayOf(d)));
+    for (const d of first || (one && came.length > 0) ? [] : one ? [PREV] : OLD) rows.push(row(at("09:00", d), dayOf(d)));
     if (came.length > 0 && (one || last - at("09:00") >= rowAfter * MIN)) rows.push(row(at("09:00"), dayOf(DAY, upTo)));
   } else {
     const ms = YAHOO_MIN[iv] * MIN;
-    for (const d of OLD.slice(iv === "60m" ? 0 : -6)) for (let t = at("09:00", d); t < at("15:30", d); t += ms) {
+    for (const d of first ? [] : OLD.slice(iv === "60m" ? 0 : -6)) for (let t = at("09:00", d); t < at("15:30", d); t += ms) {
       const b = barOf(d, t, t + ms, Infinity, true);
       if (b) rows.push(row(t, b));
     }
@@ -352,7 +360,7 @@ const functionWith = async (shape: Shape): Promise<{ post: (body: Record<string,
     if (u.endsWith("/functions/v1/live-chart")) {
       const body = JSON.parse(String(init!.body));
       if (body.action === "bars") reads.push(Date.now());
-      return shape.mute && body.action === "ticker" ? new Response("no", { status: 503 }) : post(body);
+      return (shape.mute && body.action === "ticker") || (shape.lost && body.action === "bars") ? new Response("no", { status: 503 }) : post(body);
     }
     if (u.includes("/auth/v1/user")) return new Response(JSON.stringify({ id: "a-user" }));
     const iv = /finance\/chart\/.*interval=(\w+)/.exec(u)?.[1];
@@ -397,17 +405,24 @@ describe("the function's answers (live-chart)", () => {
   });
 
   it("an answer kept while Yahoo gives none is as old as it is: the bar that was forming in it is not called over", async () => {
-    vi.setSystemTime(at("09:59"));
     vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const shape = { ...USUAL };
-    const { post } = await functionWith(shape);
-    const bars = async () => (await (await post({ action: "bars", pair: "9999.T", interval: "1h" })).json()).read;
-    expect((await bars()).forming_open).toBe(new Date(at("09:00")).toISOString());
-    shape.refused = true;
-    vi.setSystemTime(at("10:20"));
-    const read = await bars();
-    expect(read.candles.at(-1).datetime).toBe(stamp(at("15:00", PREV)));
-    expect([read.now.datetime, read.forming_open, jst(Date.parse(read.ask_at))]).toEqual([stamp(at("15:00", PREV)), null, `${DAY} 10:21:00`]);
+    // (New York's day is fourteen and a half hours after Tokyo's)
+    for (const [pair, later] of [["9999.T", 0], ["AAPL", 870 * MIN]] as const) {
+      vi.setSystemTime(at("09:59") + later);
+      const shape: Shape = { ...USUAL, later };
+      const { post } = await functionWith(shape);
+      const all = async () => {
+        const [{ read }, { history }, { dow }] = await Promise.all(["bars", "history", "dow"].map(async (action) => (await post({ action, pair, interval: "1h" })).json()));
+        return { read, closed: [read.now.datetime, history.candles.at(-1).datetime, dow.find((x: { tf: string }) => x.tf === "1h").as_of] };
+      };
+      const before = stamp(at("15:00", PREV) + later);
+      expect(await all()).toMatchObject({ read: { forming_open: new Date(at("09:00") + later).toISOString() }, closed: [before, before, before] });
+      shape.refused = true;
+      vi.setSystemTime(at("10:20") + later);
+      const { read, closed } = await all();
+      expect([pair, ...closed, read.candles.at(-1).datetime, read.forming_open]).toEqual([pair, before, before, before, before, null]);
+      if (pair === "9999.T") expect(jst(Date.parse(read.ask_at))).toBe(`${DAY} 10:21:00`);
+    }
   });
 
   it("a share of another market is read by the clock, as before, and says no such time", async () => {
@@ -448,7 +463,7 @@ describe("the function's answers (live-chart)", () => {
     await read("1month");
     expect(asked.mock.calls.filter(([u]) => String(u).includes("finance/chart/"))).toHaveLength(1);
   });
-});
+}, 30_000);
 
 describe("the live chart of a Tokyo share, the function and the screen together", () => {
   // The chart from one time to another, looked at every five seconds: its candles, how many of them are judged, and up to
@@ -555,6 +570,9 @@ describe("the live chart of a Tokyo share, the function and the screen together"
       thin = ["09:00:20", last, "15:30"].map((h) => at(h));
       expect([interval, await said("15:45:12", "15:45:30", undefined, interval)]).toEqual([interval, null]);
     }
+    // nor one that would end at 17:00, where the day had no closing price: the last one is from before it
+    thin = ["09:00:20", "15:12:10"].map((h) => at(h));
+    expect(await said("16:09", "16:10")).toBeNull();
     thin = null;
     // a share of another market: when its time is up
     expect(await said("10:04", "10:05", "AAPL")).toBe("次の足の確定 11:00（あと 55:00）");
@@ -568,6 +586,60 @@ describe("the live chart of a Tokyo share, the function and the screen together"
       act(() => void document.dispatchEvent(new Event("visibilitychange")));
     });
     expect([shown, ...reads]).toEqual([true, "09:55:00", "10:16:04"]);
+  });
+
+  // The chart left open at `from`, and the machine asleep a minute later till `to`: its clock goes on, its timers do not. What
+  // the chart's last bars are then, look by look, `lost` as long as they are not to be had
+  const asleep = async (interval: string, from: string, to: string, until: string, lost: boolean) => {
+    const shape: Shape = { ...USUAL };
+    let woken = false;
+    const seen: { at: string; last: string; close: number }[] = [];
+    const reads = await play(interval, from, until, shape, (cs) => {
+      const last = cs[cs.length - 1];
+      if (woken) seen.push({ at: jst(Date.now())!.slice(11), last: jst(Date.parse(`${last.datetime.replace(" ", "T")}Z`))!.slice(5, 16), close: last.close });
+      if (woken || Date.now() < at(from) + MIN) return;
+      woken = true;
+      seen.push({ at: "asleep", last: jst(Date.parse(`${last.datetime.replace(" ", "T")}Z`))!.slice(5, 16), close: last.close });
+      shape.lost = lost;
+      vi.setSystemTime(at(to));
+    });
+    return { seen, reads: reads.filter((r) => r >= to) };
+  };
+
+  it("a machine that slept past the time the bars were due asks for them within ten seconds of its waking", async () => {
+    // (from before the open, when they are due at 9:15:34)
+    const r = await asleep("1h", "08:50", "10:50", "10:50:30", false);
+    expect(r.seen[0].last).toBe("12-25 15:00");
+    expect(r.reads[0] <= "10:50:10").toBe(true);
+    expect(r.seen.slice(1).filter((s) => s.at >= "10:50:15").map((s) => s.last)).toEqual(Array(4).fill("12-28 10:00"));
+    // awake again before that time, they are asked for at it, not later by the hours asleep
+    expect((await asleep("1h", "08:20", "09:14", "09:16", false)).reads).toEqual(["09:15:34"]);
+  });
+
+  it("the closing price goes into no bar left on the screen from hours before it, while the bars are not to be had", async () => {
+    for (const interval of ["5min", "15min", "30min", "1h"]) {
+      const { seen } = await asleep(interval, "14:28", "16:40", "16:40:30", true);
+      expect([interval, ...new Set(seen.map((s) => `${s.last} ${s.close}`))]).toEqual([interval, `${seen[0].last} ${seen[0].close}`]);
+    }
+    // nor does it begin one, on a chart left the day before: beside the day's own bars it would stay till the morning
+    const last: Record<string, string> = { "5min": "15:20", "15min": "15:15", "30min": "15:00", "1h": "15:00" };
+    for (const interval of Object.keys(last)) {
+      const [lost, had] = [await asleep(interval, "08:20", "16:40", "16:40:30", true), await asleep(interval, "08:20", "16:40", "16:41", false)];
+      expect([interval, ...new Set(lost.seen.map((s) => s.last)), had.seen[had.seen.length - 1].last]).toEqual([interval, `12-25 ${last[interval]}`, `12-28 ${last[interval]}`]);
+    }
+    // (nor on one whose bars are read in time, where nothing else was traded that day: its own comes with the next read)
+    thin = [at("15:30")];
+    let newest = "";
+    await play("15min", "15:44", "15:45:30", USUAL, (cs) => void (newest = cs[cs.length - 1].datetime));
+    expect(newest).toBe(stamp(at("15:15", PREV)));
+    // (a day's own bar does begin with it)
+    await play("1day", "15:44", "15:45:30", USUAL, (cs) => void (newest = cs[cs.length - 1].datetime));
+    expect(newest.slice(0, 10)).toBe(DAY);
+    thin = null;
+    // (into the day's last one it does go)
+    const { seen } = await asleep("15min", "15:34", "16:40", "16:40:30", true);
+    expect([seen[0].last, seen[seen.length - 1]]).toMatchObject(["12-28 15:15", { last: "12-28 15:15", close: price(at("15:30")) }]);
+    expect(seen[0].close).not.toBe(price(at("15:30")));
   });
 
   it("from nine to the day's first price the one before moves no bar: on the morning of a share split it is of another size", async () => {
@@ -585,6 +657,40 @@ describe("the live chart of a Tokyo share, the function and the screen together"
       expect(r.over).toEqual(over);
       // (till the row is there; then not till the bar is over)
       expect(r.reads.filter((t) => t > "09:15" && t < "09:31")).toEqual(["09:15:34", ...[16, 17, 18, 19, 20, 21, 22, 23, 24].map((m) => `09:${m}:04`)]);
+    }
+  });
+
+  it("a share's first day of trading: a chart from its first price on, though no other bar is there", async () => {
+    for (const interval of ["15min", "1h"]) {
+      const r = await watch(interval, "09:16", "09:35", { late: 905, rowAfter: 8, first: true });
+      // (what the bar opened at Yahoo does not say till it has the bar's row: that is the last price meanwhile)
+      expect([interval, ...r.wrong]).toEqual([interval, "09:00:00 has another open (480s)"]);
+    }
+  });
+
+  it("New York's opening bell: till the day's first price the one before moves no bar, and begins none at the last close", async () => {
+    for (const interval of ["5min", "30min", "1h", "1day", "1week"]) {
+      const seen = new Set<string>();
+      let before = "";
+      await play(interval, "23:29:30", "23:30:35", { ...USUAL, late: 40, later: 870 * MIN, quoted: 2 }, (cs, judged) => {
+        const now = `${cs.length} bars, ${judged} judged, the last ${JSON.stringify(cs[cs.length - 1])}`;
+        if (Date.now() < at("23:30")) before = now;
+        else seen.add(now);
+      }, "AAPL");
+      expect([interval, ...seen]).toEqual([interval, before]);
+      // and then that one does
+      let last: NumericCandle | null = null;
+      await play(interval, "23:29:30", "23:31", { ...USUAL, late: 40, later: 870 * MIN }, (cs) => void (last = cs[cs.length - 1]), "AAPL");
+      if (interval !== "1day" && interval !== "1week") expect([interval, last!.datetime]).toEqual([interval, stamp(at("23:30"))]);
+    }
+  });
+
+  it("nor does the closing price of a New York share begin one, once its market is shut", async () => {
+    // (its day an hour after Tokyo's here: 10:00 to 16:30)
+    for (const interval of ["5min", "30min"]) {
+      const newest = new Set<string>();
+      await play(interval, "16:29", "16:33", { ...USUAL, late: 2, later: 60 * MIN }, (cs) => void newest.add(cs[cs.length - 1].datetime), "AAPL");
+      expect([interval, ...newest]).toEqual([interval, stamp(at(interval === "5min" ? "16:20" : "16:00"))]);
     }
   });
 
@@ -671,4 +777,4 @@ describe("the live chart of a Tokyo share, the function and the screen together"
       expect([interval, ...wrong]).toEqual([interval]);
     }
   });
-}, 60_000);
+}, 180_000);
