@@ -55,7 +55,8 @@ const dayAt = (s: unknown, offsetMs: number): string | null => {
 // number in 6 — and the right one in the other 179.)
 // (v24, docs §8.177: a share of New York lacks its close too, but on the evening of
 // the day itself: on 2026-12-29 from 20:00 to 21:20 there, in each of 38 shares,
-// not at 19:40 nor from 21:40 on. The evening before, at 21:21, some price was
+// not at 19:40 nor from 21:40 on (in ten of them, looked at more often: at 21:30
+// still, at 21:35 no more). The evening before, at 21:21, some price was
 // missing from it in the 3 shares looked at. From 21:40 on the row of one of the 38
 // closed at another number than the last price; so had those of 3 to 5 of them
 // while they traded, at 9:36 and 9:50 that day. By how much, and which of the two

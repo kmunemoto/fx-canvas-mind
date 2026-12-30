@@ -207,7 +207,7 @@ describe("the weekly and the monthly chart of a share (live-chart)", () => {
     expect(urls).toHaveLength(1);
   });
 
-  // (2026-12-29: from about 20:00 to 21:20 in New York the day's row had no close; from 21:40 on it had one again, in one share
+  // (2026-12-29: from about 20:00 to 21:30 in New York the day's row had no close; from 21:40 on it had one again, in one share
   // of 38 another number than the last price)
   it("a share of New York closes its day, and the week and the month of it, where its own row does, that evening too; at the last price only while the row has no close", async () => {
     const own = value(nr(NEWEST))[3];

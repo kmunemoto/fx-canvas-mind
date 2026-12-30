@@ -172,7 +172,7 @@ import {
 // its own (closing.ts). And a share's weeks and months are made of its days
 // (spans.ts): asked for its weeks, Yahoo had answered months or quarters. The newest
 // day is made whole (days.ts, v22) for a share of New York too: from about 20:00 to
-// 21:20 there Yahoo's row of it has no close (2026-12-29, each of 38 shares).
+// 21:30 there Yahoo's row of it has no close (2026-12-29, each of 38 shares).
 const FUNCTION_VERSION = "live-chart-v24-2026-12-29";
 // v3: Twelve Data fetches this instance may make in a minute for the
 // fallback, so a person flipping through every pair and timeframe cannot

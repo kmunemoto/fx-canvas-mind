@@ -221,7 +221,9 @@ describe("the pane on a share's chart", () => {
     expect(screen.getByTestId("chart-volume-reading").textContent).toBe(`出来高 ${groupedCount(cs[36].volume!)}`);
     const note = screen.getByTestId("chart-volume-legend").textContent!;
     expect(note).toContain("作られている途中の足（値段で始まった足も）には、出来高の棒を描きません。");
-    expect(note).toContain("遅れた分が届いて足が確定してから、その足の出来高の棒を描きます。");
+    expect(note).toContain("遅れた値段が届いて足が確定してから、その足の出来高の棒を描きます。");
+    // (2026-12-30: of 535 one-hour bars of Tokyo's, 60 had another volume later on, their prices being the same)
+    expect(note).toContain("出来高だけは、足が確定した後で変わることがあります（変わった分は、次に足を読み直した時に入ります）。");
   });
 
   it("a pair's forming bar keeps its range (it grows with the price)", () => {
@@ -284,6 +286,7 @@ describe("the pane on a pair's and gold's chart: the range, named as the range, 
     expect(screen.getByTestId("chart-volume-legend").textContent).toContain("Japanese prices lag the market by about 15 minutes");
     expect(screen.getByTestId("chart-volume-legend").textContent).toContain("No volume bar is drawn for the forming bar (nor for a bar the price started)");
     expect(screen.getByTestId("chart-volume-legend").textContent).toContain("a Japanese bar's volume bar is drawn once those late prices are in and the bar has closed");
+    expect(screen.getByTestId("chart-volume-legend").textContent).toContain("The volume alone can still change after that; the change comes in when the bars are next read.");
     unmount();
     render(<PriceChart candles={bars(30, 1.1, 0.001)} pair="EUR/USD" />, "en");
     expect(screen.getByTestId("chart-overlay-name-volume").textContent).toBe("Range (high − low)");
