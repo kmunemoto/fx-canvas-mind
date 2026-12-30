@@ -15,7 +15,7 @@ on:
         description: "us: shares of New York"
         default: ""
       other:
-        description: "Another count instead: closing (research/closing-rows.ts); days, the newest day in the daily answers at `times` (research/stock-rows-end.ts); or a day by the draft's own rule (research/tokyo-rule-day.ts), 2026-12-30"
+        description: "Another count instead: closing (research/closing-rows.ts); days, the newest day in the daily answers at `times` (research/stock-rows-end.ts); app, the chart's function whole, the released one and this branch's side by side, at `times` (research/live-chart-real.ts); or a day by the draft's own rule (research/tokyo-rule-day.ts), 2026-12-30"
         default: ""
   push:
     branches: [claude/app-confirmation-jvmk03]
@@ -83,6 +83,31 @@ jobs:
         run: |
           d=$(TZ=Asia/Tokyo date +%F)
           deno run --allow-net=query1.finance.yahoo.com research/stock-rows-end.ts days 40 "$(for t in $TIMES; do case $t in *T*) printf '%s,' "$t";; *) printf '%sT%s,' "$d" "$t";; esac; done | sed 's/,$//')"
+  # the function whole on real answers, the released one (main) and this branch's side by side, at `times`. A job may run for 350
+  # minutes: the next one takes the times it leaves, one after the other
+  app:
+    if: ${{ inputs.other == 'app' && inputs.times }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        part: [1, 2]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: released
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.6
+      - env:
+          TIMES: ${{ inputs.times }}
+        run: |
+          d=$(TZ=Asia/Tokyo date +%F)
+          deno run --allow-env --allow-read --allow-net=query1.finance.yahoo.com,forex-api.coin.z.com research/live-chart-real.ts released 10 "$(for t in $TIMES; do case $t in *T*) printf '%s,' "$t";; *) printf '%sT%s,' "$d" "$t";; esac; done | sed 's/,$//')" 335
   # a day of Tokyo by the draft's own rule: the morning, and the afternoon, which begins by the clock, whatever became of the
   # morning's job (a job may run for 350 minutes: begun early, it would be stopped before the day's end). Two draws of the shares,
   # each on a runner of its own: the ten known ones in both, thirty more in each. Start it by 8:50
