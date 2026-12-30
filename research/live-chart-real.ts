@@ -158,6 +158,13 @@ const rawOf = async (market: Market, url: RegExp): Promise<Raw | null> => {
   return null;
 };
 
+// (Yahoo's rows that are bars: all but a point at the last price, which is no row of a bar's own)
+const rowsOf = (raw: Raw, market: Market) => {
+  const [p, at] = [raw.rows[raw.rows.length - 1], local(market, raw.at)];
+  const point = p && p.v[4] === 0 && p.v[1] === p.v[2] && p.day === at.day && p.min === at.min;
+  return (point ? raw.rows.slice(0, -1) : raw.rows).filter((x) => x.v.slice(0, 4).every((y) => y !== null));
+};
+
 // ---- what is looked for in an answer ----------------------------------------------------------------------------------------------
 const placeOf = (i: number, n: number) => (i === n - 1 ? "the newest" : i === n - 2 ? "the one before" : i < 2 ? "the oldest" : "one between");
 // how the draft's bars differ from the released ones'
@@ -179,7 +186,10 @@ const between = (a: Read, b: Read): string[] => {
       if (f.length) out.add(`${f.join("+")} of ${where}`);
     }
   });
-  if (out.size === 0) out.add(a.forming_open !== b.forming_open ? "the same bars, the newest over in one and forming in the other" : `the same bars, but ${keys.join("+")}`);
+  const over = (r: Read) => r.candles.length - (r.forming_open === null ? 0 : 1);
+  if (Math.abs(over(a) - over(b)) > 1) out.add("another number of bars over");
+  if (a.forming_open !== b.forming_open) out.add("the newest over in one, forming in the other");
+  else if (out.size === 0) out.add(`the same bars, but ${keys.join("+")}`);
   return [...out];
 };
 // the minute of the day a Tokyo bar's last price is made in (from 15:25 on only the closing auction's is)
@@ -191,6 +201,8 @@ const faults = (r: Read, market: Market, iv: string, raw: Raw | null, nowMs: num
   const step = STEP[iv];
   const [open, close] = HOURS[market];
   const forming = r.forming_open === null ? NaN : Date.parse(r.forming_open);
+  const rows = raw && step ? rowsOf(raw, market) : [];
+  let due = 0; // when the newest bar's last price is due, if it is forming
   r.candles.forEach((c, i) => {
     if (i > 0 && c.datetime <= r.candles[i - 1].datetime) out.add("not in order");
     if (outside(c)) out.add(`a price outside its high and low${want?.some((w) => w.datetime === c.datetime && outside(w)) ? ", as Yahoo's days have it" : ""}`);
@@ -206,12 +218,16 @@ const faults = (r: Read, market: Market, iv: string, raw: Raw | null, nowMs: num
     const start = open + Math.floor((l.min - open) / step) * step;
     const last = lastMinute(start, step);
     const day = msOf(l.day) - 9 * HOUR;
-    let wait = last + 35;
+    const row = rows.some((x) => x.day === l.day && x.min === start && (x.v[4] ?? 0) > 0);
+    let wait = last + (row ? 35 : 60);
     if ((wait >= 690 && wait < 710) || (wait >= 930 && wait < 950)) wait = wait < 750 ? 710 : 950;
     const over = msOf(c.datetime) !== forming;
     if (over && raw.at < day + last * MIN && nowMs < day + wait * MIN) out.add("called over before its prices were in");
-    if (!over && raw.at >= day + last * MIN && nowMs >= day + (start + step) * MIN && (c.volume ?? 0) > 0) out.add("not over though its prices are in"); // (without a volume: Yahoo has no row of it yet)
+    if (!over && raw.at >= day + last * MIN && nowMs >= day + (start + step) * MIN && row) out.add("not over though its prices are in");
+    if (!over && nowMs >= day + Math.max(wait, start + step) * MIN) out.add("forming still, its wait being over");
+    if (!over) due = day + Math.max(last + 16, start + step) * MIN;
   });
+  if (due > 0 && Date.parse(r.ask_at ?? "") > Math.max(nowMs, due) + 2 * MIN) out.add("asks again late for its newest bar");
   // (over a weekend not till Monday; a week or a month is over with its last day)
   const most = nowMs + (iv === "1week" ? 9 : iv === "1month" ? 33 : 5) * DAY;
   if (r.ask_at !== undefined && !(market === "jp" && Date.parse(r.ask_at) > nowMs && Date.parse(r.ask_at) <= most)) out.add("asks again at no good time");
@@ -231,11 +247,23 @@ const newest = (r: Read, market: Market, iv: string, raw: Raw): string => {
   else if (own.day !== made.day) side = own.day < made.day ? -1 : 1;
   else side = made.min >= close ? (own.min >= close ? 1 : 0) : Math.sign(slot(own.min) - slot(made.min));
   // (the first minute or so of a bar: Yahoo has no row of it yet, only a point at the last price. The screen makes the bar from the
-  // prices till then)
-  const rows = raw.rows.slice(0, -1).some((x) => x.day === made.day && slot(x.min) === slot(made.min) && x.v.slice(0, 4).every((y) => y !== null));
-  if (side < 0 && step && !rows) return "is of before it, Yahoo having no row there yet";
+  // prices till then; the bar before it closes as Yahoo's row of it does)
+  const row = (day: string, m: number) => rowsOf(raw, market).filter((x) => x.day === day && slot(x.min) === slot(m)).pop();
+  if (side < 0 && step && !row(made.day, made.min)) {
+    const mine = row(own.day, own.min);
+    return `is of before it, Yahoo having no row there yet${mine && Math.abs(mine.v[3]! - c.close) > 0.6 * 10 ** -r.decimals ? ", and closes at another price than its own row" : ""}`;
+  }
   if (side !== 0) return side < 0 ? "is of before it" : "is of after it";
   return Math.abs(c.close - raw.price) <= 0.6 * 10 ** -r.decimals ? "closes at it" : "closes at another price";
+};
+// has it a bar for each of Yahoo's rows, from its first one on?
+const lacks = (r: Read, market: Market, iv: string, raw: Raw): string[] => {
+  const [open, close] = HOURS[market];
+  const name = (x: { day: string; min: number }) => `${x.day} ${open + Math.floor((x.min - open) / STEP[iv]) * STEP[iv]}`;
+  const has = r.candles.map((c) => name(local(market, msOf(c.datetime))));
+  const all = [...new Set(rowsOf(raw, market).filter((x) => x.min >= open && x.min < close).map(name))];
+  const first = Math.max(0, all.indexOf(has[0] ?? ""));
+  return [...new Set(all.flatMap((n, i) => (i >= first && !has.includes(n) ? [`lacks a bar Yahoo has a row of: ${placeOf(i, all.length)}`] : [])))];
 };
 // Yahoo's days made into days, weeks or months, counted another way than the function does: null where the newest day has no row
 // with its first three prices
@@ -305,6 +333,7 @@ const table = (c: Counts) => {
     const bad = (["released", "draft"] as const).map((w) => list(g, `${w}! `) || "none");
     console.log(`  ${market === "jp" ? "Tokyo   " : "New York"} ${iv.padEnd(6)} ${String(g.get("read") ?? 0).padStart(4)}: the very same ${g.get("same") ?? 0}${list(g, "~ ") ? `; else ${list(g, "~ ")}` : ""}`);
     console.log(`      the newest bar, of Yahoo's last price: draft ${list(g, "draft> ") || "-"}; released ${list(g, "released> ") || "-"}`);
+    if (g.get("draft= ") || g.get("released= ")) console.log(`      bars over at the look before, and the same since: draft ${g.get("draft= ") ?? 0}; released ${g.get("released= ") ?? 0}`);
     if (bad[0] !== "none" || bad[1] !== "none") console.log(`      amiss: draft ${bad[1]}; released ${bad[0]}`);
     if (!STEP[iv]) console.log(`      against Yahoo's days counted here: the same in ${g.get("days") ?? 0}${list(g, "days~ ") ? `; else ${list(g, "days~ ")}` : ""}${g.get("days?") ? `; not to be told in ${g.get("days?")}` : ""}`);
   }
@@ -329,6 +358,7 @@ const drawn = [...new Set(Array.from({ length: most * 6 }, () => `${1700 + Math.
 let shares: { symbol: string; market: Market }[] | null = null;
 
 const total: Counts = new Map();
+const told = new Map<string, Map<string, number[]>>(); // each chart's newest bars called over, as they were at the look before
 const one = async (symbol: string, market: Market, order: Which[], into: Counts[]): Promise<"told" | "none" | "refused"> =>
   await here.run({ now: now(), got: new Map() }, async () => {
     const nowMs = here.getStore()!.now;
@@ -373,7 +403,19 @@ const one = async (symbol: string, market: Market, order: Which[], into: Counts[
       for (const which of order) {
         const r = got[which]!;
         reads.set(`${which} ${iv}`, r);
-        if (raw && !(span && which === "released")) note(into, group, `${which}> ${newest(r, market, iv, raw)}`);
+        if (!(span && which === "released")) note(into, group, `${which}> ${raw ? newest(r, market, iv, raw) : "not to be told, Yahoo's answer being another"}`);
+        if (raw && STEP[iv]) for (const f of lacks(r, market, iv, raw)) note(into, group, `${which}! ${f}:`);
+        if (STEP[iv]) {
+          const over = r.candles.filter((c) => r.forming_open === null || msOf(c.datetime) !== Date.parse(r.forming_open)).map((c): [string, number[]] => [c.datetime, [c.open, c.high, c.low, c.close]]);
+          const was = told.get(`${which} ${symbol} ${iv}`);
+          for (const [k, v] of over) {
+            const old = was?.get(k);
+            if (!old) continue;
+            const f = ["open", "high", "low", "close"].filter((_, j) => old[j] !== v[j]);
+            note(into, group, f.length ? `${which}! over at the look before, and since then another ${f.join("+")}:` : `${which}= `);
+          }
+          told.set(`${which} ${symbol} ${iv}`, new Map(over.slice(-3)));
+        }
         if (!(span && which === "released")) for (const f of faults(r, market, iv, raw, nowMs, want)) note(into, group, `${which}! ${f}:`);
       }
       if (!STEP[iv]) {
@@ -384,6 +426,7 @@ const one = async (symbol: string, market: Market, order: Which[], into: Counts[
           else note(into, group, `days~ ${u.sort().join(" & ")}:`);
         }
       }
+      if (market === "jp" && got.draft.ask_at === undefined) note(into, group, "draft! does not say when to ask again:");
       if (got.draft.ask_at) waits.set(iv, [...(waits.get(iv) ?? []), (Date.parse(got.draft.ask_at) - nowMs) / 1000]);
     }
     // the rest of what the app asks of a share
@@ -392,11 +435,24 @@ const one = async (symbol: string, market: Market, order: Which[], into: Counts[
       const h = {} as Record<Which, Rec>;
       for (const which of order) h[which] = (await post(which, { action: "history", pair: symbol, interval: iv, deep })).out;
       const bars = (x: Rec) => (x.history as { candles?: Bar[] } | undefined)?.candles;
-      if (!bars(h.draft) || !bars(h.released)) { note(into, "others", "a history without an answer:"); continue; }
+      if (!bars(h.draft) || !bars(h.released)) { note(into, "others", `no history from ${bars(h.draft) ? "the released one" : bars(h.released) ? "the draft" : "either"}:`); continue; }
       const r = reads.get(`draft ${iv}`);
       if (r && !joins(r, bars(h.draft)!)) note(into, "others", `a history of the draft's that does not end as its chart does (${market} ${iv}):`);
       if (market === "us" && STEP[iv]) note(into, "others", same(h.released, h.draft) ? "New York's histories to an hour, the very same:" : `New York's histories to an hour, not the same (${iv}):`);
-      if (market === "jp") note(into, "others", "Tokyo's histories:");
+      if (market === "us" && STEP[iv]) continue;
+      // Tokyo's, and both markets' days, weeks and months: but for its newest three bars, the draft's is the released one's, and one
+      // of weeks or months what Yahoo's days make
+      const span = iv === "1week" || iv === "1month";
+      const raw = span ? await rawOf(market, urlOf(market, iv)) : null;
+      const all = span ? raw && made(raw, market, iv, nowMs) : bars(h.released)!;
+      const mine = bars(h.draft)!;
+      const near = 0.6 * 10 ** -Number((h.draft.history as Rec).decimals);
+      const end = all ? all.findIndex((c) => c.datetime === mine[mine.length - 4]?.datetime) + 1 : 0;
+      const old = mine.slice(0, -3);
+      const as = (all ?? []).slice(Math.max(0, end - old.length), end);
+      const alike = (c: Bar, w?: Bar) => w !== undefined && c.datetime === w.datetime && (["open", "high", "low", "close"] as const).every((k) => Math.abs(c[k] - w[k]) <= near);
+      const least = Math.min((all ?? []).length, deep ? 1400 : 800) - 3;
+      note(into, "others", !all ? "a history not to be told:" : mine.length >= least && as.length >= old.length - 2 && old.slice(-as.length || undefined).every((c, i) => alike(c, as[i])) ? "Tokyo's histories, and the days', weeks' and months', as they should be:" : `the draft's history not as it should be (${market} ${iv}):`);
     }
     const [dows, ticks] = [{}, {}] as Record<Which, Rec>[];
     for (const which of order) {
@@ -408,6 +464,12 @@ const one = async (symbol: string, market: Market, order: Which[], into: Counts[
     // (each function gives the price of the answer it read last, the released one's of its months: both must be of some answer)
     const tick = (which: Which) => (ticks[which].ticks as Record<string, { mid?: number; time?: string }> | undefined)?.[symbol];
     const [a, b] = [tick("released"), tick("draft")];
+    // ... and five seconds on, when each has to ask for it
+    await here.run({ now: nowMs + 5_000, got: new Map() }, async () => {
+      const later = {} as Record<Which, string | undefined>;
+      for (const which of order) later[which] = JSON.stringify(((await post(which, { action: "ticker", pair: symbol })).out.ticks as Rec | undefined)?.[symbol]);
+      note(into, "others", !later.released || !later.draft ? "a price asked for alone without an answer:" : later.released === later.draft ? "prices asked for alone, the same:" : "prices asked for alone, not the same:");
+    });
     const prices = await Promise.all([...here.getStore()!.got.keys()].map((u) => rawOf(market, new RegExp(u.replace(/[^\w]/g, "\\$&")))));
     const known = (x: typeof a) => prices.some((r) => r && r.price === x?.mid && new Date(r.at).toISOString() === x?.time);
     note(into, "others", !a || !b ? "a price without an answer:" : !known(a) || !known(b) ? "a price that is none of Yahoo's:" : JSON.stringify(a) === JSON.stringify(b) ? "prices, the same:" : "prices, each of another answer:");
