@@ -290,8 +290,8 @@ const OLD = ((): string[] => {
 // on the morning of a share split; `lazy`: no row either for a bar's first price till another has come after it; `held`: from
 // the first of these times to the second no new price comes, then all of them; `later`: the share's day is so much later;
 // `mute`: the function gives the chart no price between its reads; `lost`: nor any bars; `first`: it is the share's first day
-// of trading)
-interface Shape { late: number; rowAfter: number; refused?: boolean; quoted?: number; lazy?: boolean; held?: [string, string]; later?: number; mute?: boolean; lost?: boolean; first?: boolean }
+// of trading; `cut`: from the first of these times to the second it answers with that last point alone)
+interface Shape { late: number; rowAfter: number; refused?: boolean; quoted?: number; lazy?: boolean; held?: [string, string]; later?: number; mute?: boolean; lost?: boolean; first?: boolean; cut?: [string, string] }
 const USUAL: Shape = { late: 905, rowAfter: 1.5 };
 // The prices of up to when have come by `now`
 const cameBy = (now: number, { late, held }: Shape) => (held && now >= at(held[0]) && now < at(held[1]) ? at(held[0]) : now) - late * 1000;
@@ -327,6 +327,7 @@ const yahooAt = (clock: number, iv: string, shape: Shape, one = false) => {
     // closing price is in: so on 2026-12-29 at 15:31 to 15:42)
     if (now < at("15:30") || last === at("15:30")) rows.push([last / 1000, [p, p, p, p, 0]]);
   }
+  if (shape.cut && now >= at(shape.cut[0]) && now < at(shape.cut[1])) rows.splice(0, rows.length - 1);
   const [q0, q1, q2, q3, q4] = [0, 1, 2, 3, 4].map((i) => rows.map((r) => r[1][i]));
   return {
     chart: {
@@ -666,6 +667,12 @@ describe("the live chart of a Tokyo share, the function and the screen together"
       // (what the bar opened at Yahoo does not say till it has the bar's row: that is the last price meanwhile)
       expect([interval, ...r.wrong]).toEqual([interval, "09:00:00 has another open (480s)"]);
     }
+  });
+
+  it("... and on any other day the bars there are stay, where Yahoo answers with its last price alone, and are asked for again in a minute", async () => {
+    let fewest = Infinity;
+    const reads = await play("1h", "10:12", "10:19", { ...USUAL, cut: ["10:15:50", "10:18"] }, (cs) => void (fewest = Math.min(fewest, cs.length)));
+    expect([fewest, reads.length]).toEqual([121, 4]);
   });
 
   it("New York's opening bell: till the day's first price the one before moves no bar, and begins none at the last close", async () => {

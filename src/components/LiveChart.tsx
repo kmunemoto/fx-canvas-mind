@@ -272,6 +272,9 @@ const LiveChart = ({
       // Each source by itself: GMO's bars may begin at other times than Twelve Data's)
       const { keys, at } = seen.current;
       const bar = r.now.datetime ?? "";
+      // (docs §8.176: a last price alone is a chart on a share's first day of trading only: the bars
+      // there have been stay, as where nothing is read)
+      if (bar === "" && at.get(r.source)) throw new LiveChartError("bad_response");
       if (bar >= (at.get(r.source) ?? "")) {
         if (!maMode && keys.size > 0 && newest.length > 0 && !keys.has(key)) {
           setFresh(newest.map((m) => `${m.rule === "gainz" ? l.ruleGa : l.ruleRsiSar} ${l.sides[m.side]}`).join(" / "));
