@@ -24,6 +24,7 @@ interface Read extends Rec { candles: Bar[]; decimals: number; forming_open: str
 const [RELEASED, SHARES, TIMES, MINUTES] = Deno.args;
 const most = Number(SHARES ?? 10);
 const times = (TIMES ?? "").split(",").filter(Boolean).map((t) => Date.parse(`${t.length < 19 ? `${t}:00` : t}+09:00`)).sort((a, b) => a - b);
+if (!times.length || times.some(Number.isNaN)) throw new Error("no times, or one that is none");
 const MIN = 60_000;
 const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
@@ -141,7 +142,9 @@ const rawOf = async (market: Market, url: RegExp): Promise<Raw | null> => {
     if (!url.test(u)) continue;
     const a = await p.catch(() => null);
     if (a?.status !== 200) continue;
-    const r = (JSON.parse(a.text) as { chart?: { result?: Rec[] } }).chart?.result?.[0];
+    let body: { chart?: { result?: Rec[] } } | null = null;
+    try { body = JSON.parse(a.text); } catch { continue; } // (a page instead of an answer)
+    const r = body?.chart?.result?.[0];
     const meta = r?.meta as Rec | undefined;
     const q = (r?.indicators as { quote?: Rec[] } | undefined)?.quote?.[0];
     const [price, at] = [num(meta?.regularMarketPrice), num(meta?.regularMarketTime)];
@@ -181,14 +184,16 @@ const between = (a: Read, b: Read): string[] => {
 };
 // the minute of the day a Tokyo bar's last price is made in (from 15:25 on only the closing auction's is)
 const lastMinute = (min: number, step: number) => (min + step <= 690 ? min + step : min + step <= 750 ? 690 : min + step >= 925 ? 930 : min + step);
-const faults = (r: Read, market: Market, iv: string, raw: Raw | null, nowMs: number): string[] => {
+const outside = (c: Bar) => !(c.low > 0 && c.low <= Math.min(c.open, c.close) && c.high >= Math.max(c.open, c.close));
+// (`want`: the days, weeks or months counted here)
+const faults = (r: Read, market: Market, iv: string, raw: Raw | null, nowMs: number, want: Bar[] | null): string[] => {
   const out = new Set<string>();
   const step = STEP[iv];
   const [open, close] = HOURS[market];
   const forming = r.forming_open === null ? NaN : Date.parse(r.forming_open);
   r.candles.forEach((c, i) => {
     if (i > 0 && c.datetime <= r.candles[i - 1].datetime) out.add("not in order");
-    if (!(c.low > 0 && c.low <= Math.min(c.open, c.close) && c.high >= Math.max(c.open, c.close))) out.add("a price outside its high and low");
+    if (outside(c)) out.add(`a price outside its high and low${want?.some((w) => w.datetime === c.datetime && outside(w)) ? ", as Yahoo's days have it" : ""}`);
     const l = local(market, msOf(c.datetime));
     if (!step) {
       if (nameOf(c.datetime, iv) !== c.datetime || (iv === "1day" && new Date(msOf(c.datetime)).getUTCDay() % 6 === 0)) out.add(`not named as a ${iv.slice(1)}`);
@@ -215,6 +220,7 @@ const faults = (r: Read, market: Market, iv: string, raw: Raw | null, nowMs: num
 // is the newest bar the one Yahoo's last price is in, and is that its close?
 const newest = (r: Read, market: Market, iv: string, raw: Raw): string => {
   const c = r.candles[r.candles.length - 1];
+  if (!c) return "is not there: no bar at all";
   const step = STEP[iv];
   const [open, close] = HOURS[market];
   const made = local(market, raw.at);
@@ -323,7 +329,7 @@ const drawn = [...new Set(Array.from({ length: most * 6 }, () => `${1700 + Math.
 let shares: { symbol: string; market: Market }[] | null = null;
 
 const total: Counts = new Map();
-const one = async (symbol: string, market: Market, order: Which[], into: Counts[]): Promise<boolean> =>
+const one = async (symbol: string, market: Market, order: Which[], into: Counts[]): Promise<"told" | "none" | "refused"> =>
   await here.run({ now: now(), got: new Map() }, async () => {
     const nowMs = here.getStore()!.now;
     const reads = new Map<string, Read>();
@@ -337,8 +343,11 @@ const one = async (symbol: string, market: Market, order: Which[], into: Counts[
         got[which] = status === 200 && out.ok === true ? (out.read as Read) : null;
       }
       if (!got.released || !got.draft) {
-        // (a share Yahoo has nothing of: another is drawn)
-        if (iv === IVS[0] && !got.released && !got.draft && shares === null) return false;
+        // (in the first look: a share Yahoo has nothing of, another is drawn; or one refused, asked for again)
+        if (iv === IVS[0] && !got.released && !got.draft && shares === null) {
+          const answers = await Promise.all([...here.getStore()!.got.values()].map((p) => p.catch(() => null)));
+          return answers.some((x) => x?.status === 404 || x?.status === 200) ? "none" : "refused";
+        }
         note(into, group, !got.released && !got.draft ? "~ no answer from either" : `~ no answer from the ${got.draft ? "released one" : "draft"}`);
         continue;
       }
@@ -356,14 +365,18 @@ const one = async (symbol: string, market: Market, order: Which[], into: Counts[
         if (d.length === 0) note(into, group, "same");
         else note(into, group, `~ ${d.sort().join(" & ")}:`);
       }
+      const want = !STEP[iv] && raw ? made(raw, market, iv, nowMs) : null;
+      if (iv === "1day" && raw) {
+        const bad = raw.rows.filter(({ v: [open, high, low, close] }) => open !== null && high !== null && low !== null && close !== null && outside({ datetime: "", open, high, low, close })).length;
+        if (bad) { note(into, "others", "shares with such days in Yahoo's answer (a price outside the day's high and low):"); note(into, "others", "such days:", bad); }
+      }
       for (const which of order) {
         const r = got[which]!;
         reads.set(`${which} ${iv}`, r);
         if (raw && !(span && which === "released")) note(into, group, `${which}> ${newest(r, market, iv, raw)}`);
-        if (!(span && which === "released")) for (const f of faults(r, market, iv, raw, nowMs)) note(into, group, `${which}! ${f}:`);
+        if (!(span && which === "released")) for (const f of faults(r, market, iv, raw, nowMs, want)) note(into, group, `${which}! ${f}:`);
       }
       if (!STEP[iv]) {
-        const want = raw && made(raw, market, iv, nowMs);
         if (!want) note(into, group, "days?");
         else {
           const u = unlike(got.draft, want);
@@ -392,9 +405,13 @@ const one = async (symbol: string, market: Market, order: Which[], into: Counts[
     }
     const tfs = dows.draft.dow as Rec[] | undefined;
     note(into, "others", !Array.isArray(tfs) || tfs.length === 0 || tfs.some((x) => x.error) ? `a Dow reading without an answer (${market}):` : `Dow readings (${market}), ${same(dows.released, dows.draft) ? "the very same" : "other"}:`);
-    const tick = (x: Rec) => JSON.stringify((x.ticks as Rec | undefined)?.[symbol]);
-    note(into, "others", tick(ticks.draft) === undefined ? "a price without an answer:" : tick(ticks.draft) === tick(ticks.released) ? "prices, the same:" : "prices, not the same:");
-    return true;
+    // (each function gives the price of the answer it read last, the released one's of its months: both must be of some answer)
+    const tick = (which: Which) => (ticks[which].ticks as Record<string, { mid?: number; time?: string }> | undefined)?.[symbol];
+    const [a, b] = [tick("released"), tick("draft")];
+    const prices = await Promise.all([...here.getStore()!.got.keys()].map((u) => rawOf(market, new RegExp(u.replace(/[^\w]/g, "\\$&")))));
+    const known = (x: typeof a) => prices.some((r) => r && r.price === x?.mid && new Date(r.at).toISOString() === x?.time);
+    note(into, "others", !a || !b ? "a price without an answer:" : !known(a) || !known(b) ? "a price that is none of Yahoo's:" : JSON.stringify(a) === JSON.stringify(b) ? "prices, the same:" : "prices, each of another answer:");
+    return "told";
   });
 
 // two pairs, on GMO's answers: what the draft has nothing to do with
@@ -407,7 +424,8 @@ const pairs = async (order: Which[], into: Counts[]) => {
     ];
     for (const body of asks) await here.run({ now: now(), got: new Map() }, async () => {
       const got = {} as Record<Which, { status: number; out: Rec }>;
-      for (const which of order) got[which] = await post(which, body);
+      // (the first one asked has to wait for GMO, the other finds its answers here: again, should its time run out)
+      for (let k = 0; k < 3 && !(got.released?.status === 200 && got.draft?.status === 200); k++) for (const which of order) got[which] = await post(which, body);
       const [a, b] = [got.released, got.draft].map((g) => JSON.stringify({ ...g.out, version: 0, status: g.status }));
       note(into, "pairs", a !== b ? `not the same (${body.action}${body.interval ? ` ${body.interval}` : ""}):` : got.draft.status === 200 ? "the very same:" : "no answer from either:");
     });
@@ -424,31 +442,40 @@ for (const [n, when] of times.entries()) {
   complaints.clear();
   ages.clear();
   const look: Counts = new Map();
-  const into = [look, total];
+  const into = [look];
   const found: { symbol: string; market: Market }[] = [];
   const queue: { symbol: string; market: Market }[] = shares ?? [
     ...LISTED.jp.slice(0, most).map((symbol) => ({ symbol, market: "jp" as const })), ...LISTED.us.slice(0, most).map((symbol) => ({ symbol, market: "us" as const })),
     ...drawn.map((symbol) => ({ symbol, market: "jp" as const })),
   ];
   const wanted = shares?.length ?? 3 * Math.min(most, 10);
-  const left = [...queue.entries()];
+  const left = queue.map((s, i) => ({ s, i, tries: 0 }));
   await Promise.all(Array.from({ length: 5 }, async () => {
     for (let x = left.shift(); x !== undefined && found.length < wanted; x = left.shift()) {
-      const [i, s] = x;
+      const { s, i, tries } = x;
       const order: Which[] = (i + looks) % 2 ? ["released", "draft"] : ["draft", "released"];
-      const ok = await one(s.symbol, s.market, order, into).catch((e) => { note(into, "others", `an error (${e instanceof Error ? e.name : "?"}):`); return true; });
-      if (ok) found.push(s);
+      const said = await one(s.symbol, s.market, order, into).catch((e) => { note(into, "others", `an error (${e instanceof Error ? e.name : "?"}):`); return "told"; });
+      if (said === "told") found.push(s);
+      else if (said === "refused" && tries < 3) {
+        left.splice(Math.min(left.length, 5), 0, { s, i, tries: tries + 1 });
+        await new Promise((f) => setTimeout(f, 3_000));
+      }
     }
   }));
-  shares ??= found;
-  if (looks === 0) await pairs(["draft", "released"], into).catch((e) => note(into, "pairs", `an error (${e instanceof Error ? e.name : "?"}):`));
-  looks++;
   const count = (m: Market) => found.filter((s) => s.market === m).length;
+  // (with a few shares only a count would be a share's own result: not told, and drawn again at the next look)
+  const few = (["jp", "us"] as const).some((m) => count(m) < Math.min(5, most));
+  if (!few) shares ??= found;
+  looks++;
   const ny = local("us", began);
   console.log(`==== ${clock(began)} in Japan, ${String(Math.floor(ny.min / 60)).padStart(2, "0")}:${String(Math.floor(ny.min % 60)).padStart(2, "0")} in New York (look ${n + 1} of ${times.length}): ${count("jp")} shares of Tokyo, ${count("us")} of New York; ${asked} answers asked for, ${refused} refused; done by ${clock(now())}`);
+  if (few) { console.log("  too few shares of a market answered: nothing told of this look"); continue; }
   console.log(`  Yahoo's last prices, in minutes before that (least, middle, most): ${[...ages].map(([m, v]) => `${m === "jp" ? "Tokyo" : "New York"} ${[0, 0.5, 1].map((q) => middle(v, q).toFixed(1)).join(" ")}`).join("; ")}${complaints.size ? `; in the functions' logs: ${[...complaints].map(([k, v]) => `${k} ${v}`).join(", ")}` : ""}`);
   table(look);
+  for (const [g, m] of look) for (const [k, v] of m) note([total], g, k, v);
 }
+// (some minutes long: at the end, not between the looks)
+if (shares) await pairs(["draft", "released"], [total]).catch((e) => note([total], "pairs", `an error (${e instanceof Error ? e.name : "?"}):`));
 console.log(`==== all ${looks} looks together`);
 table(total);
 if (waits.size) console.log(`  the draft asks again for a Tokyo share's bars, in seconds (least, middle, most): ${IVS.filter((iv) => waits.has(iv)).map((iv) => `${iv} ${[0, 0.5, 1].map((q) => Math.round(middle(waits.get(iv)!, q))).join(" ")}`).join("; ")}`);
