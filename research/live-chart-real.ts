@@ -308,7 +308,7 @@ const unlike = (r: Read, want: Bar[]): string[] => {
 const joins = (r: Read, history: Bar[]): boolean => {
   const over = r.candles.filter((c) => msOf(c.datetime) !== (r.forming_open === null ? NaN : Date.parse(r.forming_open))).slice(-60);
   const tail = history.slice(-over.length);
-  return over.length > 0 && over.every((c, i) => tail[i] && (["datetime", "open", "high", "low", "close"] as const).every((k) => tail[i][k] === c[k]));
+  return over.length === 0 ? history.length === 0 : over.every((c, i) => tail[i] && (["datetime", "open", "high", "low", "close"] as const).every((k) => tail[i][k] === c[k]));
 };
 
 // ---- the count --------------------------------------------------------------------------------------------------------------------
