@@ -670,6 +670,9 @@ describe("the live chart of a Tokyo share, the function and the screen together"
       // (what the bar opened at Yahoo does not say till it has the bar's row: that is the last price meanwhile)
       expect([interval, ...r.wrong]).toEqual([interval, "09:00:00 has another open (480s)"]);
     }
+    // (opened before that price, with the closing price of the day before alone: asked for no oftener than on another day)
+    const reads = await play("1h", "09:14", "09:40", { ...USUAL, late: 905, rowAfter: 8, first: true }, () => {});
+    expect(reads.filter((t) => t > "09:25")).toEqual([]);
   });
 
   it("... and on any other day the bars there are stay, where Yahoo answers with its last price alone, and are asked for again in a minute", async () => {

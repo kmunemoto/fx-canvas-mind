@@ -254,7 +254,7 @@ const LiveChart = ({
   const [now, setNow] = useState(() => Date.now());
   // the signals seen on this chart, so a new one can be pointed out (and the
   // newest closed bar of the reads so far, source by source)
-  const seen = useRef({ keys: new Set<string>(), at: new Map<string, string>() });
+  const seen = useRef({ keys: new Set<string>(), at: new Map<string, string>(), had: 0 });
   const [fresh, setFresh] = useState<string | null>(null);
   // what is on screen now: a read for a chart the user has left is dropped
   const current = useRef({ pair, interval });
@@ -264,6 +264,10 @@ const LiveChart = ({
     try {
       const r = await loadBars(p, iv);
       if (current.current.pair !== p || current.current.interval !== iv) return;
+      // (docs §8.176: a last price alone is a chart on a share's first day of trading only: the bars
+      // there have been stay, as where nothing is read)
+      if (r.candles.length === 1 && seen.current.had > 2) throw new LiveChartError("bad_response");
+      seen.current.had = Math.max(seen.current.had, r.candles.length);
       // A signal on the newest closed bar that was not there on an earlier
       // read of this same chart is new: say so once
       const newest = [r.latest.rsiSar, r.latest.gainz].filter((m): m is NonNullable<typeof m> => m !== null && m.barsAgo === 0);
@@ -272,9 +276,6 @@ const LiveChart = ({
       // Each source by itself: GMO's bars may begin at other times than Twelve Data's)
       const { keys, at } = seen.current;
       const bar = r.now.datetime ?? "";
-      // (docs §8.176: a last price alone is a chart on a share's first day of trading only: the bars
-      // there have been stay, as where nothing is read)
-      if (bar === "" && at.get(r.source)) throw new LiveChartError("bad_response");
       if (bar >= (at.get(r.source) ?? "")) {
         if (!maMode && keys.size > 0 && newest.length > 0 && !keys.has(key)) {
           setFresh(newest.map((m) => `${m.rule === "gainz" ? l.ruleGa : l.ruleRsiSar} ${l.sides[m.side]}`).join(" / "));
@@ -297,7 +298,7 @@ const LiveChart = ({
   useEffect(() => {
     setRead(null);
     setFresh(null);
-    seen.current = { keys: new Set(), at: new Map() };
+    seen.current = { keys: new Set(), at: new Map(), had: 0 };
     void load(pair, interval);
   }, [pair, interval, load]);
 
