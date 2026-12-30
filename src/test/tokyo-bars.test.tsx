@@ -633,7 +633,10 @@ describe("the live chart of a Tokyo share, the function and the screen together"
     let newest = "";
     await play("15min", "15:44", "15:45:30", USUAL, (cs) => void (newest = cs[cs.length - 1].datetime));
     expect(newest).toBe(stamp(at("15:15", PREV)));
-    // (a day's own bar does begin with it)
+    // (the hour's does begin with it: the answer has that one an hour after its end)
+    await play("1h", "15:44", "15:45:30", USUAL, (cs) => void (newest = cs[cs.length - 1].datetime));
+    expect(newest).toBe(stamp(at("15:00")));
+    // (and the day's own bar)
     await play("1day", "15:44", "15:45:30", USUAL, (cs) => void (newest = cs[cs.length - 1].datetime));
     expect(newest.slice(0, 10)).toBe(DAY);
     thin = null;

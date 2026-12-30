@@ -664,10 +664,10 @@ const LiveChart = ({
       const open = tokyo && last ? parseUtcCandleTime(last.datetime) : null;
       const at = open === null ? tickMs : tokyoPriceMs(tickMs, open, endOf(open));
       // (back on the screen in the evening, before its bars are read: the closing price begins
-      // none, for it would stay beside the day's own, nor is it for one left there from hours
-      // before, unless that is the day's last by the clock)
-      if (open !== null && step < 86_400_000 && tokyoFrom(tickMs) === null &&
-        (at >= endOf(open) || (tokyoLast(endOf(open)) < tickMs && Date.now() > asked.current + ASK_AGAIN_MS))) return prev;
+      // none of 15:30, for it would stay beside the day's own, nor is it for one left there from
+      // hours before, unless that is the day's last by the clock)
+      if (open !== null && step < 86_400_000 && tokyoFrom(tickMs) === null && ((step < 3_600_000 && at >= endOf(open)) ||
+        (tokyoLast(endOf(open)) < tickMs && Date.now() > asked.current + ASK_AGAIN_MS))) return prev;
       const bars = tickLive(prev.bars, tick.mid, at, step, endOf);
       const taken = bars.candles[bars.candles.length - 1]?.close === tick.mid;
       return { ...prev, bars, pricedAt: taken && tick.time ? tickMs : prev.pricedAt, ticked: tickSpan(prev.ticked, bars, tick.mid, tickMs) };
