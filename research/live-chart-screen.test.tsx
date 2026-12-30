@@ -197,6 +197,7 @@ const look = (c: Track, secs: number) => {
   const next = text("live-next-close");
   const said = /(\d\d):(\d\d)/.exec(next ?? "");
   if (next !== null && !said && !/\d/.test(next)) note("next", `${c.iv}: waiting for prices`, secs);
+  if (next !== null && /\d/.test(next)) note("next", `${c.iv}: a time`, secs); // (on a holiday there should be none)
   if (said && c.iv !== "1week" && c.iv !== "1day") {
     let at = Math.floor((now + 9 * HOUR) / DAY) * DAY - 9 * HOUR + Number(said[1]) * HOUR + Number(said[2]) * MIN;
     if (at < now - 12 * HOUR) at += DAY;
