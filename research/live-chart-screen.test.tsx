@@ -79,6 +79,9 @@ const note = (table: string, what: string, n = 1) => {
   tables.set(table, t);
 };
 const span = (what: string, v: number) => spans.set(what, [...(spans.get(what) ?? []), v]);
+// (what befell one bar, told by its times alone: no share, no price)
+const told: string[] = [];
+const clock = (ms: number) => new Date(ms + 9 * HOUR).toISOString().slice(5, 19).replace("T", " ");
 const list = (table: string) => [...(tables.get(table) ?? [])].sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${Math.round(v)}`).join(", ") || "none";
 const part = (v: number[], q: number) => [...v].sort((a, b) => a - b)[Math.min(v.length - 1, Math.floor(q * v.length))];
 
@@ -234,6 +237,14 @@ const look = (c: Track, secs: number) => {
     const states = c.bars.get(d) ?? [];
     const was = states[states.length - 1];
     if (was && !was.gone && was.over === over && was.v.every((x, j) => x === v[j])) return;
+    if (step && was?.over && !over) {
+      // (over, and forming again: what had Yahoo's answer of it then?)
+      const [a, l] = [answers.get(`${c.symbol} ${IVS[c.iv]![1].split("&")[0]}`), local(d)];
+      const own = a?.rows.filter((x) => local(x.at).day === l.day && slotOf(x.at, step) === d && x.v.slice(0, 4).every((y) => y !== null)) ?? [];
+      const row = own.length === 0 ? "no row of it" : own.every((x) => (x.v[4] ?? 0) === 0 && x.v[1] === x.v[2]) ? "a mere point of it" : "a row of it";
+      const late = (a?.meta.regularMarketTime ?? 0) * 1000 >= msOf(l.day) - OFF + lastMinute(l.min, step) * MIN;
+      told.push(`${c.iv}: the bar of ${clock(d)}, over at ${clock(was.t)}, forming again at ${clock(now)}: Yahoo's answer had ${row}, and its last price was from ${late ? "its end or after" : "before its end"}`);
+    }
     const answer = step && over && !was?.over && now > c.loaded ? answers.get(`${c.symbol} ${IVS[c.iv]![1].split("&")[0]}`) : undefined;
     if (answer) had ??= rowsOf(answer, step!, true).rows;
     c.bars.set(d, [...states, { t: now, v, over, ...(answer && { given: like(v, had!.get(d)) }) }]);
@@ -243,6 +254,11 @@ const look = (c: Track, secs: number) => {
 
 // ---- at the end: each bar of the time it was open, against Yahoo's row of it ----
 const NAMES = ["open", "high", "low", "close"];
+const moved = (a: { v: number[] }, b: { t: number; v: number[] }, row?: number[]) => {
+  const by = Math.max(...b.v.map((x, j) => Math.abs(x / a.v[j] - 1)));
+  const much = by < 0.0005 ? "less than 0.05%" : by < 0.002 ? "0.05 to 0.2%" : "more than 0.2%";
+  return `at ${clock(b.t)} by ${much}, in ${NAMES.filter((_, j) => b.v[j] !== a.v[j]).join("+")}: ${like(b.v, row) ? "then" : "then not yet"} as Yahoo's row at the end`;
+};
 const judge = async (c: Track, end: number) => {
   const step = IVS[c.iv]?.[0];
   if (!c.loaded) return note("over", `${c.iv}: a chart that never had its bars`);
@@ -283,7 +299,10 @@ const judge = async (c: Track, end: number) => {
       if (at >= since) note("over", `${c.iv}: ${which}`);
       if (!row && at >= since) note("over", `${c.iv}: ${which}, and no row of Yahoo's`);
       if (row && !like(states[0].v, row)) note("over", `${c.iv}: ${which}, ${like(states[0].v, bare.get(at)) ? "the closing price not in it yet" : "with another price than Yahoo's row"}`);
-      for (let i = 1; i < states.length; i++) if (!states[i].gone && states[i].v.some((x, j) => x !== states[i - 1].v[j])) note("over", `${c.iv}: over when the chart was opened, and changed since${like(states[i - 1].v, bare.get(at)) && like(states[i].v, row) ? " by the closing price" : ""}`);
+      for (let i = 1; i < states.length; i++) if (!states[i].gone && states[i].v.some((x, j) => x !== states[i - 1].v[j])) {
+        note("over", `${c.iv}: over when the chart was opened, and changed since${like(states[i - 1].v, bare.get(at)) && like(states[i].v, row) ? " by the closing price" : ""}`);
+        told.push(`${c.iv}: the bar of ${clock(at)}, over when the chart was opened, changed ${moved(states[i - 1], states[i], row)}`);
+      }
       if (states.some((s) => s.gone)) note("over", `${c.iv}: over when the chart was opened, and gone since`);
       continue;
     }
@@ -311,7 +330,11 @@ const judge = async (c: Track, end: number) => {
       if (b.gone) note("over", `${c.iv}: gone after it was over`);
       else if (!b.over && a.over) note("over", `${c.iv}: forming again after it was over`);
       else if (early && like(a.v, bare.get(at)) && like(b.v, row)) note("over", `${c.iv}: the closing price come into it after it was over`);
-      else if (a.v.some((x, j) => x !== b.v[j])) { note("over", `${c.iv}: changed after it was over`); span(`${c.iv}: changed so many minutes after it was called over`, (b.t - states[over].t) / MIN); }
+      else if (a.v.some((x, j) => x !== b.v[j])) {
+        note("over", `${c.iv}: changed after it was over`);
+        span(`${c.iv}: changed so many minutes after it was called over`, (b.t - states[over].t) / MIN);
+        told.push(`${c.iv}: the bar of ${clock(at)}, called over at ${clock(states[over].t)}, changed ${moved(a, b, row)}`);
+      }
     }
     const last = states[states.length - 1];
     if (NAMES.some((_, j) => !near(last.v[j], row[j]))) note("over", `${c.iv}: at the end still another than Yahoo's row`);
@@ -395,6 +418,8 @@ it("shares' charts for some hours", async () => {
     print(`         seconds with a fault: ${[of("bars"), of("price")].filter((x) => x !== "none").join(", ") || "none"}; of the next close: ${of("next")}`);
     for (const [k, v] of spans) if (k.startsWith(`${iv}: `)) print(`         ${k.slice(iv.length + 2)} (least, middle, 90th of 100, most): ${[0, 0.5, 0.9, 1].map((q) => part(v, q).toFixed(1)).join(" ")}`);
   }
+  for (const x of told.slice(0, 40)) print(`one bar: ${x}`);
+  if (told.length > 40) print(`... and ${told.length - 40} more like these`);
   for (const t of ["screen", "asked", "Yahoo", "console"]) print(`${t}: ${list(t)}`);
   await wait(1_000);
 });
