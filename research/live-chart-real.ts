@@ -277,9 +277,11 @@ const made = (raw: Raw, market: Market, iv: string, nowMs: number): Bar[] | null
   }
   const n = days.get(last);
   if (!n || n.slice(0, 3).some((x) => x === null)) return null;
-  // (a Tokyo share's row may be behind the last price on the day itself; New York's is not)
-  const c = market === "jp" && local(market, nowMs).day === last ? raw.price : n[3] ?? raw.price;
-  days.set(last, [n[0], Math.max(n[1]!, c), Math.min(n[2]!, c), c, n[4]]);
+  // (as the function does: on the day itself a Tokyo share's row may be behind the last price, and closes at it; New York's stands as
+  // it came. A row without its close closes at the last price, where that is of the row's own size: a day left without is passed over)
+  const fits = raw.price >= 0.99 * n[2]! && raw.price <= 1.01 * n[1]!;
+  const c = market === "jp" && local(market, nowMs).day === last ? raw.price : n[3] ?? (fits ? raw.price : null);
+  if (c !== null && (market === "jp" || n[3] === null)) days.set(last, [n[0], Math.max(n[1]!, c), Math.min(n[2]!, c), c, n[4]]);
   const names = new Map<string, (number | null)[][]>();
   for (const day of [...days.keys()].sort()) {
     const v = days.get(day)!;

@@ -55,12 +55,14 @@ const dayAt = (s: unknown, offsetMs: number): string | null => {
 // number in 6 — and the right one in the other 179.)
 // (v24, docs §8.177: a share of New York lacks its close too, but on the evening of
 // the day itself: on 2026-12-29 from 20:00 to 21:20 there, in each of 38 shares,
-// not at 19:40 nor from 21:40 on; so it was at 21:21 the evening before. And from
-// 21:40 on the row of one of the 38 closed at another number than the last price.
-// Yahoo has New York's prices without delay, and its row closed at the last price
-// when looked at while they were made (9:36 and 9:50, the 38 shares). So for it,
-// `behind` false, the close the row has stands on the day itself as well, and the
-// last price is put in only where there is none.)
+// not at 19:40 nor from 21:40 on. The evening before, at 21:21, some price was
+// missing from it in the 3 shares looked at. From 21:40 on the row of one of the 38
+// closed at another number than the last price; so had those of 3 to 5 of them
+// while they traded, at 9:36 and 9:50 that day. By how much, and which of the two
+// was the newer, was not looked at. v23 drew the row's close, and while New York
+// trades the screen puts the last price on the bar in any case. So for it, `behind`
+// false, a row that has its close stands as it came, on the day itself as well, and
+// the last price is put in only where there is none.)
 // (Yahoo's rows are in single precision, 150.10000610351562 where meta says
 // 150.1: a price put into a row is made so too, or it would be under the same
 // price paid on another day. And on the morning of a share split the rows may
@@ -88,7 +90,8 @@ export const newestWhole = (body: unknown, nowMs: number, oneDay: unknown = null
   const o = parts(oneDay);
   let lacking = false;
   const fits = (p: number, lows: number[], highs: number[]) => p >= 0.99 * Math.min(...lows) && p <= 1.01 * Math.max(...highs);
-  // (high and low hold the close it is given)
+  // (high and low hold the close it is given; one that a New York row has of its own widens nothing: the day would be drawn
+  // another way that evening than from the next one on)
   const closing = (v: (number | null)[], close: number) => [v[0], Math.max(v[1] ?? close, close), Math.min(v[2] ?? close, close), close, v[4]];
   const same = (x: (number | null)[], y: (number | null)[]) => x.every((v, i) => v === y[i]);
 
@@ -101,7 +104,8 @@ export const newestWhole = (body: unknown, nowMs: number, oneDay: unknown = null
   let rows = b.rows;
   if (!open.length || !highs.length || !lows.length || close === null) lacking = true;
   else {
-    const v = closing([open[0], Math.max(...highs), Math.min(...lows), null, volumes.length ? Math.max(...volumes) : null], close);
+    const whole = [open[0], Math.max(...highs), Math.min(...lows), close, volumes.length ? Math.max(...volumes) : null];
+    const v = behind || !closes.length ? closing(whole, close) : whole;
     if (own.length !== 1 || !same(own[0].v, v)) {
       const rest = rows.filter((x) => x.day !== day);
       const place = rest.filter((x) => (x.day ?? "") < day).length;

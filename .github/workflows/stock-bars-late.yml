@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       times:
-        description: "When to look, today in Japan, parted by spaces (10:00:04; of another day 2026-12-30T00:30:04). Empty: the day's hours"
+        description: "When to look, in Japan, parted by spaces: today's (10:00:04), or from a date on (2026-12-30T23:28 2026-12-31T00:05 00:30:04: one without a date is of the day of the one before it). Empty: the day's hours"
         default: ""
       market:
         description: "us: shares of New York"
@@ -41,7 +41,7 @@ jobs:
           MARKET: ${{ inputs.market }}
         run: |
           d=$(TZ=Asia/Tokyo date +%F)
-          deno run --allow-net=query1.finance.yahoo.com research/stock-bars-late.ts 40 "$(for t in $TIMES; do case $t in *T*) printf '%s,' "$t";; *) printf '%sT%s,' "$d" "$t";; esac; done | sed 's/,$//')" $MARKET
+          deno run --allow-net=query1.finance.yahoo.com research/stock-bars-late.ts 40 "$(for t in $TIMES; do case $t in *T*) d=${t%T*}; printf '%s,' "$t";; *) printf '%sT%s,' "$d" "$t";; esac; done | sed 's/,$//')" $MARKET
   day:
     if: ${{ !inputs.other && ((github.event_name == 'workflow_dispatch' && !inputs.times) || contains(github.event.head_commit.message, '[look at the bars]')) }}
     runs-on: ubuntu-latest
@@ -82,7 +82,7 @@ jobs:
           TIMES: ${{ inputs.times }}
         run: |
           d=$(TZ=Asia/Tokyo date +%F)
-          deno run --allow-net=query1.finance.yahoo.com research/stock-rows-end.ts days 40 "$(for t in $TIMES; do case $t in *T*) printf '%s,' "$t";; *) printf '%sT%s,' "$d" "$t";; esac; done | sed 's/,$//')"
+          deno run --allow-net=query1.finance.yahoo.com research/stock-rows-end.ts days 40 "$(for t in $TIMES; do case $t in *T*) d=${t%T*}; printf '%s,' "$t";; *) printf '%sT%s,' "$d" "$t";; esac; done | sed 's/,$//')"
   # the function whole on real answers, the released one (main) and this branch's side by side, at `times`. A job may run for 350
   # minutes: the next one takes the times it leaves, one after the other
   app:
@@ -107,7 +107,7 @@ jobs:
           TIMES: ${{ inputs.times }}
         run: |
           d=$(TZ=Asia/Tokyo date +%F)
-          deno run --allow-env --allow-read --allow-net=query1.finance.yahoo.com,forex-api.coin.z.com research/live-chart-real.ts released 10 "$(for t in $TIMES; do case $t in *T*) printf '%s,' "$t";; *) printf '%sT%s,' "$d" "$t";; esac; done | sed 's/,$//')" 335
+          deno run --allow-env --allow-read --allow-net=query1.finance.yahoo.com,forex-api.coin.z.com research/live-chart-real.ts released 10 "$(for t in $TIMES; do case $t in *T*) d=${t%T*}; printf '%s,' "$t";; *) printf '%sT%s,' "$d" "$t";; esac; done | sed 's/,$//')" 335
   # six shares' charts, the screen and the function together, from now until `times` (one time): this branch's and the released one's
   screen:
     if: ${{ inputs.other == 'screen' && inputs.times }}

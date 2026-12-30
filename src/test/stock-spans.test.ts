@@ -213,6 +213,8 @@ describe("the weekly and the monthly chart of a share (live-chart)", () => {
     const own = value(nr(NEWEST))[3];
     const charts = [{ pair: "ZZZZ", interval: "1day" }, ...both("ZZZZ")];
     for (const [now, shape, close] of [
+      ["2026-12-29T18:00:00Z", { priced: "2026-12-29T17:59:58Z" }, own], // 13:00, while it trades
+      ["2026-12-29T22:30:00Z", {}, own], // 17:30
       ["2026-12-30T00:30:00Z", {}, own], // 19:30, the bar over
       ["2026-12-30T01:30:00Z", { noClose: true }, own + 1], // 20:30
       ["2026-12-30T03:00:00Z", {}, own], // 22:00
@@ -222,7 +224,7 @@ describe("the weekly and the monthly chart of a share (live-chart)", () => {
       const { out } = await asked(now, { priced: "2026-12-29T21:00:01Z", price: own + 1, ...shape }, charts);
       expect([now, ...out.map((o) => last(o.read!.candles).close)]).toEqual([now, close, close, close]);
       expect(out.map((o) => last(o.read!.candles).datetime)).toEqual([NEWEST, "2026-12-28", "2026-12-01"]);
-      expect(out[0].read!.forming_open).toBeNull();
+      expect(out[0].read!.forming_open === null).toBe(now > "2026-12-30");
       vi.unstubAllGlobals();
     }
     // (Tokyo's row may be behind the price while it is that day in Japan)

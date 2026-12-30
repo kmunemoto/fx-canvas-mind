@@ -788,7 +788,7 @@ describe("Yahoo's newest day, made whole (live-chart/days.ts newestWhole)", () =
     expect(whole(later).body).toBe(later);
   });
 
-  it("where the row is not behind the price (New York's), a close it has stands on the day itself too; the last price is put in only where there is none", () => {
+  it("where the row's own close is to stand (New York's), it does so on the day itself too; the last price is put in only where there is none", () => {
     const own = (body: unknown, one: unknown = null, h = "22:00") => newestWhole(body, at(last.day, h), one, false);
     const other = yahoo("X", days, at(last.day, "15:30"), { price: 96 });
     expect(own(other)).toEqual({ body: other, lacking: false });
@@ -796,6 +796,12 @@ describe("Yahoo's newest day, made whole (live-chart/days.ts newestWhole)", () =
     const night = own(yahoo("X", days, at(last.day, "15:30"), { left: ["close"], price: 96 }));
     expect(night.lacking).toBe(false);
     expect(rowsOf(night.body)[3]).toMatchObject({ open: 98, high: 103, low: 91, close: 96 });
+    // (a last price put in widens the day's high and low; the row's own close beyond them does not: the row is left as it came)
+    expect(rowsOf(own(yahoo("X", days, at(last.day, "15:30"), { left: ["close"], price: 104 })).body)[3]).toMatchObject({ high: 104, low: 91, close: 104 });
+    for (const close of [104, 90]) {
+      const beyond = yahoo("X", [...days.slice(0, 3), { ...last, close }], at(last.day, "15:30"), { price: 96 });
+      expect(own(beyond).body).toBe(beyond);
+    }
     // the evening before a split, the rows halved already: no close of that day
     expect(own(yahoo("X", days, at(last.day, "15:30"), { left: ["close"], price: 190 })).lacking).toBe(true);
     // the whole day of the one-day answer, with the close that one has
@@ -811,6 +817,9 @@ describe("Yahoo's newest day, made whole (live-chart/days.ts newestWhole)", () =
     const rows = rowsOf(whole(two).body);
     expect(rows).toHaveLength(4);
     expect(rows[3]).toEqual({ day: last.day, open: 98, high: 103, low: 90, close: 96, volume: 7000 });
+    // (with a close in both)
+    two.chart.result[0].indicators.quote[0].close[3] = 95;
+    expect(rowsOf(whole(two).body)[3]).toEqual({ day: last.day, open: 98, high: 103, low: 90, close: 96, volume: 7000 });
   });
 
   it("a day without an open, a high or a low, or with no row at all, is lacking until Yahoo's answer of that day alone gives it", () => {
