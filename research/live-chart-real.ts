@@ -282,7 +282,7 @@ const made = (raw: Raw, market: Market, iv: string, nowMs: number): Bar[] | null
   const names = new Map<string, (number | null)[][]>();
   for (const day of [...days.keys()].sort()) {
     const v = days.get(day)!;
-    if (v.slice(0, 4).some((x) => x === null)) continue;
+    if (v.slice(0, 4).some((x) => x === null) || v[3]! <= 0 || v[2]! <= 0 || v[1]! < v[2]!) continue; // (as the function's reader does)
     const k = nameOf(day, iv);
     names.set(k, [...(names.get(k) ?? []), v]);
   }
@@ -358,7 +358,7 @@ const drawn = [...new Set(Array.from({ length: most * 6 }, () => `${1700 + Math.
 let shares: { symbol: string; market: Market }[] | null = null;
 
 const total: Counts = new Map();
-const told = new Map<string, Map<string, number[]>>(); // each chart's newest bars called over, as they were at the look before
+const told = new Map<string, Map<string, number[]>>(); // each chart's newest bars called over, as they were at the look before (of the same day of trading: the closing price goes out of a day's last bar with the next day's first price)
 const one = async (symbol: string, market: Market, order: Which[], into: Counts[]): Promise<"told" | "none" | "refused"> =>
   await here.run({ now: now(), got: new Map() }, async () => {
     const nowMs = here.getStore()!.now;
@@ -403,18 +403,23 @@ const one = async (symbol: string, market: Market, order: Which[], into: Counts[
       for (const which of order) {
         const r = got[which]!;
         reads.set(`${which} ${iv}`, r);
-        if (!(span && which === "released")) note(into, group, `${which}> ${raw ? newest(r, market, iv, raw) : "not to be told, Yahoo's answer being another"}`);
+        const end = raw ? newest(r, market, iv, raw) : "not to be told, Yahoo's answer being another";
+        if (!(span && which === "released")) note(into, group, `${which}> ${end}`);
+        if (end.endsWith("than its own row")) note(into, group, `${which}! the newest bar closes at another price than its own row:`);
         if (raw && STEP[iv]) for (const f of lacks(r, market, iv, raw)) note(into, group, `${which}! ${f}:`);
-        if (STEP[iv]) {
+        if (raw && STEP[iv]) {
           const over = r.candles.filter((c) => r.forming_open === null || msOf(c.datetime) !== Date.parse(r.forming_open)).map((c): [string, number[]] => [c.datetime, [c.open, c.high, c.low, c.close]]);
-          const was = told.get(`${which} ${symbol} ${iv}`);
+          const { day, min } = local(market, raw.at);
+          const key = `${which} ${symbol} ${iv} ${day}`;
+          const was = told.get(key);
           for (const [k, v] of over) {
             const old = was?.get(k);
             if (!old) continue;
             const f = ["open", "high", "low", "close"].filter((_, j) => old[j] !== v[j]);
-            note(into, group, f.length ? `${which}! over at the look before, and since then another ${f.join("+")}:` : `${which}= `);
+            const shut = min >= HOURS[market][1] && k === over[over.length - 1][0] && Math.abs(v[3] - raw.price) <= 0.6 * 10 ** -r.decimals;
+            note(into, group, f.length ? `${which}! over at the look before, and since then ${shut ? "the closing price in it" : `another ${f.join("+")}`}:` : `${which}= `);
           }
-          told.set(`${which} ${symbol} ${iv}`, new Map(over.slice(-3)));
+          told.set(key, new Map(over.slice(-3)));
         }
         if (!(span && which === "released")) for (const f of faults(r, market, iv, raw, nowMs, want)) note(into, group, `${which}! ${f}:`);
       }
@@ -435,7 +440,7 @@ const one = async (symbol: string, market: Market, order: Which[], into: Counts[
       const h = {} as Record<Which, Rec>;
       for (const which of order) h[which] = (await post(which, { action: "history", pair: symbol, interval: iv, deep })).out;
       const bars = (x: Rec) => (x.history as { candles?: Bar[] } | undefined)?.candles;
-      if (!bars(h.draft) || !bars(h.released)) { note(into, "others", `no history from ${bars(h.draft) ? "the released one" : bars(h.released) ? "the draft" : "either"}:`); continue; }
+      if (!bars(h.draft) || !bars(h.released)) { note(into, "others", `no history from ${bars(h.draft) ? "the released one" : bars(h.released) ? "the draft" : "either"} (${market} ${iv}):`); continue; }
       const r = reads.get(`draft ${iv}`);
       if (r && !joins(r, bars(h.draft)!)) note(into, "others", `a history of the draft's that does not end as its chart does (${market} ${iv}):`);
       if (market === "us" && STEP[iv]) note(into, "others", same(h.released, h.draft) ? "New York's histories to an hour, the very same:" : `New York's histories to an hour, not the same (${iv}):`);
