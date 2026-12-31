@@ -788,6 +788,28 @@ describe("Yahoo's newest day, made whole (live-chart/days.ts newestWhole)", () =
     expect(whole(later).body).toBe(later);
   });
 
+  it("where the row's own close is to stand (New York's), it does so on the day itself too; the last price is put in only where there is none", () => {
+    const own = (body: unknown, one: unknown = null, h = "22:00") => newestWhole(body, at(last.day, h), one, false);
+    const other = yahoo("X", days, at(last.day, "15:30"), { price: 96 });
+    expect(own(other)).toEqual({ body: other, lacking: false });
+    expect(own(other).body).toBe(other);
+    const night = own(yahoo("X", days, at(last.day, "15:30"), { left: ["close"], price: 96 }));
+    expect(night.lacking).toBe(false);
+    expect(rowsOf(night.body)[3]).toMatchObject({ open: 98, high: 103, low: 91, close: 96 });
+    // (a last price put in widens the day's high and low; the row's own close beyond them does not: the row is left as it came)
+    expect(rowsOf(own(yahoo("X", days, at(last.day, "15:30"), { left: ["close"], price: 104 })).body)[3]).toMatchObject({ high: 104, low: 91, close: 104 });
+    for (const close of [104, 90]) {
+      const beyond = yahoo("X", [...days.slice(0, 3), { ...last, close }], at(last.day, "15:30"), { price: 96 });
+      expect(own(beyond).body).toBe(beyond);
+    }
+    // the evening before a split, the rows halved already: no close of that day
+    expect(own(yahoo("X", days, at(last.day, "15:30"), { left: ["close"], price: 190 })).lacking).toBe(true);
+    // the whole day of the one-day answer, with the close that one has
+    const none = yahoo("X", days.slice(0, 3), at(last.day, "15:30"), { price: 96 });
+    expect(own(none).lacking).toBe(true);
+    expect(rowsOf(own(none, yahoo("X", [last], at(last.day, "15:30"), { price: 96 })).body)[3]).toMatchObject({ open: 98, high: 103, low: 91, close: 95 });
+  });
+
   it("two rows of that day are made one: the first open, the highest, the lowest, the last close", () => {
     const two = yahoo("X", [...days, { ...last, open: 96, high: 96, low: 90, close: 96 }], at(last.day, "15:30"), { price: 97 });
     two.chart.result[0].indicators.quote[0].close[3] = null;
@@ -795,6 +817,9 @@ describe("Yahoo's newest day, made whole (live-chart/days.ts newestWhole)", () =
     const rows = rowsOf(whole(two).body);
     expect(rows).toHaveLength(4);
     expect(rows[3]).toEqual({ day: last.day, open: 98, high: 103, low: 90, close: 96, volume: 7000 });
+    // (with a close in both)
+    two.chart.result[0].indicators.quote[0].close[3] = 95;
+    expect(rowsOf(whole(two).body)[3]).toEqual({ day: last.day, open: 98, high: 103, low: 90, close: 96, volume: 7000 });
   });
 
   it("a day without an open, a high or a low, or with no row at all, is lacking until Yahoo's answer of that day alone gives it", () => {
@@ -913,9 +938,9 @@ describe("live-chart answers it with a Tokyo share's daily bars, and with nothin
     expect(jp.read!.dev25!.means).toHaveLength(121);
     expect(jp.read!.candles.length).toBeLessThanOrEqual(121);
     for (const other of [week, us, usDay]) expect("dev25" in other.read!).toBe(false);
-    // one read for the Tokyo share's days, from 2000 on; the others as before
+    // one read for the Tokyo share's days, from 2000 on, which its weeks are made of too (docs §8.177); the others as before
     expect(urls.map((u) => [u.includes("9999.T"), u.includes("period1=946684800&"), u.match(/interval=(\w+)/)![1]])).toEqual([
-      [true, true, "1d"], [true, false, "1wk"], [false, false, "60m"], [false, false, "1d"],
+      [true, true, "1d"], [false, false, "60m"], [false, false, "1d"],
     ]);
     expect(normalizeDev25(jp.read!.dev25)).toEqual(jp.read!.dev25);
   });
@@ -967,13 +992,13 @@ describe("live-chart answers it with a Tokyo share's daily bars, and with nothin
     expect(ten.read!.dev25).toMatchObject({ to: d, cut: true, order: { side: "buy" } });
   });
 
-  it("every other chart is as it was: a newest row without a close is no candle there, and nothing more is asked for", async () => {
+  it("a share of another market has its newest day made whole too, on its daily chart and in its weeks and months; without the method", async () => {
     const days = made([...flat(40), 75]);
     const night = () => new Response(JSON.stringify(yahoo("X", days, at(dayName(40), "15:30"), { left: ["close"] })));
-    for (const chart of [{ pair: "ZZZZ", interval: "1day" }, { pair: "9999.T", interval: "1week" }]) {
-      const { out: [r], urls } = await asked(at(dayName(41), "02:00"), { short: night, one: night }, [{ action: "bars", ...chart }]);
+    for (const interval of ["1day", "1week", "1month"]) {
+      const { out: [r], urls } = await asked(at(dayName(41), "02:00"), { long: night, short: night }, [{ action: "bars", pair: "ZZZZ", interval }]);
       expect(urls).toHaveLength(1);
-      expect(r.read!.candles.map((c) => c.close)).not.toContain(75);
+      expect([interval, r.read!.candles[r.read!.candles.length - 1].close]).toEqual([interval, 75]);
       expect(r.read!.dev25).toBeUndefined();
     }
   });

@@ -1,0 +1,59 @@
+name: Research stock-rows-end
+
+# docs/OPERATIONS.md §8.176, §8.177: how Yahoo's answers of a share end, looked at by the clock (research/stock-rows-end.ts).
+# `close`: Tokyo's shares on 1 minute to 1 hour, a few minutes of the afternoon and the day's end. `night`: whether the day just
+# over in New York is whole in the daily answers, from the middle of the night there to the morning's open (in two jobs: one may
+# run for 350 minutes). Counts and clock times over all the shares only: no price, and no share's own result. Runs once per push
+# of this file, for the day of the push.
+on:
+  push:
+    branches: [claude/app-confirmation-jvmk03]
+    paths: [".github/workflows/stock-rows-end.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  close:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.6
+      - name: Tokyo's last bars
+        env:
+          TIMES: "14:50:04 14:51:04 14:52:04 14:53:04 14:54:04 14:55:04 14:56:04 15:31:04 15:36:04 15:40:04 15:41:04 15:42:04 15:45:10 15:45:40 15:46:04 15:46:40 15:47:40 15:49:04 15:52:04 15:56:04 16:00:04 16:05 16:17 16:41 17:30 19:00"
+        run: |
+          d=$(TZ=Asia/Tokyo date +%F)
+          deno run --allow-net=query1.finance.yahoo.com research/stock-rows-end.ts close 40 "$(for t in $TIMES; do printf '%sT%s,' "$d" "$t"; done | sed 's/,$//')"
+  night:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.6
+      - name: New York's day just over, in the night there
+        env:
+          TIMES: "14:45 15:30 16:30 17:30 18:30 19:30"
+        run: |
+          d=$(TZ=Asia/Tokyo date +%F)
+          deno run --allow-net=query1.finance.yahoo.com research/stock-rows-end.ts days 40 "$(for t in $TIMES; do printf '%sT%s,' "$d" "$t"; done | sed 's/,$//')"
+  morning:
+    needs: night
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.6
+      - name: and in the morning there
+        env:
+          TIMES: "20:00 20:30 21:00 21:30 22:00 22:30 23:00 23:20 23:36 23:50"
+        run: |
+          d=$(TZ=Asia/Tokyo date +%F)
+          deno run --allow-net=query1.finance.yahoo.com research/stock-rows-end.ts days 40 "$(for t in $TIMES; do printf '%sT%s,' "$d" "$t"; done | sed 's/,$//')"

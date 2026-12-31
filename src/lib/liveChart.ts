@@ -105,6 +105,9 @@ export interface LiveRead {
   // #181: the forming bar's open, as the function says (ms; null: none, or
   // an older function that does not say)
   formingOpen: number | null;
+  // docs §8.176: when the bars are to be asked for again (ms), where that is not
+  // the close: a Tokyo share's prices come late. Null: at it, or an older function
+  askAt: number | null;
   at: string;
   // v3: "twelvedata" while GMO cannot be read, with why ("maintenance" |
   // "unavailable") and when those bars were fetched — or, as the pair's own
@@ -212,6 +215,7 @@ export const normalizeLiveRead = (value: unknown): LiveRead | null => {
     spread: num(r.spread),
     nextClose: typeof r.next_close === "string" ? r.next_close : null,
     formingOpen: typeof r.forming_open === "string" && Number.isFinite(Date.parse(r.forming_open)) ? Date.parse(r.forming_open) : null,
+    askAt: typeof r.ask_at === "string" && Number.isFinite(Date.parse(r.ask_at)) ? Date.parse(r.ask_at) : null,
     at: typeof r.at === "string" ? r.at : new Date().toISOString(),
     source: r.source === "twelvedata" ? "twelvedata" : r.source === "yahoo" ? "yahoo" : "gmo",
     feed: typeof r.feed === "string" ? r.feed : null,

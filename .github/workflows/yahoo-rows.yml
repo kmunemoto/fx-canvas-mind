@@ -1,8 +1,9 @@
 # docs §8.176: read only. The live chart's daily, weekly and monthly bars of a share were first built from Yahoo's
 # answers of a Saturday (docs §8.132). This looks at the last rows of the same answers while the day, the week and the
 # month go on: which days' prices each of them has in it, and whether the newest day stands in a row of its own beside the
-# week's and the month's. The times and the kinds of rows are printed, no price (the log is public). Runs once per push of
-# this file, or by hand.
+# week's and the month's. And how the answers of the shorter timeframes end: on 30 minutes and less the closing price is a
+# row of its own (docs §8.140), which the chart joins to the last bar only while Yahoo names that day's session. The times
+# and the kinds of rows are printed, no price (the log is public). Runs once per push of this file, or by hand.
 name: yahoo-rows
 on:
   push:
@@ -82,4 +83,18 @@ jobs:
                   out.append(f"{name}: {r['meta'].get('dataGranularity')} ({len(ts)} rows, {k if k < 1440 else str(k // 1440) + ' days'}{' minutes' if k < 1440 else ''} apart in {round(100 * n / (len(ts) - 1))}%)")
                   time.sleep(0.4)
               print(f"  {sym}: " + "; ".join(out), flush=True)
+          print("\nhow the shorter timeframes' answers end, and which day's session Yahoo names", flush=True)
+          for sym in ("7203.T", "9432.T", "AAPL", "NVDA"):
+              for iv, asked in (("5m", "range=1mo"), ("15m", "range=60d"), ("30m", "range=60d"), ("60m", "range=1y")):
+                  r = get(sym, iv, asked)
+                  if not r: continue
+                  off = r["meta"].get("gmtoffset", 0)
+                  there = lambda s, f: datetime.datetime.fromtimestamp(s + off, datetime.timezone.utc).strftime(f)
+                  s = r["meta"].get("currentTradingPeriod", {}).get("regular", {})
+                  all_rows = rows(r)
+                  print(f"  {sym} {iv}, read {there(time.time(), '%m/%d %H:%M:%S')} there: the session of {there(s.get('start', 0), '%m/%d %H:%M')}-{there(s.get('end', 0), '%H:%M')}; " + "; ".join(f"{x['at']:%m/%d %H:%M:%S} {kind(x, r['meta'])}" for x in all_rows[-3:]), flush=True)
+                  # (is the closing price in the last bar's own row too?)
+                  if len(all_rows) > 1 and all_rows[-1]["volume"] == 0 and all_rows[-2]["close"] is not None:
+                      print(f"    the row before the last closes at {'the same price' if near(all_rows[-2]['close'], all_rows[-1]['close']) else 'another price'}", flush=True)
+                  time.sleep(0.4)
           PY
