@@ -1,10 +1,13 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { levelOf, moveOf, parseSwissquote, pnlYen, positionKey, renderProfitMail, STEP_YEN, stepOf } from "../../supabase/functions/profit-watch/logic.ts";
+import { b64u, generateVapidKeys, type VapidKeys } from "../../supabase/functions/_shared/web-push.ts";
 
 // The mails of the open positions' profit in steps of 5,000 yen (the owner, 2026-12-24: 「利益をやっぱり5000円刻みで
 // メールで報告するようにして。」; docs/OPERATIONS.md 8.170). The first part tries the rule alone, the second runs the
 // REAL supabase/functions/profit-watch/index.ts, minute by minute, over a fake database, fake prices and a fake mail
 // service. Every price, position and address here is made up.
+// v4 (the owner, 2026-12-31: 「duetからmuseみたいな感じでプッシュ通知ほしい、利益の通知」→「作って」): the same steps also go
+// as a push notification to the devices turned on in Settings, before the mail; a push that fails never stops the mail.
 
 type Row = Record<string, unknown>;
 type Handler = (req: Request) => Promise<Response>;
@@ -120,6 +123,11 @@ interface World {
   once: string[];
   resendKey: string;
   calls: string[];
+  // push_subscriptions, the push service's answer by endpoint (none: 201; "throw": no connection) and the pushes it got
+  // (the devices are pushed at the same time, so in no set order)
+  subs: Row[];
+  pushAnswers: Record<string, number | "throw">;
+  pushes: { endpoint: string; headers: Headers; bytes: number }[];
 }
 let world: World;
 let clock = T0;
@@ -138,6 +146,9 @@ const freshWorld = (): World => ({
   once: [],
   resendKey: "re_test",
   calls: [],
+  subs: [],
+  pushAnswers: {},
+  pushes: [],
 });
 // EUR's profit in yen: 10,000 units, 1 yen of price = 10,000 yen; the ask 0.4 sen above
 const profit = (yen: number, spread = 0.004) => {
@@ -145,12 +156,13 @@ const profit = (yen: number, spread = 0.004) => {
   world.quotes["EUR/JPY"] = { bid, ask: bid + spread };
 };
 
+let vapid: VapidKeys;
 const json = (body: unknown, status = 200) => new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 const boom = () => json({ code: "XX000", message: "made up" }, 500);
 
 // PostgREST of the two tables, as strict as the real ones where the function leans on them: one open row a position
 // (the partial unique index), the statuses the check allows, no filter it does not know
-const ALERT_COLUMNS = ["id", "user_id", "position_key", "pair", "direction", "quantity", "entry_price", "price", "usdjpy", "pnl_yen", "threshold_yen", "status", "mail_id", "error", "created_at", "rearmed_at"];
+const ALERT_COLUMNS = ["id", "user_id", "position_key", "pair", "direction", "quantity", "entry_price", "price", "usdjpy", "pnl_yen", "threshold_yen", "status", "mail_id", "error", "created_at", "rearmed_at", "push_result"];
 const alertsTable = (q: URLSearchParams, init: RequestInit): Response => {
   const method = init.method ?? "GET";
   if (world.once[0]?.startsWith(`${method} `)) {
@@ -209,6 +221,12 @@ const fakeFetch = async (input: string | URL | Request, init: RequestInit = {}):
     world.mails.push({ to: b.to.join(), from: b.from, subject: b.subject, text: b.text });
     return json({ id: `mail-${world.mails.length}` });
   }
+  if (url.origin === "https://web.push.apple.com" && method === "POST") {
+    const status = world.pushAnswers[url.href] ?? 201;
+    if (status === "throw") throw new TypeError("connection reset");
+    world.pushes.push({ endpoint: url.href, headers: new Headers(init.headers), bytes: (init.body as Uint8Array).length });
+    return new Response(null, { status });
+  }
   if (url.origin !== SB) throw new Error(`unknown address ${url.href}`);
   expect(new Headers(init.headers).get("Authorization")).toBe("Bearer svc");
   if (url.pathname === "/rest/v1/rpc/track_outcomes_sweep_token") return json("tok");
@@ -220,6 +238,18 @@ const fakeFetch = async (input: string | URL | Request, init: RequestInit = {}):
   if (url.pathname === "/rest/v1/watched_positions") return world.fail.has("positions") ? boom() : json(world.positions);
   if (url.pathname === "/rest/v1/gold_tick_bars") return json(world.goldMinute ? [world.goldMinute] : []);
   if (url.pathname === "/rest/v1/profit_watch_alerts") return alertsTable(url.searchParams, init);
+  if (url.pathname === "/rest/v1/rpc/get_web_push_vapid_keys") return json([{ public_key: vapid.publicKey, private_key: vapid.privateKey }]);
+  if (url.pathname === "/rest/v1/push_subscriptions") {
+    const q = url.searchParams;
+    const [col, v] = q.has("user_id") ? ["user_id", q.get("user_id")] : ["id", q.get("id")];
+    if (!v?.startsWith("eq.")) throw new Error(`unknown filter ${url.search}`);
+    const hit = world.subs.filter((r) => r[col] === v.slice(3));
+    if (method === "GET") return json(hit.map((r) => Object.fromEntries((q.get("select") ?? "").split(",").map((c) => [c, r[c]]))));
+    if (method === "PATCH") for (const r of hit) Object.assign(r, JSON.parse(String(init.body)));
+    else if (method === "DELETE") world.subs = world.subs.filter((r) => !hit.includes(r));
+    else throw new Error(`unknown method ${method}`);
+    return json(null, 204);
+  }
   throw new Error(`unknown path ${url.pathname}`);
 };
 
@@ -243,6 +273,7 @@ describe("the function, minute by minute (the real index.ts over fake tables, pr
     const signal = AbortSignal as unknown as { timeout?: (ms: number) => AbortSignal };
     if (typeof signal.timeout !== "function") signal.timeout = () => new AbortController().signal;
     world = freshWorld();
+    vapid = await generateVapidKeys();
     await import(/* @vite-ignore */ INDEX);
     if (!captured) throw new Error("the function did not start");
     handler = captured;
@@ -486,13 +517,58 @@ describe("the function, minute by minute (the real index.ts over fake tables, pr
 
   it("answers for no positions, and sends at most two mails a second", async () => {
     world.positions = [];
-    expect(await run()).toEqual({ ok: true, version: "profit-watch v3 (2026-12-24)", step_yen: 5000, positions: 0 });
+    expect(await run()).toEqual({ ok: true, version: "profit-watch v4 (2026-12-31)", step_yen: 5000, positions: 0 });
     world.positions = [0, 1, 2].map((i) => ({ id: `p${i}`, ...EUR, opened_at: `2026-12-23T0${i + 1}:00:00Z` }));
     profit(5000);
     const at = clock = T0 + 5 * MIN;
     await call();
     expect(world.mails).toHaveLength(3);
     expect(clock - at).toBeGreaterThanOrEqual(1200);
+  });
+
+  // a device that turned push on: a real P-256 key, as a browser gives it
+  const device = async (id: string, user = OWNER): Promise<Row> => {
+    const pair = (await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"])) as CryptoKeyPair;
+    const p256dh = b64u(new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey)));
+    return { id, user_id: user, endpoint: `https://web.push.apple.com/QA${id}`, p256dh, auth: b64u(crypto.getRandomValues(new Uint8Array(16))), fail_count: 0 };
+  };
+
+  it("pushes each step to the owner's devices before the mail, and notes how it went", async () => {
+    world.subs = [await device("d1"), await device("d2"), await device("other", "user-other")];
+    expect(await walk(4000, 5000, 6000, 10_000)).toEqual([[], ["5,000"], [], ["10,000"]]);
+    // two steps, two devices each; nobody else's device
+    expect(world.pushes.map((p) => p.endpoint).sort()).toEqual(["https://web.push.apple.com/QAd1", "https://web.push.apple.com/QAd1", "https://web.push.apple.com/QAd2", "https://web.push.apple.com/QAd2"]);
+    for (const p of world.pushes) {
+      expect(p.headers.get("Content-Encoding")).toBe("aes128gcm");
+      expect(p.headers.get("Urgency")).toBe("high");
+      expect(p.headers.get("Authorization")?.startsWith("vapid t=")).toBe(true);
+      expect(p.bytes).toBeGreaterThan(86 + 16);
+    }
+    // before the mail of the same step
+    const order = world.calls.filter((c) => c.includes("web.push.apple.com") || c.includes("resend"));
+    expect(order.slice(0, 3).map((c) => c.includes("resend"))).toEqual([false, false, true]);
+    expect(world.alerts.map((r) => [r.threshold_yen, r.status, r.push_result])).toEqual([[5000, "sent", "sent 2/2"], [10000, "sent", "sent 2/2"]]);
+    expect(world.subs.filter((r) => r.user_id === OWNER).every((r) => typeof r.last_success_at === "string")).toBe(true);
+  });
+
+  it("still mails when a push fails, drops a device that is gone, and leaves push_result empty with no device", async () => {
+    world.subs = [await device("gone"), await device("down"), await device("dead")];
+    world.pushAnswers = { "https://web.push.apple.com/QAgone": 410, "https://web.push.apple.com/QAdown": "throw", "https://web.push.apple.com/QAdead": 500 };
+    expect(await walk(5000)).toEqual([["5,000"]]);
+    expect(world.subs.map((r) => r.id)).toEqual(["down", "dead"]);
+    expect(world.subs.map((r) => typeof r.last_error)).toEqual(["string", "string"]);
+    expect(world.alerts.map((r) => [r.status, r.push_result])).toEqual([["sent", "sent 0/3, removed 1, failed 2"]]);
+    // the next step goes to the two left (still failing), and the mail still comes
+    expect(await walk(10_000)).toEqual([["10,000"]]);
+    expect(world.alerts[1].push_result).toBe("sent 0/2, failed 2");
+    world.pushAnswers = {};
+    expect(await walk(15_000)).toEqual([["15,000"]]);
+    expect(world.alerts[2].push_result).toBe("sent 2/2");
+    world = freshWorld();
+    seen = 0;
+    expect(await walk(5000)).toEqual([["5,000"]]);
+    expect(world.alerts[0].push_result).toBeUndefined();
+    expect(world.calls.some((c) => c.includes("vapid"))).toBe(false);
   });
 
   it("on paths at random: the mails are those of the rule written another way", async () => {
