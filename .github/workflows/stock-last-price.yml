@@ -1,0 +1,31 @@
+name: Research stock-last-price
+
+# docs/OPERATIONS.md §8.176: New York's shares after the close: is the last price the same in Yahoo's answer the price over a live
+# chart comes from and in those its bars come from (research/stock-last-price.ts)? Counts, clock times and the sizes of the
+# differences over all the shares only: no price, and no share's own result. Runs once per push of this file, or by hand.
+on:
+  push:
+    branches: [claude/app-confirmation-jvmk03]
+    paths: [".github/workflows/stock-last-price.yml"]
+  workflow_dispatch:
+    inputs:
+      times:
+        description: "When to look, in Japan, parted by commas (2027-01-01T06:05); empty: once, now"
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.6
+      - name: Look
+        env:
+          TIMES: ${{ inputs.times }}
+        run: deno run --allow-net=query1.finance.yahoo.com research/stock-last-price.ts 40 "$TIMES"
