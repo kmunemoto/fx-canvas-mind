@@ -28,10 +28,14 @@ alter table public.push_subscriptions enable row level security;
 revoke all on public.push_subscriptions from public, anon, authenticated;
 grant select (id, user_id, endpoint, user_agent, created_at, last_success_at, last_error_at) on public.push_subscriptions to authenticated;
 grant all on public.push_subscriptions to service_role;
-drop policy if exists "Users can read own push subscriptions" on public.push_subscriptions;
-create policy "Users can read own push subscriptions"
-  on public.push_subscriptions for select to authenticated
-  using ((select auth.uid()) = user_id);
+do $$
+begin
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'push_subscriptions' and policyname = 'Users can read own push subscriptions') then
+    create policy "Users can read own push subscriptions"
+      on public.push_subscriptions for select to authenticated
+      using ((select auth.uid()) = user_id);
+  end if;
+end $$;
 
 alter table public.profit_watch_alerts add column if not exists push_result text;
 comment on column public.profit_watch_alerts.push_result is
