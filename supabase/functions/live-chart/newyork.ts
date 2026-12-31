@@ -23,12 +23,15 @@ const DAY = 24 * HOUR;
 // sign that all of the bar's are in (what Yahoo corrects some fifteen minutes later: docs §8.176).
 // Where nothing has been traded since there is none, and it is over so long after
 const WAIT_MS = MIN;
-// ... but the day's last bar ends with the closing auction's price, which comes later: it was in the
-// answers of eight of ten shares some forty-five seconds after the close, and of all ten after five
-// minutes (2026-12-30)
-const CLOSING_MS = 5 * MIN;
-// A bar's own row was there a minute after the bar began for nine shares of ten (2026-12-30): a point
-// that has stood alone for longer than this is taken for all there is of the bar
+// ... but the day's last bar ends with the closing auction's price, which comes later: a last price stamped
+// at the close or after was in the answers of twenty-six shares of thirty-nine a minute after the close, and
+// of the other thirteen between the tenth minute and the twentieth (2026-12-31; one's fifteen minutes after)
+const CLOSING_MS = 21 * MIN;
+// ... and is asked for so many minutes after the close by a bar that goes on till later (an hour's, a day's);
+// by the others each minute
+const LOOKS = [1, 5, 16, 21];
+// A bar's own row was there a minute after the bar began for two bars of three, after two minutes for all
+// but one of thirty (2026-12-31): a point that has stood alone for longer than this is all there is of it
 const ROW_MS = 3 * MIN;
 // In its first seconds a bar is little more than its point. Later the point has neither its open nor its
 // high and low, and the bar the chart has made of the prices is the better one: it is left out then
@@ -58,7 +61,7 @@ export const upTo = (bars: StockCandle[], price: number | undefined): boolean =>
   price === undefined || bars.length === 0 || Math.abs(bars[bars.length - 1].close - Math.fround(price)) < 0.006;
 // The next look for the closing price after `nowMs`
 const closingLook = (day: Day | null, nowMs: number): number | null =>
-  day === null ? null : [day[1] + MIN, day[1] + CLOSING_MS].find((x) => x > nowMs) ?? null;
+  day === null ? null : LOOKS.map((m) => day[1] + m * MIN).find((x) => x > nowMs) ?? null;
 
 // In the first minute after the close an answer may have the closing price's own row before the day's last
 // bar has one: joined to the bar before that (stocks.ts) it would be that one's price. Left out of it then
@@ -106,14 +109,18 @@ export const newYorkBars = (bars: StockCandle[], interval: string, nowMs: number
     const point = newest && (at > open || (c.volume === 0 && c.high === c.low));
     // (the day's last hour ends at half past four, and has its last price at four)
     const last = day !== null && open < day[1] && day[1] < end ? day[1] : end;
-    const none = last + (last === day?.[1] ? CLOSING_MS : WAIT_MS);
+    const closing = last === day?.[1];
+    const none = last + (closing ? CLOSING_MS : WAIT_MS);
     if (point && i > 0) {
       const begun = readMs < open + BEGUN_MS && (barOpenMs(prev.datetime) === open - step || open === day?.[0]);
       if (!begun && readMs < Math.min(at + ROW_MS, end + WAIT_MS)) return;
     }
     const bar = point ? { datetime: stamp(open), open: c.open, high: c.high, low: c.low, close: c.close } : c;
+    // (a price from the close on may not be the auction's yet in the first seconds: it was another one in two
+    // shares of nine four seconds after the close, in one of twenty-six from the first minute on)
+    const came = !point && priced !== null && last <= priced && (!closing || last + WAIT_MS <= readMs);
     // (a newer bar has a price: nothing more of this one is to come)
-    if (end <= nowMs && (!newest || none <= readMs || (!point && priced !== null && last <= priced))) closed.push(bar);
+    if (end <= nowMs && (!newest || none <= readMs || came)) closed.push(bar);
     // else it stopped forming while Yahoo gave no newer answer: left out till it does (#146)
     else if (open <= nowMs && (nowMs < end || (last <= readMs && nowMs < none))) {
       forming = bar;
