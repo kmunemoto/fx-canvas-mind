@@ -18,6 +18,12 @@
 //
 // 呼び方: pg_cron が毎分 {"mode":"watch"} で、x-sweep-token 付きで呼ぶ。
 // {"mode":"check"} は計算だけしてメールも記録もしない（確かめ用）。
+//
+// v4（2026-12-31 のオーナーの依頼: 「duetからmuseみたいな感じでプッシュ通知ほしい、利益の通知」→「作って」）:
+// メールと同じ段で、アプリでプッシュ通知を「受け取る」にした端末（public.push_subscriptions）にも送る。
+// 段を取れたらプッシュを先に送り、そのあとメール。プッシュの失敗はメールを止めない（結果は push_result に書くだけ）。
+// もう使えない購読（404・410）は消す。メールが送れず次の回にやり直すときは、プッシュももう一度届くことがある。
+import { type PushResult, type PushSubscriptionKeys, sendWebPush, type VapidKeys } from "../_shared/web-push.ts";
 import {
   isRecord,
   type Json,
@@ -31,11 +37,13 @@ import {
   renderProfitMail,
   STEP_YEN,
   stepOf,
+  yen,
 } from "./logic.ts";
 
 const RESEND_URL = "https://api.resend.com/emails";
 const DEFAULT_FROM = "Sextant <alerts@fx-tactical.jp>";
-const FUNCTION_VERSION = "profit-watch v3 (2026-12-24)";
+const FUNCTION_VERSION = "profit-watch v4 (2026-12-31)";
+const PUSH_SUBJECT = "mailto:alerts@fx-tactical.jp";
 // Resend は 1 秒に 2 回まで
 const SEND_GAP_MS = 600;
 
@@ -187,6 +195,67 @@ const watch = async (supabaseUrl: string, serviceRoleKey: string, dryRun: boolea
     return email;
   };
 
+  // プッシュ。鍵と購読は、この回のうちは 1 度だけ読む
+  let vapid: VapidKeys | null | undefined;
+  const vapidKeys = async (): Promise<VapidKeys | null> => {
+    if (vapid !== undefined) return vapid;
+    const r = await rest("rpc/get_web_push_vapid_keys", { method: "POST", body: "{}" }).catch(() => null);
+    const rows = r?.ok ? await r.json().catch(() => null) : null;
+    const k = Array.isArray(rows) && isRecord(rows[0]) ? rows[0] : null;
+    vapid = k && typeof k.public_key === "string" && typeof k.private_key === "string"
+      ? { publicKey: k.public_key, privateKey: k.private_key }
+      : null;
+    return vapid;
+  };
+  type Sub = PushSubscriptionKeys & { id: string };
+  const subsCache = new Map<string, Sub[] | "failed">();
+  const subsOf = async (userId: string): Promise<Sub[] | "failed"> => {
+    const had = subsCache.get(userId);
+    if (had !== undefined) return had;
+    const r = await rest(`push_subscriptions?select=id,endpoint,p256dh,auth&user_id=eq.${encodeURIComponent(userId)}`).catch(() => null);
+    const rows = r?.ok ? await r.json().catch(() => null) : null;
+    const subs: Sub[] | "failed" = Array.isArray(rows)
+      ? rows.filter(isRecord).map((x) => ({ id: String(x.id), endpoint: String(x.endpoint), p256dh: String(x.p256dh), auth: String(x.auth) }))
+      : "failed";
+    subsCache.set(userId, subs);
+    return subs;
+  };
+  /** この人の端末すべてに送る。答えは push_result に書く短い文（購読が無ければ null） */
+  const pushToUser = async (userId: string, payload: Json): Promise<string | null> => {
+    const subs = await subsOf(userId);
+    if (subs === "failed") return "read_failed";
+    if (subs.length === 0) return null;
+    const keys = await vapidKeys();
+    if (!keys) return "no_keys";
+    const results: PushResult[] = await Promise.all(subs.map((s) =>
+      sendWebPush(s, payload, keys, { subject: PUSH_SUBJECT, ttlSec: 3600, urgency: "high" })
+        .catch((err): PushResult => ({ ok: false, status: 0, gone: false, error: String(err).slice(0, 200) }))
+    ));
+    let ok = 0, gone = 0, failed = 0;
+    await Promise.all(results.map(async (res, i) => {
+      const s = subs[i];
+      const at = new Date().toISOString();
+      let r: Response | null;
+      if (res.ok) {
+        ok++;
+        r = await rest(`push_subscriptions?id=eq.${s.id}`, { method: "PATCH", body: JSON.stringify({ last_success_at: at, fail_count: 0 }) }).catch(() => null);
+      } else if (res.gone) {
+        gone++;
+        r = await rest(`push_subscriptions?id=eq.${s.id}`, { method: "DELETE" }).catch(() => null);
+      } else {
+        failed++;
+        r = await rest(`push_subscriptions?id=eq.${s.id}`, {
+          method: "PATCH",
+          body: JSON.stringify({ last_error: res.error ?? String(res.status), last_error_at: at }),
+        }).catch(() => null);
+      }
+      await r?.body?.cancel();
+    }));
+    // 消した購読は、この回のうちは使わない
+    if (gone > 0) subsCache.set(userId, subs.filter((_, i) => !(results[i] as { gone?: boolean }).gone));
+    return `sent ${ok}/${subs.length}${gone ? `, removed ${gone}` : ""}${failed ? `, failed ${failed}` : ""}`;
+  };
+
   let lastSend = 0;
   // 1 つのポジションの、この回の仕事。結果は row に書く
   const step = async (e: (typeof evaluated)[number], row: Json): Promise<void> => {
@@ -268,6 +337,22 @@ const watch = async (supabaseUrl: string, serviceRoleKey: string, dryRun: boolea
       await patch({ status: "failed", rearmed_at: nowIso, error: "claim_failed" }).catch(() => {});
       await reopen();
       return;
+    }
+    // プッシュはメールより先。つまずいても、メールは続ける
+    try {
+      const pushed = await pushToUser(String(p.user_id), {
+        title: mail.subject.replace(/^【(.+?)】/, "$1: "),
+        body: `含み益 ${yen(pnl)}・今の値段 ${price}`,
+        url: "/",
+        tag: `profit-${key}`,
+      });
+      if (pushed !== null) {
+        row.push = pushed;
+        await patch({ push_result: pushed.slice(0, 200) }).catch(() => {});
+      }
+    } catch (err) {
+      row.push = "error";
+      await patch({ push_result: `error ${String(err).slice(0, 180)}` }).catch(() => {});
     }
     if (!resendKey || !to) {
       await patch({ status: "skipped", error: !resendKey ? "no_resend_key" : "no_email" });

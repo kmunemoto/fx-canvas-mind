@@ -74,3 +74,8 @@ verify_jwt = false
 # 自動で出す一覧には入れていない。deploy-functions.yml を、名前（fill-ingest）を指して動かして出す。
 [functions.fill-ingest]
 verify_jwt = false
+
+# 2026-12-31: プッシュ通知の購読（設定画面の「この端末で通知を受け取る」）。ログインした本人を、関数の中で確かめる。
+# 自動で出す一覧には入れていない。deploy-functions.yml を、名前（web-push）を指して動かして出す。
+[functions.web-push]
+verify_jwt = false
