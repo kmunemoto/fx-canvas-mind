@@ -8,7 +8,8 @@
 // - 鍵: VAPID の鍵の組は、DB の Vault にだけ置く（get_web_push_vapid_keys / init_web_push_vapid_keys）。
 //   repo にも、環境変数にも置かない。初めて要るときに web-push 関数がここで作って Vault に入れる。
 //
-// Deno-free（Web Crypto だけ）: src/test/web-push.test.ts が、別の実装（http_ece）で復号して確かめる。
+// Deno-free（Web Crypto だけ）。暗号化は、作った時（2026-12-31）に別の実装（http_ece）で復号して確かめた（この repo の外）。
+// 送り方とメールとの順番は src/test/profit-watch.test.ts が確かめる。
 
 export type PushSubscriptionKeys = { endpoint: string; p256dh: string; auth: string };
 export type VapidKeys = { publicKey: string; privateKey: string }; // どちらも base64url（公開鍵は 65 バイトの非圧縮点、秘密鍵は 32 バイトの d）
