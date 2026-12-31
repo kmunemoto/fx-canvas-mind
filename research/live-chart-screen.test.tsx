@@ -14,13 +14,13 @@ import { createRoot } from "react-dom/client";
 import { it, vi } from "vitest";
 import type { NumericCandle } from "@/lib/types";
 
-interface Shown { candles: NumericCandle[]; unjudged: number }
+interface Shown { candles: NumericCandle[]; unjudged: number; sar?: number; rsi?: number }
 const here = vi.hoisted(() => ({ shown: new Map<string, unknown>(), opening: "", chart: null as unknown }));
 vi.mock("@/components/PriceChart", async () => {
   const { createContext, useContext } = await import("react");
   here.chart ??= createContext("");
-  const PriceChart = (p: { candles: NumericCandle[]; unjudged?: number }) => {
-    here.shown.set(useContext(here.chart as Context<string>), { candles: p.candles, unjudged: p.unjudged ?? 0 });
+  const PriceChart = (p: { candles: NumericCandle[]; unjudged?: number; sar?: unknown[]; rsi?: unknown[] }) => {
+    here.shown.set(useContext(here.chart as Context<string>), { candles: p.candles, unjudged: p.unjudged ?? 0, sar: p.sar?.length, rsi: p.rsi?.length });
     return null;
   };
   return { default: PriceChart };
@@ -33,7 +33,7 @@ vi.mock("@/lib/chartPrefs", async (original) => {
   const kept = new Map<string, unknown>();
   const of = (key: string) => {
     const [pair, interval] = key.split(" ");
-    if (!kept.has(key)) kept.set(key, { ...real.CHART_PREFS_DEFAULTS, live: { pair, interval, view: "gainz" }, overlays: { ...real.CHART_PREFS_DEFAULTS.overlays, dev25: false } });
+    if (!kept.has(key)) kept.set(key, { ...real.CHART_PREFS_DEFAULTS, live: { pair, interval, view: "both" }, overlays: { ...real.CHART_PREFS_DEFAULTS.overlays, dev25: false } });
     return kept.get(key);
   };
   const useChartPrefs = () => of(useContext(here.chart as Context<string>));
@@ -198,11 +198,16 @@ const look = (c: Track, secs: number) => {
   const said = /(\d\d):(\d\d)/.exec(next ?? "");
   if (next !== null && !said && !/\d/.test(next)) note("next", `${c.iv}: waiting for prices`, secs);
   if (next !== null && /\d/.test(next)) note("next", `${c.iv}: a time`, secs); // (on a holiday there should be none)
+  // (while it trades there should be one, but for the seconds between a bar's end and the next price asked for)
+  if (!jp && next === null && s && local(now).min >= OPEN && local(now).min < CLOSE) note("next", `${c.iv}: none in the market's hours`, secs);
   if (said && c.iv !== "1week" && c.iv !== "1day") {
     let at = Math.floor((now + 9 * HOUR) / DAY) * DAY - 9 * HOUR + Number(said[1]) * HOUR + Number(said[2]) * MIN;
     if (at < now - 12 * HOUR) at += DAY;
-    const oldest = s?.candles[s.candles.length - s.unjudged];
-    if (oldest) c.named.set(slotOf(msOf(oldest.datetime), IVS[c.iv]![0]), at);
+    // (Tokyo's is the end of the first bar not over yet, New York's of the newest one while its time lasts: after that
+    // of the bar of now, which is not on the chart till it has traded)
+    const own = s && s.unjudged > 0 ? s.candles[s.candles.length - (jp ? s.unjudged : 1)] : undefined;
+    const slot = own && slotOf(msOf(own.datetime), IVS[c.iv]![0]);
+    if (slot !== undefined && (jp || now < slot + IVS[c.iv]![0] * MIN)) c.named.set(slot, at);
     if (at < now - 2_000) note("next", `${c.iv}: a time gone by`, secs);
   }
   if (!s || s.candles.length === 0) { if (now - c.opened > 20_000) note("screen", `no candles (${c.iv})`, secs); return; }
@@ -225,6 +230,9 @@ const look = (c: Track, secs: number) => {
     if (l.min < OPEN || l.min >= CLOSE) note("bars", `${c.iv}: outside the hours, ${nameOf(i, n)}`, secs);
   });
   if (step && new Set(s.candles.map((k) => slotOf(msOf(k.datetime), step))).size < n) note("bars", `${c.iv}: two bars of one time`, secs);
+  // (PriceChart draws the SAR, and the RSI, only where their list is as long as the candles')
+  if (s.sar !== undefined && s.sar !== n) note("bars", `${c.iv}: no SAR drawn`, secs);
+  if (s.rsi !== undefined && s.rsi !== n) note("bars", `${c.iv}: no RSI drawn`, secs);
   if (s === c.last) return;
   c.last = s;
   const there = new Set<number>();

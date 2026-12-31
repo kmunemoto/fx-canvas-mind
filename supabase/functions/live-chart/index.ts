@@ -113,6 +113,7 @@ import { keepableKlines, klineFileEnded, klineFileKey, klineFileOf } from "../si
 import { dev25Read, isDev25Chart, type Dev25Read } from "../_shared/dev25.ts";
 import { joinClosing, pricedOf } from "./closing.ts";
 import { newestWhole, yahooDays, yahooDaysUrl } from "./days.ts";
+import { beforeClosing, type Day, dayOf, LATE_MS, newYorkBars, newYorkRead, upTo } from "./newyork.ts";
 import { isSpan, spansOf } from "./spans.ts";
 import { isTokyo, tokyoBars, tokyoRead } from "./tokyo.ts";
 import {
@@ -173,7 +174,10 @@ import {
 // (spans.ts): asked for its weeks, Yahoo had answered months or quarters. The newest
 // day is made whole (days.ts, v22) for a share of New York too: from about 20:00 to
 // 21:30 there Yahoo's row of it has no close (2026-12-29, each of 38 shares).
-const FUNCTION_VERSION = "live-chart-v24-2026-12-31";
+// v25 (docs §8.178): a New York share's bars to an hour have their timeframe's own times, are over
+// once a price from after them is in the answer's bars (the day's last one: the closing auction's),
+// and the read says when to ask again (newyork.ts)
+const FUNCTION_VERSION = "live-chart-v25-draft-2026-12-31";
 // v3: Twelve Data fetches this instance may make in a minute for the
 // fallback, so a person flipping through every pair and timeframe cannot
 // spend the analysis's shared eight-a-minute key. #146: five — gold's
@@ -276,8 +280,8 @@ const STOCK_QUOTE_TTL_MS = 4_000;
 const STOCK_SEARCH_TTL_MS = 10 * 60_000;
 // (`dev25`: worked out as the bars were read, for the chart that has it; null
 // where it could not be)
-// (`priced`: the time of the answer's last price, for a Tokyo share alone: tokyo.ts)
-interface StockRead { bars: StockCandle[]; dev25?: Dev25Read | null; priced?: number | null }
+// (`priced`: the time of the answer's last price; `day`: the trading day it names: tokyo.ts, newyork.ts)
+interface StockRead { bars: StockCandle[]; dev25?: Dev25Read | null; priced: number | null; day: Day | null }
 const stockCache = new Map<string, StockRead & { at: number }>();
 const stockQuoteCache = new Map<string, { at: number; quote: StockQuote | null }>();
 const stockSearchCache = new Map<string, { at: number; hits: StockHit[] }>();
@@ -592,6 +596,14 @@ Deno.serve(async (req: Request) => {
     // this instance read (as of when they were read: one forming then is
     // left out once its time is up, closedBy), else none. `long`: every day from
     // 2000 on, for a Tokyo share's daily chart, and for a share's weeks and months
+    // (a share's bars are over, and asked for, on a whole minute, a New York one's at once: an answer from
+    // before it would leave the one just over out, one from its first seconds may lack its last prices, and
+    // once it is time to ask for these again, none from before that will do)
+    const stockStale = (symbol: string, interval: string, at: number): boolean => {
+      const minute = Math.floor(nowMs / 60_000) * 60_000;
+      if (isTokyo(symbol)) return interval !== "1day" && at < minute;
+      return at < minute + [LATE_MS, 4_000, 0].find((x) => nowMs >= minute + x)!;
+    };
     const stockBars = async (symbol: string, interval: string, long = isDev25Chart(symbol, interval)): Promise<(StockRead & { fetchedAt: string }) | null> => {
       if (isSpan(interval)) {
         const days = await stockBars(symbol, "1day", true);
@@ -600,11 +612,8 @@ Deno.serve(async (req: Request) => {
       const tokyoDays = isDev25Chart(symbol, interval);
       const key = `${symbol}|${interval}${long && !tokyoDays ? "|long" : ""}`;
       const hit = stockCache.get(key);
-      const kept = hit ? { bars: hit.bars, dev25: hit.dev25, priced: hit.priced, fetchedAt: new Date(hit.at).toISOString() } : null;
-      // (a Tokyo share's bars are over, and asked for, on a whole minute: an answer
-      // from before it would leave the one just over out)
-      const stale = hit?.priced !== undefined && interval !== "1day" && Math.floor(nowMs / 60_000) > Math.floor(hit.at / 60_000);
-      if (hit && nowMs - hit.at <= STOCK_TTL_MS && !stale) return kept;
+      const kept = hit ? { bars: hit.bars, dev25: hit.dev25, priced: hit.priced, day: hit.day, fetchedAt: new Date(hit.at).toISOString() } : null;
+      if (hit && nowMs - hit.at <= STOCK_TTL_MS && !stockStale(symbol, interval, hit.at)) return kept;
       // v22: the 25-day-average method on the days of an answer. An error there
       // leaves the chart as it is, without it.
       const dev25Of = (days: ReturnType<typeof yahooDays>, cut: boolean): Dev25Read | null => {
@@ -617,10 +626,9 @@ Deno.serve(async (req: Request) => {
       };
       const keep = (got: StockChart, body: unknown, dev25?: Dev25Read | null) => {
         const tokyo = isTokyo(symbol);
-        const read: StockRead = {
-          bars: interval === "1day" ? got.bars : joinClosing(got.bars, tokyo),
-          dev25, priced: tokyo ? pricedOf(body) : undefined,
-        };
+        const bars = interval === "1day" ? got.bars : joinClosing(got.bars, tokyo);
+        // (New York's may name the closing price before their bars have it: as good as none then)
+        const read: StockRead = { bars, dev25, priced: tokyo || upTo(bars, got.quote?.price) ? pricedOf(body) : null, day: dayOf(body) };
         if (stockCache.size > CACHE_KEYS) stockCache.clear();
         stockCache.set(key, { at: nowMs, ...read });
         if (got.quote) stockQuoteCache.set(symbol, { at: nowMs, quote: got.quote });
@@ -660,7 +668,7 @@ Deno.serve(async (req: Request) => {
       try {
         const r = await fetch(yahooChartUrl(symbol, interval), { headers: YAHOO_HEADERS, signal: AbortSignal.timeout(10_000) });
         const answer = r.ok ? await r.json().catch(() => null) : null;
-        const body = interval === "1day" ? await withNewest(answer) : answer;
+        const body = interval === "1day" ? await withNewest(answer) : isTokyo(symbol) ? answer : beforeClosing(answer, interval, nowMs);
         const got = parseYahooChart(symbol, body, interval, nowMs);
         if (!r.ok) {
           console.error("yahoo bars failed:", symbol, interval, r.status);
@@ -673,10 +681,12 @@ Deno.serve(async (req: Request) => {
         return kept;
       }
     };
-    // a share's bars that are over: by the clock, or a Tokyo one's once its prices are in
-    const closedStock = (got: StockRead & { fetchedAt: string }, interval: string, bars: StockCandle[] = got.bars): Candle[] =>
-      got.priced !== undefined
+    // a share's bars that are over: its prices are in (a New York one's days, weeks and months: by the clock)
+    const closedStock = (symbol: string, got: StockRead & { fetchedAt: string }, interval: string, bars: StockCandle[] = got.bars): Candle[] =>
+      isTokyo(symbol)
         ? tokyoBars(bars, interval, nowMs, Date.parse(got.fetchedAt), got.priced).closed
+        : LIVE_STEP_MS[interval] < 86_400_000
+        ? newYorkBars(bars, interval, nowMs, Date.parse(got.fetchedAt), got.priced, got.day).closed
         : closedOf(bars, interval, nowMs, got.fetchedAt);
     // #389: a share's price now (kept STOCK_QUOTE_TTL_MS), as a tick: no bid
     // and ask from Yahoo, so both are the price
@@ -812,11 +822,13 @@ Deno.serve(async (req: Request) => {
       const key = `${pair}|${interval}`;
       const hit = barsCache.get(key);
       if (hit && nowMs - hit.at <= BARS_TTL_MS) {
-        // a cached read whose forming bar has since closed is stale (a Tokyo
-        // share's: one past the time it says to ask again)
+        // a cached read whose forming bar has since closed is stale (a
+        // share's: one past the time it says to ask again; a New York
+        // one's also once a new minute has begun: stockStale)
         const was = (hit.body as { read?: { next_close?: string | null; ask_at?: string } }).read;
         const next = was?.ask_at ?? was?.next_close;
-        if (!next || Date.parse(next) > nowMs) return json(hit.body);
+        const old = isStockSymbol(pair) && !isTokyo(pair) && stockStale(pair, interval, hit.at);
+        if (!old && (!next || Date.parse(next) > nowMs)) return json(hit.body);
       }
       // #389: a share, from Yahoo — the newest TWELVE_CHART_BARS of them, as
       // the pairs read as gold is (no reopening said: the FX week's is not a
@@ -826,9 +838,9 @@ Deno.serve(async (req: Request) => {
         if (!got) return json({ ok: false, error: "feed_unavailable", reopens: null, version: FUNCTION_VERSION }, 502);
         const bars = got.bars.length > TWELVE_CHART_BARS ? got.bars.slice(-TWELVE_CHART_BARS) : got.bars;
         const from: ReadSource = { source: "yahoo", feed: "stock", fetchedAt: got.fetchedAt };
-        const read = got.priced !== undefined
+        const read = isTokyo(pair)
           ? tokyoRead(pair, interval, tokyoBars(bars, interval, nowMs, Date.parse(got.fetchedAt), got.priced), nowMs, from)
-          : fallbackRead(pair, interval, bars, nowMs, from);
+          : newYorkRead(pair, interval, bars, nowMs, Date.parse(got.fetchedAt), got.priced, got.day, from);
         const out = { ok: true, version: FUNCTION_VERSION, reopens: null, read: got.dev25 ? { ...read, dev25: got.dev25 } : read };
         if (barsCache.size > CACHE_KEYS) barsCache.clear();
         barsCache.set(key, { at: nowMs, body: out });
@@ -887,7 +899,7 @@ Deno.serve(async (req: Request) => {
         if (!got) return json({ ok: false, error: "feed_unavailable", reopens: null, version: FUNCTION_VERSION }, 502);
         const depth = deep ? GOLD_BARS : TWELVE_CHART_BARS;
         const bars = got.bars.length > depth ? got.bars.slice(-depth) : got.bars;
-        return json({ ok: true, version: FUNCTION_VERSION, history: historyOfBars(pair, interval, closedStock(got, interval, bars), nowMs), complete: true });
+        return json({ ok: true, version: FUNCTION_VERSION, history: historyOfBars(pair, interval, closedStock(pair, got, interval, bars), nowMs), complete: true });
       }
       // #127: gold's history is the bars it already reads; #154: so is each
       // pair's read as gold is. #176: TWELVE_CHART_BARS of them, as before;
@@ -933,7 +945,7 @@ Deno.serve(async (req: Request) => {
       if (isStockSymbol(pair)) {
         const out = await Promise.all(dowTfsFor(pair).map(async (tf) => {
           const got = await stockBars(pair, tf);
-          const closed = got ? closedStock(got, tf) : null;
+          const closed = got ? closedStock(pair, got, tf) : null;
           return closed && closed.length > 0 ? dowOf(pair, tf, closed) : { tf, error: "unavailable" };
         }));
         return json({ ok: true, version: FUNCTION_VERSION, at: new Date(nowMs).toISOString(), dow: out });

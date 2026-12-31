@@ -261,15 +261,26 @@ describe("#113 the client side", () => {
     const made = tickLive({ candles: c, formingOpen: open }, 150.4, open + M15 + 2_000, M15);
     // a read with the new bar forming: it is the chart
     const fresh = [...c, { datetime: "2026-09-25 10:30:00", open: 150.41, high: 150.45, low: 150.39, close: 150.42 }];
-    expect(withRead(fresh, open + M15, made)).toEqual({ candles: fresh, formingOpen: open + M15 });
+    const endOf = (o: number) => o + M15;
+    expect(withRead(fresh, open + M15, made, endOf)).toEqual({ candles: fresh, formingOpen: open + M15 });
     // a read that could not be refreshed (the same bars, nothing forming):
     // the bar the prices started stays
-    const stale = withRead(c, null, made);
+    const stale = withRead(c, null, made, endOf);
     expect(stale.candles).toHaveLength(3);
     expect(stale.candles[2]).toBe(made.candles[2]);
     expect(stale.formingOpen).toBe(open + M15);
+    // (docs §8.178: and every one of them, where there are more: a New York share's bar may be over before its row is there)
+    const more = tickLive(made, 150.5, open + 2 * M15 + 2_000, M15);
+    expect(withRead(c, null, more, endOf)).toEqual({ candles: [...c, ...more.candles.slice(2)], formingOpen: open + 2 * M15 });
     // no earlier state: the read alone
-    expect(withRead(c, open, null)).toEqual({ candles: c, formingOpen: open });
+    expect(withRead(c, open, null, endOf)).toEqual({ candles: c, formingOpen: open });
+    // docs §8.178: nor one that begins while the read's newest lasts (the same bar, by its first price's time)
+    const named = { candles: [...c, { ...fresh[2], datetime: "2026-09-25 10:30:03" }], formingOpen: open + M15 + 3_000 };
+    expect(withRead(fresh, null, named, endOf)).toEqual({ candles: fresh, formingOpen: null });
+    // (nor another feed's, read while GMO could not be: Twelve Data's day of 00:00 is GMO's of 21:00 the evening before)
+    const days = ["2026-12-28 21:00:00", "2026-12-29 21:00:00"].map((datetime) => ({ ...c[0], datetime }));
+    const after = (datetime: string) => withRead(days, null, { candles: [...days, { ...c[0], datetime }], formingOpen: null }, (o) => o + 96 * M15).candles.length;
+    expect(["2026-12-30 00:00:00", "2026-12-30 21:00:00"].map(after)).toEqual([2, 3]);
   });
 });
 
@@ -715,12 +726,17 @@ describe("#113 the live chart card", () => {
     const jst = (ms: number) => new Date(ms + 9 * 3_600_000).toISOString().slice(11, 16);
     render(<LiveChart defaultInterval="1min" loadBars={loadBars} loadTicks={loadTicks} />);
     await waitFor(() => expect(screen.getByTestId("live-next-close").textContent).toContain(jst(formingAt + M1)));
+    fireEvent.click(screen.getByTestId("live-view-both"));
+    const lines = () => ["chart-rsi", "chart-sar", "chart-cloud"].filter((id) => screen.queryByTestId(id) !== null);
+    expect(lines()).toHaveLength(3);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(formingAt + M1 - Date.now() + 6_000);
     });
     // the next read was asked for and has not answered: the chart is on the next bar anyway
     expect(loadBars.mock.calls.length).toBeGreaterThanOrEqual(2);
     await waitFor(() => expect(screen.getByTestId("live-next-close").textContent).toContain(jst(formingAt + 2 * M1)));
+    // docs §8.178: and it goes without an RSI and a SAR: those of the bars before it are drawn on
+    expect(lines()).toHaveLength(3);
   });
 
   it("does not ask every few seconds when no bar is forming (the market is shut)", async () => {

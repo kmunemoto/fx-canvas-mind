@@ -426,9 +426,13 @@ describe("the function's answers (live-chart)", () => {
     }
   });
 
-  it("a share of another market is read by the clock, as before, and says no such time", async () => {
-    const [{ read }] = await ask("10:05", [{ action: "bars", pair: "AAPL", interval: "1h" }]);
-    expect(read.now.datetime).toBe(hour("09:00"));
+  it("a share of another market, whose prices come at once: its bars are over at their end, and it says no such time", async () => {
+    // (New York's day is fourteen and a half hours after Tokyo's; its bars: newyork-bars.test.tsx)
+    const later = 870 * MIN;
+    vi.setSystemTime(at("10:05") + later);
+    const { post } = await functionWith({ ...USUAL, late: 2, later });
+    const { read } = await (await post({ action: "bars", pair: "AAPL", interval: "1h" })).json();
+    expect(read).toMatchObject({ now: { datetime: stamp(at("09:00") + later) }, forming_open: new Date(at("10:00") + later).toISOString(), next_close: new Date(at("11:00") + later).toISOString() });
     expect("ask_at" in read).toBe(false);
   });
 
@@ -576,7 +580,7 @@ describe("the live chart of a Tokyo share, the function and the screen together"
     expect(await said("16:09", "16:10")).toBeNull();
     thin = null;
     // a share of another market: when its time is up
-    expect(await said("10:04", "10:05", "AAPL")).toBe("次の足の確定 11:00（あと 55:00）");
+    expect(await said("23:34", "23:35", "AAPL", "1h", { ...USUAL, late: 2, later: 870 * MIN })).toBe("次の足の確定 00:30（あと 55:00）");
   });
 
   it("back on the screen before that time, the bars are not asked for", async () => {
