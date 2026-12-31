@@ -1,4 +1,4 @@
-// v25 (docs §8.178): a New York share's bars on the charts of an hour and less, by the clock.
+// v25 (docs §8.179): a New York share's bars on the charts of an hour and less, by the clock.
 // Yahoo's answer has a bar's own row (15:30:00) only some time after the bar began; till then a
 // point at the last price stands for it, stamped with that price's time (15:30:03; docs §8.168).
 // Taken for the bar as it came, it was another one to an open chart than the row that followed:

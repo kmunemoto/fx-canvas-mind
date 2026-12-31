@@ -174,7 +174,7 @@ import {
 // (spans.ts): asked for its weeks, Yahoo had answered months or quarters. The newest
 // day is made whole (days.ts, v22) for a share of New York too: from about 20:00 to
 // 21:30 there Yahoo's row of it has no close (2026-12-29, each of 38 shares).
-// v25 (docs §8.178): a New York share's bars to an hour have their timeframe's own times, are over
+// v25 (docs §8.179): a New York share's bars to an hour have their timeframe's own times, are over
 // once a price from after them is in the answer's bars (the day's last one: the closing auction's),
 // and the read says when to ask again (newyork.ts)
 const FUNCTION_VERSION = "live-chart-v25-draft-2026-12-31";

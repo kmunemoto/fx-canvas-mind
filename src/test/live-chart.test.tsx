@@ -269,12 +269,12 @@ describe("#113 the client side", () => {
     expect(stale.candles).toHaveLength(3);
     expect(stale.candles[2]).toBe(made.candles[2]);
     expect(stale.formingOpen).toBe(open + M15);
-    // (docs §8.178: and every one of them, where there are more: a New York share's bar may be over before its row is there)
+    // (docs §8.179: and every one of them, where there are more: a New York share's bar may be over before its row is there)
     const more = tickLive(made, 150.5, open + 2 * M15 + 2_000, M15);
     expect(withRead(c, null, more, endOf)).toEqual({ candles: [...c, ...more.candles.slice(2)], formingOpen: open + 2 * M15 });
     // no earlier state: the read alone
     expect(withRead(c, open, null, endOf)).toEqual({ candles: c, formingOpen: open });
-    // docs §8.178: nor one that begins while the read's newest lasts (the same bar, by its first price's time)
+    // docs §8.179: nor one that begins while the read's newest lasts (the same bar, by its first price's time)
     const named = { candles: [...c, { ...fresh[2], datetime: "2026-09-25 10:30:03" }], formingOpen: open + M15 + 3_000 };
     expect(withRead(fresh, null, named, endOf)).toEqual({ candles: fresh, formingOpen: null });
     // (nor another feed's, read while GMO could not be: Twelve Data's day of 00:00 is GMO's of 21:00 the evening before)
@@ -735,7 +735,7 @@ describe("#113 the live chart card", () => {
     // the next read was asked for and has not answered: the chart is on the next bar anyway
     expect(loadBars.mock.calls.length).toBeGreaterThanOrEqual(2);
     await waitFor(() => expect(screen.getByTestId("live-next-close").textContent).toContain(jst(formingAt + 2 * M1)));
-    // docs §8.178: and it goes without an RSI and a SAR: those of the bars before it are drawn on
+    // docs §8.179: and it goes without an RSI and a SAR: those of the bars before it are drawn on
     expect(lines()).toHaveLength(3);
   });
 

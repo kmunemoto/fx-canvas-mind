@@ -1,4 +1,4 @@
-// docs §8.178: a New York share's bars on the live chart. Yahoo gives a bar its own row only some time after the bar
+// docs §8.179: a New York share's bars on the live chart. Yahoo gives a bar its own row only some time after the bar
 // began; till then a point at the last price stands for it, by that price's own time, and a chart left open kept that one
 // beside the row. Made-up prices only.
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";

@@ -1,4 +1,4 @@
-// docs/OPERATIONS.md §8.178: a New York share's bar at its end, in Yahoo's answers, looked at second by second. Its newest bar is
+// docs/OPERATIONS.md §8.179: a New York share's bar at its end, in Yahoo's answers, looked at second by second. Its newest bar is
 // at first only a point at the last price, stamped with that price's own time (15:30:03); its own row (15:30:00) comes later.
 // live-chart takes the point for the bar, so its end, and the next read of an open chart, come that many seconds late, and the
 // next read may leave two bars of one time. To name the bar by the timeframe's own time instead one must know: how many seconds

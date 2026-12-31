@@ -311,7 +311,7 @@ const LiveChart = ({
   const dev25Shown = indicatorsAllowed && !maMode && chartPrefs.overlays.dev25 && isDev25Chart(pair, interval);
   const method = dev25Shown && read?.pair === pair && read.interval === interval ? read.dev25 : null;
   const askAt = method?.ask_at ? Date.parse(method.ask_at) : null;
-  // (docs §8.176, §8.178: a share's prices are not all in when its bar closes: the function says when to ask)
+  // (docs §8.176, §8.179: a share's prices are not all in when its bar closes: the function says when to ask)
   const barsAt = read?.askAt ?? (read?.nextClose ? Date.parse(read.nextClose) : null);
   const barsDue = barsAt === null ? null : barsAt + AFTER_CLOSE_MS;
   useEffect(() => {
@@ -718,7 +718,7 @@ const LiveChart = ({
     return { candles: all.candles.filter((c) => c.datetime.slice(0, 10) !== refused), formingOpen: all.formingOpen === Date.parse(refused) ? null : all.formingOpen };
   }, [read, live, chartKey, formingOpen, refused]);
   const candles = useMemo(() => shown?.candles ?? [], [shown]);
-  // (docs §8.178: a bar's RSI and SAR are the read's of that bar's time. One the prices began since
+  // (docs §8.179: a bar's RSI and SAR are the read's of that bar's time. One the prices began since
   // has neither yet: a place for it in the lists, without which the chart would draw none of them
   // till the next read)
   const drawn = useMemo(() => {
@@ -767,7 +767,7 @@ const LiveChart = ({
   const unjudged = tokyoBars && read && shown ? shown.candles[read.candles.length - (formingOpen !== null ? 1 : 0)] : undefined;
   const formingMs = unjudged ? parseUtcCandleTime(unjudged.datetime) : shown?.formingOpen ?? null;
   const closeMs = formingMs !== null ? endOf(formingMs) : read?.nextClose ? Date.parse(read.nextClose) : null;
-  // (§8.178: nor on a New York share's while the market is shut)
+  // (§8.179: nor on a New York share's while the market is shut)
   const idle = isStock(pair) && step < 86_400_000 && formingMs === null && closeMs !== null && (tokyo
     ? tokyoLast(closeMs) < closeMs || tokyoLast(closeMs - step) > closeMs - step || (tickMs !== null && tickMs >= tokyoLast(closeMs))
     : tick !== null && !tick.open);

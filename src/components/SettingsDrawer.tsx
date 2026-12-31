@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { useT } from "@/lib/i18n";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
 import SignalAlertSettings from "@/components/SignalAlertSettings";
+import PushNotificationSettings from "@/components/PushNotificationSettings";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/lib/supabase";
@@ -165,6 +166,8 @@ const SettingsDrawer = ({ open, onClose, settings, onSettingsChange }: Props) =>
             )}
           </div>
         </div>
+
+        {isAdmin && <PushNotificationSettings />}
 
         <SignalAlertSettings />
 
