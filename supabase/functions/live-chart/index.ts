@@ -164,7 +164,7 @@ import {
 // one before (days.ts), which that morning was another number in the 16 shares of
 // 195 that began to trade without their dividend. No such day has been seen; every
 // other answer is as it was.
-// v24 (2026-12-29, docs §8.176, §8.177): a Tokyo share's bar goes on forming until
+// v24 (2026-12-31, docs §8.176, §8.177): a Tokyo share's bar goes on forming until
 // its last price is in Yahoo's answer, a quarter of an hour after its time is up,
 // and the read says when to ask again (`read.ask_at`; tokyo.ts): called closed by
 // the clock, it stood at the price of a quarter of an hour before its end until the
@@ -173,7 +173,7 @@ import {
 // (spans.ts): asked for its weeks, Yahoo had answered months or quarters. The newest
 // day is made whole (days.ts, v22) for a share of New York too: from about 20:00 to
 // 21:30 there Yahoo's row of it has no close (2026-12-29, each of 38 shares).
-const FUNCTION_VERSION = "live-chart-v24-2026-12-29";
+const FUNCTION_VERSION = "live-chart-v24-2026-12-31";
 // v3: Twelve Data fetches this instance may make in a minute for the
 // fallback, so a person flipping through every pair and timeframe cannot
 // spend the analysis's shared eight-a-minute key. #146: five — gold's
