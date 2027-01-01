@@ -31,7 +31,7 @@ const CLOSING_MS = 21 * MIN;
 // by the others each minute
 const LOOKS = [1, 5, 16, 21];
 // A bar's own row was there a minute after the bar began for two bars of three, after two minutes for all
-// but one of thirty (2026-12-31): a point that has stood alone for longer than this is all there is of it
+// but one of twenty-five (2026-12-31): a point that has stood alone for longer than this is taken for all there is
 const ROW_MS = 3 * MIN;
 // In its first seconds a bar is little more than its point. Later the point has neither its open nor its
 // high and low, and the bar the chart has made of the prices is the better one: it is left out then
@@ -59,9 +59,12 @@ export const dayOf = (body: unknown): Day | null => {
 // (Yahoo's rows are single precision, days.ts: over 131,072 dollars a cent or more off the last price)
 export const upTo = (bars: StockCandle[], price: number | undefined): boolean =>
   price === undefined || bars.length === 0 || Math.abs(bars[bars.length - 1].close - Math.fround(price)) < 0.006;
-// The next look for the closing price after `nowMs`
-const closingLook = (day: Day | null, nowMs: number): number | null =>
-  day === null ? null : LOOKS.map((m) => day[1] + m * MIN).find((x) => x > nowMs) ?? null;
+// When to look for the closing price next, by an answer of `readMs` (one that was due since then, and Yahoo
+// gave no answer: each minute)
+const closingLook = (day: Day | null, nowMs: number, readMs: number): number | null => {
+  const look = day === null ? undefined : LOOKS.map((m) => day[1] + m * MIN).find((x) => x > readMs);
+  return look === undefined ? null : look > nowMs ? look : minute(nowMs);
+};
 
 // In the first minute after the close an answer may have the closing price's own row before the day's last
 // bar has one: joined to the bar before that (stocks.ts) it would be that one's price. Left out of it then
@@ -121,17 +124,18 @@ export const newYorkBars = (bars: StockCandle[], interval: string, nowMs: number
     const came = !point && priced !== null && last <= priced && (!closing || last + WAIT_MS <= readMs);
     // (a newer bar has a price: nothing more of this one is to come)
     if (end <= nowMs && (!newest || none <= readMs || came)) closed.push(bar);
-    // else it stopped forming while Yahoo gave no newer answer: left out till it does (#146)
-    else if (open <= nowMs && (nowMs < end || (last <= readMs && nowMs < none))) {
+    // else it forms still, or waits for its last prices. But one that was forming in an answer Yahoo has not
+    // followed by a newer one is neither: left out till it does (#146)
+    else if (open <= nowMs && (nowMs < end || last <= readMs)) {
       forming = bar;
-      const next = nowMs >= end && nowMs < end + LATE_MS ? end + LATE_MS : point || nowMs >= end ? minute(nowMs) : closingLook(day, nowMs);
+      const next = nowMs >= end && nowMs < end + LATE_MS ? end + LATE_MS : point || nowMs >= end ? minute(nowMs) : closingLook(day, nowMs, readMs);
       askAt = next !== null && (nowMs >= end || next < end) ? next : null;
     }
   });
-  if (forming === null && day !== null && day[0] <= nowMs && nowMs < day[1] + CLOSING_MS) {
-    // None forming, while it trades and for the closing price's minutes: the bar just over has no row yet,
-    // or the one that trades now has none, or the day's last one may still change (it was at a price from
-    // after the close, but not at the auction's)
+  if (forming === null && day !== null && day[0] <= nowMs && readMs < day[1] + CLOSING_MS) {
+    // None forming, while it trades and till an answer from after the closing price's minutes is in: the bar
+    // just over has no row yet, or the one that trades now has none, or the day's last one may still change
+    // (it was at a price from after the close, but not at the auction's)
     const over = nowMs < day[1] ? slot(nowMs) : day[1];
     const whole = closed.length > 0 && barEndMs(interval, barOpenMs(closed[closed.length - 1].datetime)) >= over;
     askAt = !whole && nowMs < over + LATE_MS ? over + LATE_MS : minute(nowMs);
@@ -144,7 +148,7 @@ export const newYorkBars = (bars: StockCandle[], interval: string, nowMs: number
 export const newYorkRead = (pair: string, interval: string, bars: StockCandle[], nowMs: number, readMs: number, priced: number | null, day: Day | null, from: ReadSource) => {
   if (!(LIVE_STEP_MS[interval] < DAY)) {
     const read = fallbackRead(pair, interval, bars, nowMs, from);
-    const look = closingLook(day, nowMs);
+    const look = closingLook(day, nowMs, readMs);
     return look === null || (read.next_close !== null && Date.parse(read.next_close) <= look) ? read : { ...read, ask_at: new Date(look).toISOString() };
   }
   const { closed, forming, askAt } = newYorkBars(bars, interval, nowMs, readMs, priced, day);

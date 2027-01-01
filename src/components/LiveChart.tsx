@@ -775,8 +775,10 @@ const LiveChart = ({
   // last price, or none has begun. Not on a day nothing has been traded on, a holiday)
   const past = isStock(pair) && step < 86_400_000 && moves && tickAt !== null && closeMs !== null && tickAt >= closeMs ? Math.floor((tickAt - closeMs) / step) + 1 : 0;
   const nextCloseMs = closeMs === null || idle ? null : tokyo ? tokyoOver(closeMs) : closeMs + past * step;
-  // (the bars asked for since then, and it is not over: its last price is not in yet)
-  const held = read !== null && unjudged !== undefined && nextCloseMs !== null && nextCloseMs <= Math.min(now, Date.parse(read.at));
+  // (the bars asked for since then, and it is not over: its last price is not in yet. §8.179: so it is with a New York
+  // share's after the close, till the closing price is in)
+  const waits = tokyo ? unjudged !== undefined : isStock(pair) && step < 86_400_000 && tick !== null && !tick.open;
+  const held = read !== null && waits && nextCloseMs !== null && nextCloseMs <= Math.min(now, Date.parse(read.at));
   const remain = nextCloseMs !== null ? Math.max(0, Math.round((nextCloseMs - now) / 1000)) : null;
   const hms = (sec: number) => `${Math.floor(sec / 3600)}:${String(Math.floor((sec % 3600) / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
   // #181: a week's and a month's bars close days away: the days said apart

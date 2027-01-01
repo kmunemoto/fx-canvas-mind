@@ -268,6 +268,18 @@ const moved = (a: { v: number[] }, b: { t: number; v: number[] }, row?: number[]
   const much = by < 0.0005 ? "less than 0.05%" : by < 0.002 ? "0.05 to 0.2%" : "more than 0.2%";
   return `at ${clock(b.t)} by ${much}, in ${NAMES.filter((_, j) => b.v[j] !== a.v[j]).join("+")}: ${like(b.v, row) ? "then" : "then not yet"} as Yahoo's row at the end`;
 };
+// a New York share's last bar of the day (or its day, week or month): from when on it is at its final close, in minutes after the
+// market's close (nought: before it), and when it is called over
+const closing = (c: Track, day: string, states: State[], price: number, over: number) => {
+  const shut = msOf(day) - OFF + CLOSE * MIN;
+  const now = states.findIndex((s, i) => s.t > shut || i === states.length - 1);
+  if (jp || states[now].t <= shut || states[0].t > shut) return; // (nothing befell it since, or it was not on the chart then)
+  let i = states.length;
+  while (i > 0 && !states[i - 1].gone && near(states[i - 1].v[3], price)) i--;
+  if (i === states.length) note("over", `${c.iv}: the day's last bar at another close than the final one at the end`);
+  else span(`${c.iv}: the day's last bar at its final close so many minutes after the market's`, Math.max(0, states[i].t - shut) / MIN);
+  if (over >= 0) span(`${c.iv}: the day's last bar called over so many minutes after the market's close`, (states[over].t - shut) / MIN);
+};
 const judge = async (c: Track, end: number) => {
   const step = IVS[c.iv]?.[0];
   if (!c.loaded) return note("over", `${c.iv}: a chart that never had its bars`);
@@ -290,6 +302,7 @@ const judge = async (c: Track, end: number) => {
     if (!own.length) return note("over", `${c.iv}: a newest bar Yahoo has no day of`);
     const v = c.bars.get(newest)!.slice(-1)[0].v;
     const row = [own[0].v[0], Math.max(...own.map((x) => x.v[1])), Math.min(...own.map((x) => x.v[2])), daily.meta.regularMarketPrice ?? own[own.length - 1].v[3]];
+    closing(c, own[own.length - 1].d, c.bars.get(newest)!, row[3], -1);
     const bad = NAMES.filter((_, j) => !near(v[j], row[j]));
     note("over", `${c.iv}: the newest bar at the end ${bad.length ? `with another ${bad.join("+")} than Yahoo's days` : "as Yahoo's days"}`);
     return;
@@ -325,6 +338,7 @@ const judge = async (c: Track, end: number) => {
       if (!near(s.v[0], row[0])) note("seconds", `${c.iv}: forming with another open`, secs);
       if ((s.v[1] > row[1] && !near(s.v[1], row[1])) || (s.v[2] < row[2] && !near(s.v[2], row[2]))) note("seconds", `${c.iv}: forming beyond its own high or low`, secs);
     });
+    if (l.min + step >= CLOSE) closing(c, l.day, states, row[3], over);
     if (over < 0) { if (!states[states.length - 1].gone) note("over", `${c.iv}: not over by the end`); continue; }
     note("over", `${c.iv}: called over`);
     const bad = NAMES.filter((_, j) => !near(states[over].v[j], row[j]));
@@ -338,7 +352,10 @@ const judge = async (c: Track, end: number) => {
       const [a, b] = [states[i - 1], states[i]];
       if (b.gone) note("over", `${c.iv}: gone after it was over`);
       else if (!b.over && a.over) note("over", `${c.iv}: forming again after it was over`);
-      else if (early && like(a.v, bare.get(at)) && like(b.v, row)) note("over", `${c.iv}: the closing price come into it after it was over`);
+      else if (early && like(a.v, bare.get(at)) && like(b.v, row)) {
+        note("over", `${c.iv}: the closing price come into it after it was over`);
+        told.unshift(`${c.iv}: the bar of ${clock(at)}, called over at ${clock(states[over].t)}, the closing price come into it at ${clock(b.t)}`);
+      }
       else if (a.v.some((x, j) => x !== b.v[j])) {
         note("over", `${c.iv}: changed after it was over`);
         span(`${c.iv}: changed so many minutes after it was called over`, (b.t - states[over].t) / MIN);

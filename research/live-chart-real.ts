@@ -212,6 +212,8 @@ const faults = (r: Read, market: Market, iv: string, raw: Raw | null, nowMs: num
   const [open, close] = HOURS[market];
   const forming = r.forming_open === null ? NaN : Date.parse(r.forming_open);
   const rows = raw && step ? rowsOf(raw, market) : [];
+  // (an answer of New York's may name its last price before its rows have it: a bar over by the clock is held then)
+  const ahead = us && raw !== null && Math.abs((raw.rows.filter((x) => x.v[3] !== null).pop()?.v[3] ?? raw.price) - raw.price) > 0.6 * 10 ** -r.decimals;
   let due = 0; // when the newest bar's last price is due, if it is forming
   r.candles.forEach((c, i) => {
     if (i > 0 && c.datetime <= r.candles[i - 1].datetime) out.add("not in order");
@@ -239,16 +241,16 @@ const faults = (r: Read, market: Market, iv: string, raw: Raw | null, nowMs: num
     if (short && over && nowMs < day + wait * MIN) out.add("called over without the closing price");
     // (and a price of the first minute after it may be another one than the closing auction's)
     if (us && last === close && over && nowMs < day + (close + 1) * MIN) out.add("called over in the first minute after the close");
-    if (!short && !over && raw.at >= day + last * MIN && nowMs >= day + Math.max(start + step, us && last === close ? close + 1 : 0) * MIN && row) out.add("not over though its prices are in");
+    if (!short && !ahead && !over && raw.at >= day + last * MIN && nowMs >= day + Math.max(start + step, us && last === close ? close + 1 : 0) * MIN && row) out.add("not over though its prices are in");
     if (!over && nowMs >= day + Math.max(wait, start + step) * MIN) out.add("forming still, its wait being over");
     // (New York's: a price alone has neither its bar's open nor its high and low, and serves for the first seconds, or where no row comes)
     if (us && !over && !row && nowMs >= day + start * MIN + 15_000 && nowMs < Math.min(raw.at + 3 * MIN, day + (start + step + 1) * MIN)) out.add("a price alone given for its newest bar");
     if (!over) due = day + (us ? start + (row ? step : 0) : Math.max(last + 16, start + step)) * MIN;
   });
-  // (a New York bar held, made of a point alone or left out is asked for within the minute)
+  // (a New York bar held, made of a point alone or left out is asked for within the minute, and for the closing price's minutes
+  // the day's last one, over or not)
   const [made, clockNow] = [raw && local(market, raw.at), local(market, nowMs)];
-  const end = local(market, msOf(r.candles[r.candles.length - 1]?.datetime ?? "1970-01-01")).min + step;
-  if (us && step && !due && made?.day === clockNow.day && (clockNow.min < close || (clockNow.min < close + CLOSING && end < close))) due = nowMs;
+  if (us && step && !due && made?.day === clockNow.day && clockNow.min < close + CLOSING) due = nowMs;
   if (due > 0 && Date.parse(r.ask_at ?? (us ? r.next_close as string : "")) > Math.max(nowMs, due) + (us ? 1 : 2) * MIN) out.add("asks again late for its newest bar");
   // (an hour's last bar goes on till half past four, a day's till midnight)
   const look = LOOKS.find((m) => close + m > clockNow.min);
@@ -442,7 +444,7 @@ const one = async (symbol: string, market: Market, order: Which[], into: Counts[
             const old = was?.get(k);
             if (!old) continue;
             const f = ["open", "high", "low", "close"].filter((_, j) => old[j] !== v[j]);
-            const shut = STEP[iv] && min >= HOURS[market][1] && k === over[over.length - 1][0] && Math.abs(v[3] - raw.price) <= 0.6 * 10 ** -r.decimals;
+            const shut = STEP[iv] && old[3] !== v[3] && min >= HOURS[market][1] && k === over[over.length - 1][0] && Math.abs(v[3] - raw.price) <= 0.6 * 10 ** -r.decimals;
             // (a day: which price, by how much, and is it another in Yahoo's own row of it too?)
             const most = Math.max(...[0, 1, 2, 3].map((j) => Math.abs(v[j] / old[j] - 1)));
             const [a, b] = [days.get(symbol)?.get(k), rowsOfDay(raw).get(k)];

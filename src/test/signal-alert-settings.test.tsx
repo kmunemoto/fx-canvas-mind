@@ -1064,6 +1064,15 @@ const SPANS_NOTE: Record<"ja" | "en", Swap> = {
   ja: ["1時間足、日足、週足、月足）だけで、1分足は", "1時間足、日足）と、日足をまとめた週足・月足だけで、1分足は"],
   en: ["1 hour, daily, weekly, monthly), the 1-minute bars", "1 hour, daily) and weeks and months made of its days, the 1-minute bars"],
 };
+// 2027-01-01 (docs §8.179): and that a New York share's last bar of the day waits for the
+// closing price
+const CLOSING_NOTE: Record<"ja" | "en", Swap> = {
+  ja: ["約15分は動きます）。サインの印と", "約15分は動きます）。米国株の30分足までの足のうち1日の最後のものは、引けの値段が届いてから確定し、サインの印もそのときに付きます（引けの約1分後〜21分後）。サインの印と"],
+  en: [
+    "after 11:30 and 15:30). Signal marks",
+    "after 11:30 and 15:30). A US stock's last bar of the day, up to the 30-minute one, closes here once the day's closing price is in, and its signal marks come then (about 1 to 21 minutes after the close). Signal marks",
+  ],
+};
 const V53S_NOTES: Record<number, "notes0" | "notes1" | "notes2" | "notes3" | "notes5"> = { 0: "notes0", 1: "notes1", 2: "notes2", 3: "notes3", 5: "notes5" };
 // (v54: from the screen's texts, v54's words put back first, view53)
 const view51 = (now: typeof jaNow, lang: "ja" | "en"): typeof jaNow => {
@@ -1075,7 +1084,7 @@ const view51 = (now: typeof jaNow, lang: "ja" | "en"): typeof jaNow => {
   return {
     ...d,
     lp: { ...d.lp, faqs },
-    live: { ...d.live, stockNote: back43(d.live.stockNote, [HOURS_NOTE[lang], SPANS_NOTE[lang], TOKYO_NOTE[lang], DEV25_NOTE[lang], V53S.stockNote[lang]]) },
+    live: { ...d.live, stockNote: back43(d.live.stockNote, [CLOSING_NOTE[lang], HOURS_NOTE[lang], SPANS_NOTE[lang], TOKYO_NOTE[lang], DEV25_NOTE[lang], V53S.stockNote[lang]]) },
     alerts: {
       ...d.alerts,
       macdxNotes: d.alerts.macdxNotes.map((t, k) => (k === 0 ? V51_NOTE0[lang] : t)),
