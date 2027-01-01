@@ -295,9 +295,9 @@ const lacks = (r: Read, market: Market, iv: string, raw: Raw): string[] => {
   const name = (x: { day: string; min: number }) => `${x.day} ${open + Math.floor((x.min - open) / STEP[iv]) * STEP[iv]}`;
   const has = r.candles.map((c) => name(local(market, msOf(c.datetime))));
   // (New York's newest of one price and without a volume is a point to the function)
-  const rows = rowsOf(raw, market);
+  const rows = rowsOf(raw, market).filter((x) => x.min >= open && x.min < close);
   const tail = rows[rows.length - 1];
-  const all = [...new Set((market === "us" && tail?.v[4] === 0 && tail.v[1] === tail.v[2] ? rows.slice(0, -1) : rows).filter((x) => x.min >= open && x.min < close).map(name))];
+  const all = [...new Set((market === "us" && tail?.v[4] === 0 && tail.v[1] === tail.v[2] ? rows.slice(0, -1) : rows).map(name))];
   const first = Math.max(0, all.indexOf(has[0] ?? ""));
   return [...new Set(all.flatMap((n, i) => (i >= first && !has.includes(n) ? [`lacks a bar Yahoo has a row of: ${placeOf(i, all.length)}`] : [])))];
 };
