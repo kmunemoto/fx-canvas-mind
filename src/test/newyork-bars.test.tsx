@@ -233,8 +233,9 @@ describe("which of a New York share's bars are over (live-chart/newyork.ts)", ()
 // Traded every five seconds from 9:30:02 on, and at 16:00:01 the closing auction's price
 // (`thin`: the day's only trades instead, of a share seldom traded)
 let thin: number[] | null = null;
-// (and from when till when Yahoo gives no answer)
-let silent: [string, string] | null = null;
+// (from when till when Yahoo gives no answer, or only no last price; and how long its answers take to come)
+let silent: [string, string, "price"?] | null = null;
+let slow = 0;
 const price = (t: number) => Math.round((100 + 1.2 * Math.sin(t / 2_900_000) + 0.5 * Math.sin(t / 700_000) + 0.2 * Math.sin(t / 97_000)) * 100) / 100;
 const AUCTION = (day = DAY) => ny("16:00:01", day);
 const tradesOf = (() => {
@@ -324,9 +325,12 @@ const functionWith = async (shape: Shape) => {
       return r;
     }
     if (u.includes("/auth/v1/user")) return new Response(JSON.stringify({ id: "a-user" }));
-    const iv = /finance\/chart\/.*interval=(\w+)/.exec(u)?.[1];
-    if (iv && silent && Date.now() >= ny(silent[0]) && Date.now() < ny(silent[1])) return new Response("", { status: 429 });
-    return new Response(JSON.stringify(iv ? yahooAt(Date.now(), iv, shape, u.endsWith("range=1d")) : []));
+    const [iv, one] = [/finance\/chart\/.*interval=(\w+)/.exec(u)?.[1], u.endsWith("range=1d")];
+    if (iv && slow > 0) await new Promise((done) => setTimeout(done, slow));
+    if (iv && silent && (one || !silent[2]) && Date.now() >= ny(silent[0]) && Date.now() < ny(silent[1])) return new Response("", { status: 429 });
+    // (the currency pairs' prices come all the while: while Yahoo gives none the answer is one without the share)
+    if (u.endsWith("/ticker")) return new Response(JSON.stringify({ status: 0, data: [{ symbol: "USD_JPY", bid: "150", ask: "150.01", timestamp: new Date().toISOString(), status: "OPEN" }] }));
+    return new Response(JSON.stringify(iv ? yahooAt(Date.now(), iv, shape, one) : []));
   });
   vi.resetModules();
   await import(/* @vite-ignore */ INDEX);
@@ -340,6 +344,7 @@ beforeEach(() => {
 afterEach(() => {
   thin = null;
   silent = null;
+  slow = 0;
   vi.unstubAllGlobals();
   vi.useRealTimers();
   vi.restoreAllMocks();
@@ -401,6 +406,22 @@ describe("the function's answers for a New York share (live-chart)", () => {
     }
   });
 
+  it("a price asked for just before the close is of a market that is shut once it is the closing one, alone or with the bars; one of before it is not", async () => {
+    slow = 2_000;
+    for (const action of ["ticker", "bars", "history"]) for (const [asked, time, open] of [["15:59:55", "15:59:52", true], ["15:59:59", "16:00:01", false]] as const) {
+      vi.setSystemTime(ny(asked));
+      const { post } = await functionWith({ row: 40, close: 1 });
+      const first = post({ action, pair: "AAPL", interval: "5min" });
+      await vi.advanceTimersByTimeAsync(2_500);
+      await first;
+      // (kept for four seconds, for whoever asks next)
+      const next = post({ action: "ticker", pair: "AAPL" });
+      await vi.advanceTimersByTimeAsync(0);
+      const { AAPL } = (await (await next).json()).ticks;
+      expect([action, asked, clock(Date.parse(AAPL.time)), AAPL.open, AAPL.mid]).toEqual([action, asked, time, open, price(ny(time))]);
+    }
+  });
+
   it("the days of its history are over by the clock, as before: today's is not while it trades", async () => {
     vi.setSystemTime(ny("10:05:30"));
     const { post } = await functionWith(USUAL);
@@ -438,14 +459,17 @@ describe("the live chart of a New York share, the function and the screen togeth
     const ms = STEPS[interval] * MIN;
     let began = 0;
     let said: string | null = null;
+    // (`waits`: from when till when it is said that a bar waits, each time anew)
     const [amiss, waits]: string[][] = [[], []];
     while (Date.now() < ny(to)) {
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(5_000);
+      // (drawn each half second: drawn but once in the five, a price would be gone again before the chart took it)
+      for (let t = 0; t < 5_000; t += 500) await act(async () => {
+        await vi.advanceTimersByTimeAsync(500);
       });
       const [{ candles, unjudged = 0, rsi, sar, sarBelow }, now] = [drawn.now, clock(Date.now())];
+      const before = said;
       said = document.querySelector('[data-testid="live-next-close"]')?.textContent ?? null;
-      if (said === WAITS) waits.push(now);
+      if (said === WAITS) waits.splice(before === WAITS ? waits.length - 1 : waits.length, 1, ...(before === WAITS ? [now] : [now, now]));
       // (the time said, at every look: the end of the bar of now from its 15th second on, and none once it is shut)
       const [gone, told] = [Date.now() - ny("09:30"), /\d\d:\d\d/.exec(said ?? "")?.[0] ?? null];
       const shut = Date.now() >= ny("16:00");
@@ -475,7 +499,7 @@ describe("the live chart of a New York share, the function and the screen togeth
       for (const c of candles.slice(candles.length - unjudged)) if (over.has(clock(openOf(c)))) wrong.add(`${clock(openOf(c))} is not over any more`);
     }
     ui.unmount();
-    return { wrong: [...wrong], over: Object.fromEntries([...over].filter(([, t]) => t > clock(ny(from) + 5 * SEC))), began, said, amiss, waits: [waits[0], waits[waits.length - 1]], reads: reads.map(clock), last: drawn.now.candles[drawn.now.candles.length - 1] };
+    return { wrong: [...wrong], over: Object.fromEntries([...over].filter(([, t]) => t > clock(ny(from) + 5 * SEC))), began, said, amiss, waits, reads: reads.map(clock), last: drawn.now.candles[drawn.now.candles.length - 1] };
   };
 
   it("left open over the close: one bar of each time, the last one at the closing price, and none of that price alone", async () => {
@@ -516,12 +540,38 @@ describe("the live chart of a New York share, the function and the screen togeth
     vi.spyOn(console, "error").mockImplementation(() => {});
     silent = ["16:14:30", "16:22:30"];
     const r = await watch("5min", "16:21:30", "16:24", { row: 40, close: 905 }, "16:14:04");
-    // (that it waits is said once the last price has come, and with it that the market is shut)
-    expect([...r.wrong, r.waits, r.over["15:55:00"], r.last.close, r.reads]).toEqual([["16:22:30", "16:23:00"], "16:23:05", price(AUCTION()), ["16:21:30", "16:22:04", "16:23:04"]]);
+    expect([...r.wrong, r.waits, r.over["15:55:00"], r.last.close, r.reads]).toEqual([["16:21:35", "16:23:00"], "16:23:05", price(AUCTION()), ["16:21:30", "16:22:04", "16:23:04"]]);
     silent = ["16:20:50", "16:21:30"];
     for (const interval of ["1h", "1day", "1week"]) {
       const day = await watch(interval, "15:58:30", "16:22:30", { row: 40, close: 1_100 });
       expect([interval, day.last.close, ...day.reads.filter((t) => t >= "16:00")]).toEqual([interval, price(AUCTION()), "16:01:04", "16:05:04", "16:16:04", "16:21:04", "16:22:04"]);
+    }
+  });
+
+  it("left open while Yahoo gives no answer, or no last price: it is said all the while that the last bar waits, and never the end of a bar that will not come", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    for (const [interval, last] of [["1min", "15:59:00"], ["5min", "15:55:00"], ["30min", "15:30:00"]] as const) {
+      // (none at all from half a minute after the close; no last price, the closing one not in the bars till 16:05:10;
+      // and none once the last bar is over)
+      for (const [from, till, only, close, over] of [["16:00:30", "16:05:30", undefined, 40, "16:06:05"], ["16:00:30", "16:08:30", "price", 310, "16:06:05"], ["16:02", "16:08:30", "price", 40, "16:01:05"]] as const) {
+        silent = [from, till, only];
+        const r = await watch(interval, "15:58:30", "16:09", { row: 40, close });
+        expect([interval, from, only, ...r.wrong, ...r.amiss, r.waits, r.over[last], r.said]).toEqual([interval, from, only, ["16:00:05", clock(ny(over) - 5 * SEC)], over, null]);
+      }
+    }
+    // (and while it trades: a bar over by its time, its last price not in when the answers stop)
+    thin = ["09:30:10", "10:01:00", "10:04:10", "10:12:50"].map((h) => ny(h));
+    silent = ["10:05:10", "10:08:30"];
+    const r = await watch("5min", "10:03:30", "10:09:30");
+    expect([...r.wrong, r.over["10:00:00"], r.waits, r.said]).toEqual(["10:09:05", ["10:05:10", "10:08:25"], "次の足の確定 00:10（あと 0:30）"]);
+  });
+
+  it("a last price asked for just before the close that comes after it, the closing one: it begins no bar of its own, and none is waited for", async () => {
+    slow = 2_000;
+    for (const [interval, last] of [["1min", "15:59:00"], ["5min", "15:55:00"], ["30min", "15:30:00"]] as const) {
+      // (asked for each five seconds, so at half a second before it)
+      const r = await watch(interval, "15:58:29.5", "16:04", { row: 40, close: 1 });
+      expect([interval, ...r.wrong, ...r.amiss, clock(openOf(r.last)), r.last.close, r.waits, r.said]).toEqual([interval, last, price(AUCTION()), ["16:00:09", "16:01:04"], null]);
     }
   });
 

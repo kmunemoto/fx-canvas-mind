@@ -142,6 +142,8 @@ const start = async () => {
     }
     // (nobody's login and no table: nothing of the app's is read, and nothing is written)
     if (url.startsWith(DB)) return new Response(JSON.stringify(url.includes("/auth/") ? { id: "x" } : url.includes("/rpc/") ? true : []));
+    // (the pairs' prices, one made up for all of them: so while Yahoo gives no price of the share the app's answer is one without it, as it is for a user)
+    if (url.endsWith("/ticker")) return new Response(JSON.stringify({ status: 0, data: [{ symbol: "USD_JPY", bid: "150", ask: "150.01", timestamp: new Date().toISOString(), status: "OPEN" }] }));
     if (!url.startsWith("https://query1.finance.yahoo.com/")) return new Response("no", { status: 503 });
     const r = await yahoo(url, init?.headers).catch((e) => { note("Yahoo", "no answer"); throw e; });
     const text = await r.text();
@@ -200,6 +202,9 @@ const look = (c: Track, secs: number) => {
   if (next !== null && /\d/.test(next)) note("next", `${c.iv}: a time`, secs); // (on a holiday there should be none)
   // (while it trades there should be one, but for the seconds between a bar's end and the next price asked for)
   if (!jp && next === null && s && local(now).min >= OPEN && local(now).min < CLOSE) note("next", `${c.iv}: none in the market's hours`, secs);
+  // (and after them that the day's last bar waits, as long as it does: from four seconds after its time is up on, when the chart's bars are read again)
+  const waits = !jp && IVS[c.iv] && next === null && s && s.unjudged > 0 && local(now).min >= CLOSE ? IVS[c.iv]![0] : null;
+  if (waits !== null && now >= slotOf(msOf(s!.candles[s!.candles.length - 1].datetime), waits) + waits * MIN + 6_000) note("next", `${c.iv}: none while the day's last bar waits`, secs);
   if (said && c.iv !== "1week" && c.iv !== "1day") {
     let at = Math.floor((now + 9 * HOUR) / DAY) * DAY - 9 * HOUR + Number(said[1]) * HOUR + Number(said[2]) * MIN;
     if (at < now - 12 * HOUR) at += DAY;
@@ -268,12 +273,11 @@ const moved = (a: { v: number[] }, b: { t: number; v: number[] }, row?: number[]
   const much = by < 0.0005 ? "less than 0.05%" : by < 0.002 ? "0.05 to 0.2%" : "more than 0.2%";
   return `at ${clock(b.t)} by ${much}, in ${NAMES.filter((_, j) => b.v[j] !== a.v[j]).join("+")}: ${like(b.v, row) ? "then" : "then not yet"} as Yahoo's row at the end`;
 };
-// a New York share's last bar of the day (or its day, week or month): from when on it is at its final close, in minutes after the
+// a New York share's last bar of the day (or its day or week): from when on it is at its final close, in minutes after the
 // market's close (nought: before it), and when it is called over
 const closing = (c: Track, day: string, states: State[], price: number, over: number) => {
   const shut = msOf(day) - OFF + CLOSE * MIN;
-  const now = states.findIndex((s, i) => s.t > shut || i === states.length - 1);
-  if (jp || states[now].t <= shut || states[0].t > shut) return; // (nothing befell it since, or it was not on the chart then)
+  if (jp || Date.now() <= shut || states[0].t > shut) return; // (the run ended before it, or the bar was not on the chart then)
   let i = states.length;
   while (i > 0 && !states[i - 1].gone && near(states[i - 1].v[3], price)) i--;
   if (i === states.length) note("over", `${c.iv}: the day's last bar at another close than the final one at the end`);
@@ -442,7 +446,7 @@ it("shares' charts for some hours", async () => {
     print(`  ${iv.padEnd(6)} ${of("over")}`);
     print(`         seconds: ${of("seconds")}`);
     print(`         seconds with a fault: ${[of("bars"), of("price")].filter((x) => x !== "none").join(", ") || "none"}; of the next close: ${of("next")}`);
-    for (const [k, v] of spans) if (k.startsWith(`${iv}: `)) print(`         ${k.slice(iv.length + 2)} (least, middle, 90th of 100, most): ${[0, 0.5, 0.9, 1].map((q) => part(v, q).toFixed(1)).join(" ")}`);
+    for (const [k, v] of spans) if (k.startsWith(`${iv}: `)) print(`         ${k.slice(iv.length + 2)} (${v.length}: least, middle, 90th of 100, most): ${[0, 0.5, 0.9, 1].map((q) => part(v, q).toFixed(1)).join(" ")}`);
   }
   for (const x of told.slice(0, 40)) print(`one bar: ${x}`);
   if (told.length > 40) print(`... and ${told.length - 40} more like these`);

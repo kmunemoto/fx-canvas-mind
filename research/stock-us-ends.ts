@@ -21,9 +21,11 @@ const MIN = 60_000;
 const HOUR = 60 * MIN;
 const TFS: Record<string, number> = { "1min": MIN, "2min": 2 * MIN, "5min": 5 * MIN, "15min": 15 * MIN, "30min": 30 * MIN, "1h": HOUR };
 const [SOON, LATER] = [64, 1_290]; // (no other end's looks at that time: 23:40's is at 00:01:30)
+const HELD = 1_264; // (the app waits twenty-one minutes for the closing price)
 const OFFSETS = [2, 4, 6, 8, 12, 16, 25, 30, 45, SOON, 124, LATER]; // (4, 25 and 64 seconds on the draft's chart asks)
-// (each minute from the fourteenth to the twenty-first: on 2026-12-31 a third of the shares had it between the tenth and the twentieth)
-const CLOSE_OFFSETS = [4, 10, 20, 30, 40, SOON, 90, 124, 184, 244, 304, 424, 544, 664, 784, 844, 904, 964, 1_024, 1_084, 1_144, 1_204, 1_264, 1_500, 1_860];
+// (each minute from the fourteenth to the twenty-first: on 2026-12-31 a third of the shares had it between the tenth and the
+// twentieth. Then none for ten minutes: all of it is told before the last look too, in case the run is cut off or Yahoo refuses that one)
+const CLOSE_OFFSETS = [4, 10, 20, 30, 40, SOON, 90, 124, 184, 244, 304, 424, 544, 664, 784, 844, 904, 964, 1_024, 1_084, 1_144, 1_204, HELD, 1_860];
 const AFTER = [...Object.keys(TFS), "1day"]; // (the daily chart too, whose newest row is the day's)
 const sleep = (ms: number) => new Promise((f) => setTimeout(f, Math.max(0, ms)));
 const clock = (ms: number, n = 5) => new Date(ms + 9 * HOUR).toISOString().slice(11, 11 + n);
@@ -110,9 +112,9 @@ const closing = new Map<string, Map<number, "in" | "bare" | "not in" | "no closi
 const shutAt = new Map<string, number>();
 const tails = new Map<string, number>(); // the first minute's answers by their rows from the close on (live-chart/newyork.ts beforeClosing takes them for one)
 const closes = new Map<string, Map<number, number>>(); // what the newest row closes at where that is the closing price: is it still so at the last look?
-// ... and what it closes at (a day without a close: the last price) whether the last price is from the close on by its stamp or not: does the
-// price come late, or its time only? And which exchange a share is of (counts by exchange only)
-const nowAt = new Map<string, Map<number, { stamped: boolean; close: number | null }>>();
+// ... and what it closes at (a day without a close: the last price), and the answer's own last price, whether that is from the close on by its
+// stamp or not: does the price come late, or its time only? And which exchange a share is of (counts by exchange only)
+const nowAt = new Map<string, Map<number, { stamped: boolean; close: number | null; price: number | null }>>();
 const exchange = new Map<string, string>();
 const looks = ends.flatMap((end, turn) => {
   const ny = new Date(end + 9 * HOUR).getUTCHours();
@@ -148,7 +150,7 @@ const look = async (l: (typeof looks)[number], symbol: string, tf: string) => {
     if (ready) shutAt.set(symbol, a.pricedMs! - l.end);
     exchange.set(symbol, a.of);
     const key = `${symbol}|${tf}`;
-    nowAt.set(key, (nowAt.get(key) ?? new Map()).set(l.s, { stamped: ready, close: tf === "1day" && bare ? a.price : tail?.v[3] ?? null }));
+    nowAt.set(key, (nowAt.get(key) ?? new Map()).set(l.s, { stamped: ready, close: tf === "1day" && bare ? a.price : tail?.v[3] ?? null, price: a.price }));
     const k = closing.get(key) ?? new Map();
     k.set(l.s, !ready ? "no closing price yet" : tail && near(tail.v[3], a.price) ? (bare ? "bare" : "in") : tf === "1day" && bare ? "bare" : "not in");
     closing.set(key, k);
@@ -206,27 +208,39 @@ function tell() {
     }
   }
   if (closing.size > 0) {
+    const end = CLOSE_OFFSETS[CLOSE_OFFSETS.length - 1];
     console.log("\n==== after the close: is the closing price (the last price, once it is from the close or later) the close of the newest row?");
     for (const tf of AFTER) {
       const mine = [...closing].filter(([k]) => k.endsWith(`|${tf}`)).map(([, v]) => v);
       console.log(`-- ${tf}: ${CLOSE_OFFSETS.map((s) => { const v = mine.flatMap((m) => (m.has(s) ? [m.get(s)!] : [])); return `${s} s: ${v.filter((x) => x === "in").length} in, ${v.filter((x) => x === "bare").length} ${tf === "1day" ? "without a close" : "in the bar before"}, ${v.filter((x) => x === "not in").length} not, ${v.filter((x) => x === "no closing price yet").length} without one`; }).join(" | ")}`);
-      const end = CLOSE_OFFSETS[CLOSE_OFFSETS.length - 1];
-      const had = [...closes].filter(([k, m]) => k.endsWith(`|${tf}`) && m.has(end)).map(([, m]) => m);
-      if (had.length > 0) console.log(`   of those in, at another price than at ${end} s: ${CLOSE_OFFSETS.slice(0, -1).map((s) => { const v = had.filter((m) => m.has(s)); return `${s} s: ${v.length < 5 ? "-" : `${v.filter((m) => !near(m.get(s)!, m.get(end)!)).length}/${v.length}`}`; }).join(" | ")}`);
+      const had = [...closes].filter(([k]) => k.endsWith(`|${tf}`)).flatMap(([, m]) => [end, HELD].filter((s) => m.has(s)).slice(0, 1).map((e) => ({ m, e })));
+      if (had.length > 0) console.log(`   of those in, at another price than at the end (${end} s, or ${HELD}): ${CLOSE_OFFSETS.slice(0, -1).map((s) => { const v = had.filter((x) => s < x.e && x.m.has(s)); return `${s} s: ${v.length < 5 ? "-" : `${v.filter((x) => !near(x.m.get(s)!, x.m.get(x.e)!)).length}/${v.length}`}`; }).join(" | ")}`);
     }
-    const end = CLOSE_OFFSETS[CLOSE_OFFSETS.length - 1];
-    console.log(`\n==== is the price late, or only its time? The newest row's close (a day without one: the last price) against the one at ${end} s, by whether the last price was from the close on by its own time`);
+    // (each share against its newest look from the twenty-first minute on, its last price being from the close on by then; of five at least.
+    // Where a price did not move it is the same by chance: how often, the looks of the first forty seconds tell)
+    console.log(`\n==== is the price late, or only its time? The newest row's close (a day without one: the last price) against the one at the end (${end} s, or ${HELD}), by whether the last price was from the close on by its own time; at 4 to 40 s the same by chance`);
     for (const tf of AFTER) {
-      const mine = [...nowAt].filter(([k, m]) => k.endsWith(`|${tf}`) && m.get(end)?.stamped).map(([, m]) => m);
+      const all = [...nowAt].filter(([k]) => k.endsWith(`|${tf}`));
+      const mine = all.flatMap(([k, m]) => [end, HELD].filter((s) => m.get(s)?.stamped).slice(0, 1).map((e) => ({ k, m, e, final: m.get(e)! })));
       if (mine.length < 5) continue;
-      const as = (s: number, stamped: boolean) => { const v = mine.filter((m) => m.get(s)?.stamped === stamped); return `${v.filter((m) => near(m.get(s)!.close, m.get(end)!.close)).length}/${v.length}`; };
-      console.log(`-- ${tf} (${mine.length} shares; the same/all): ${CLOSE_OFFSETS.slice(0, -1).filter((s) => mine.some((m) => m.has(s))).map((s) => `${s} s: from the close on ${as(s, true)}, from before it ${as(s, false)}`).join("; ")}`);
-      // (as live-chart/newyork.ts has it: over from a minute after the close on, once the last price is from the close on; else after 21 minutes)
-      const over = mine.flatMap((m) => { const s = CLOSE_OFFSETS.find((x) => x >= 60 && (x >= 1_260 || m.get(x)?.stamped)); return s !== undefined && m.has(s) ? [{ s, right: near(m.get(s)!.close, m.get(end)!.close) }] : []; });
-      console.log(`   over by the app's rule: ${over.length}, ${over.filter((x) => x.right).length} of them at the price of ${end} s; ${q(over.map((x) => x.s), 0.5)} s after the close in the middle, ${q(over.map((x) => x.s), 1)} at the most`);
+      const as = (s: number, stamped: boolean) => {
+        const v = mine.filter((x) => s < x.e && x.m.get(s)?.stamped === stamped);
+        if (v.length < 5) return v.length === 0 ? "none" : "under five";
+        const [row, last] = [v.filter((x) => near(x.m.get(s)!.close, x.final.close)).length, v.filter((x) => near(x.m.get(s)!.price, x.final.close)).length];
+        return `${row}/${v.length}${stamped || row === last ? "" : ` (the answer's own last price: ${last})`}`;
+      };
+      console.log(`-- ${tf} (${mine.length} shares${all.length > mine.length ? `, ${all.length - mine.length} more without a price from the close on till then` : ""}; the same/all): ${CLOSE_OFFSETS.filter((s) => mine.some((x) => s < x.e && x.m.has(s))).map((s) => `${s} s: from the close on ${as(s, true)}, from before it ${as(s, false)}`).join("; ")}`);
+      // (as live-chart/newyork.ts has it: over from a minute after the close on, once the last price is from the close on and the newest row
+      // closes at it; else after 21 minutes. An hour's goes on till half past four, a day's till midnight)
+      if (!(TFS[tf] < HOUR)) continue;
+      const over = mine.flatMap((x) => CLOSE_OFFSETS.filter((s) => s >= 60 && x.m.has(s) && (s >= 1_260 || (x.m.get(s)!.stamped && closing.get(x.k)?.get(s) === "in"))).slice(0, 1).map((s) => ({ s, right: near(x.m.get(s)!.close, x.final.close) })));
+      console.log(`   over by the app's rule: ${over.length}, ${over.filter((x) => x.right).length} of them at the price of the end; ${q(over.map((x) => x.s), 0.5)} s after the close in the middle, ${q(over.map((x) => x.s), 1)} at the most`);
     }
-    const of = [...new Set(exchange.values())].map((e) => ({ e, v: [...nowAt].filter(([k]) => k.endsWith("|5min") && exchange.get(k.split("|")[0]) === e).map(([, m]) => m) })).filter((x) => x.v.length >= 5);
-    for (const { e, v } of of) console.log(`   exchange ${e} (${v.length} shares): the last price from the close on by its time: ${[SOON, 304, 664, 904, 964, 1_024, 1_084, 1_144, 1_204, 1_264, end].map((s) => `${s} s: ${v.filter((m) => m.get(s)?.stamped).length}/${v.filter((m) => m.has(s)).length}`).join("; ")}`);
+    // (none told where fewer than five are left of other exchanges: those would be one share's own result)
+    const groups = [...new Set(exchange.values())].map((e) => ({ e, v: [...nowAt].filter(([k]) => k.endsWith("|5min") && exchange.get(k.split("|")[0]) === e).map(([, m]) => m) }));
+    const [told, few] = [groups.filter((x) => x.v.length >= 5), groups.filter((x) => x.v.length < 5).reduce((n, x) => n + x.v.length, 0)];
+    if (few > 0 && few < 5) console.log("   by exchange: not told, fewer than five shares being of another one");
+    else for (const { e, v } of told) console.log(`   exchange ${e} (${v.length} shares): the last price from the close on by its time: ${[SOON, 304, 664, 904, 964, 1_024, 1_084, 1_144, 1_204, HELD, end].map((s) => `${s} s: ${v.filter((m) => m.get(s)?.stamped).length}/${v.filter((m) => m.has(s)).length}`).join("; ")}`);
     console.log(`rows from the close on, in the answers of its first minute (1 minute to 1 hour together): ${[...tails].sort().map(([k, n]) => `${k}: ${n}`).join("; ")}`);
     const by = [...shutAt.values()];
     console.log(`the closing price's own time: within a minute of the close ${by.filter((x) => x < MIN).length}, within five ${by.filter((x) => x >= MIN && x < 5 * MIN).length}, later ${by.filter((x) => x >= 5 * MIN).length}`);

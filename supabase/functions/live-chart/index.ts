@@ -631,7 +631,8 @@ Deno.serve(async (req: Request) => {
         const read: StockRead = { bars, dev25, priced: tokyo || upTo(bars, got.quote?.price) ? pricedOf(body) : null, day: dayOf(body) };
         if (stockCache.size > CACHE_KEYS) stockCache.clear();
         stockCache.set(key, { at: nowMs, ...read });
-        if (got.quote) stockQuoteCache.set(symbol, { at: nowMs, quote: got.quote });
+        // (open or shut as the answer comes: stockTick)
+        if (got.quote) stockQuoteCache.set(symbol, { at: nowMs, quote: { ...got.quote, open: got.quote.open && !(read.day !== null && Date.now() >= read.day[1]) } });
         return { ...read, fetchedAt: new Date(nowMs).toISOString() };
       };
       // ... and its newest day made whole; where the answer lacks what that
@@ -699,7 +700,9 @@ Deno.serve(async (req: Request) => {
           const body = r.ok ? await r.json().catch(() => null) : null;
           if (!r.ok) await r.body?.cancel();
           const result = (body as { chart?: { result?: Array<{ meta?: Record<string, unknown> }> } } | null)?.chart?.result?.[0];
-          quote = parseYahooQuote(symbol, result?.meta ?? null, nowMs);
+          // (docs §8.179: open or shut as the answer comes, not as it was asked for: one asked for just before the close
+          // may bring the closing price, which would begin a bar of its own)
+          quote = parseYahooQuote(symbol, result?.meta ?? null, Date.now());
         } catch (err) {
           console.error("yahoo price failed:", symbol, err);
           quote = null;

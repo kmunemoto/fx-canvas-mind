@@ -1067,10 +1067,10 @@ const SPANS_NOTE: Record<"ja" | "en", Swap> = {
 // 2027-01-01 (docs §8.179): and that a New York share's last bar of the day waits for the
 // closing price
 const CLOSING_NOTE: Record<"ja" | "en", Swap> = {
-  ja: ["約15分は動きます）。サインの印と", "約15分は動きます）。米国株の30分足までの足のうち1日の最後のものは、引けの値段が届いてから確定し、サインの印もそのときに付きます（引けの約1分後〜21分後）。サインの印と"],
+  ja: ["約15分は動きます）。サインの印と", "約15分は動きます）。米国株の30分足までの足のうち1日の最後のものは、引けの値段が届いてから確定し、サインの印もそのときに付きます（引けの約1分後〜21分後。Yahoo が答えない間は、答えが来てから）。サインの印と"],
   en: [
     "after 11:30 and 15:30). Signal marks",
-    "after 11:30 and 15:30). A US stock's last bar of the day, up to the 30-minute one, closes here once the day's closing price is in, and its signal marks come then (about 1 to 21 minutes after the close). Signal marks",
+    "after 11:30 and 15:30). A US stock's last bar of the day, up to the 30-minute one, closes here once the day's closing price is in, and its signal marks come then (about 1 to 21 minutes after the close; while Yahoo does not answer, once it does). Signal marks",
   ],
 };
 const V53S_NOTES: Record<number, "notes0" | "notes1" | "notes2" | "notes3" | "notes5"> = { 0: "notes0", 1: "notes1", 2: "notes2", 3: "notes3", 5: "notes5" };

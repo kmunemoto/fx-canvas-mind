@@ -231,7 +231,8 @@ const faults = (r: Read, market: Market, iv: string, raw: Raw | null, nowMs: num
     // (New York's prices come at once: a minute is waited for one from after the bar, twenty-one for the closing price)
     const last = us ? Math.min(start + step, close) : lastMinute(start, step);
     const day = msOf(l.day) - offsetAt(market, msOf(c.datetime));
-    const row = rows.some((x) => x.day === l.day && x.min === start && !(x.v[4] === 0 && x.v[1] === x.v[2]));
+    // (New York's own row of one price, without a volume yet, is taken for a point: but the bar has what a row has once the last price is another one)
+    const row = rows.some((x) => x.day === l.day && x.min === start && !(x.v[4] === 0 && x.v[1] === x.v[2] && c.high === c.low));
     let wait = last + (us ? (last === close ? CLOSING : 1) : row ? 35 : 60);
     if (!us && ((wait >= 690 && wait < 710) || (wait >= 930 && wait < 950))) wait = wait < 750 ? 710 : 950;
     const over = msOf(c.datetime) !== forming;
@@ -239,6 +240,7 @@ const faults = (r: Read, market: Market, iv: string, raw: Raw | null, nowMs: num
     // (at New York's close an answer can name the closing price before its rows have it)
     const short = us && last === close && raw.at >= day + close * MIN && Math.abs(c.close - raw.price) > 0.6 * 10 ** -r.decimals;
     if (short && over && nowMs < day + wait * MIN) out.add("called over without the closing price");
+    if (us && over && nowMs < day + (start + step) * MIN) out.add("called over before its own end"); // (an hour's last one at half past four)
     // (and a price of the first minute after it may be another one than the closing auction's)
     if (us && last === close && over && nowMs < day + (close + 1) * MIN) out.add("called over in the first minute after the close");
     if (!short && !ahead && !over && raw.at >= day + last * MIN && nowMs >= day + Math.max(start + step, us && last === close ? close + 1 : 0) * MIN && row) out.add("not over though its prices are in");
@@ -252,9 +254,9 @@ const faults = (r: Read, market: Market, iv: string, raw: Raw | null, nowMs: num
   const [made, clockNow] = [raw && local(market, raw.at), local(market, nowMs)];
   if (us && step && !due && made?.day === clockNow.day && clockNow.min < close + CLOSING) due = nowMs;
   if (due > 0 && Date.parse(r.ask_at ?? (us ? r.next_close as string : "")) > Math.max(nowMs, due) + (us ? 1 : 2) * MIN) out.add("asks again late for its newest bar");
-  // (an hour's last bar goes on till half past four, a day's till midnight)
+  // (an hour's last bar goes on till half past four, a day's till midnight; read before the close it says when to ask as well)
   const look = LOOKS.find((m) => close + m > clockNow.min);
-  if (us && made?.day === clockNow.day && clockNow.min >= close && look !== undefined && !(step && step < 60)) {
+  if (us && made?.day === clockNow.day && look !== undefined && !(step && step < 60)) {
     if (!(Date.parse(r.ask_at ?? (r.next_close as string)) <= nowMs + (close + look - clockNow.min) * MIN)) out.add("asks late for the closing price");
   }
   // (over a weekend not till Monday; a week or a month is over with its last day)
@@ -292,7 +294,10 @@ const lacks = (r: Read, market: Market, iv: string, raw: Raw): string[] => {
   const [open, close] = HOURS[market];
   const name = (x: { day: string; min: number }) => `${x.day} ${open + Math.floor((x.min - open) / STEP[iv]) * STEP[iv]}`;
   const has = r.candles.map((c) => name(local(market, msOf(c.datetime))));
-  const all = [...new Set(rowsOf(raw, market).filter((x) => x.min >= open && x.min < close).map(name))];
+  // (New York's newest of one price and without a volume is a point to the function)
+  const rows = rowsOf(raw, market);
+  const tail = rows[rows.length - 1];
+  const all = [...new Set((market === "us" && tail?.v[4] === 0 && tail.v[1] === tail.v[2] ? rows.slice(0, -1) : rows).filter((x) => x.min >= open && x.min < close).map(name))];
   const first = Math.max(0, all.indexOf(has[0] ?? ""));
   return [...new Set(all.flatMap((n, i) => (i >= first && !has.includes(n) ? [`lacks a bar Yahoo has a row of: ${placeOf(i, all.length)}`] : [])))];
 };
@@ -440,6 +445,7 @@ const one = async (symbol: string, market: Market, order: Which[], into: Counts[
           const { day, min } = local(market, raw.at);
           const key = `${which} ${symbol} ${iv} ${STEP[iv] ? day : ""}`;
           const was = told.get(key);
+          if (r.candles.some((c) => was?.has(c.datetime) && !over.some(([k]) => k === c.datetime))) note(into, group, `${which}! over at the look before, and forming again:`);
           for (const [k, v] of over) {
             const old = was?.get(k);
             if (!old) continue;

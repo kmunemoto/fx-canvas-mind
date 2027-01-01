@@ -739,6 +739,19 @@ describe("#113 the live chart card", () => {
     expect(lines()).toHaveLength(3);
   });
 
+  it("docs §8.179: on a weekend no pair's bar is said to wait for its prices, as a New York share's is after the close, nor gold's", async () => {
+    const shut = { bid: 150.12, ask: 150.123, mid: 150.1215, time: null, open: false };
+    const loadBars = vi.fn(async (pair: string, interval: string) => readFor(pair, interval, { at: new Date().toISOString(), nextClose: new Date(Date.now() - 3_600_000).toISOString() }));
+    render(<LiveChart defaultInterval="1h" loadBars={loadBars} loadTicks={async () => ({ "USD/JPY": shut, "XAU/USD": shut })} />);
+    for (const pair of ["USD/JPY", "XAU/USD"]) {
+      fireEvent.click(screen.getByTestId(`live-pair-${pair}`));
+      await waitFor(() => expect(loadBars).toHaveBeenCalledWith(pair, "1h"));
+      await waitFor(() => expect(screen.getByTestId("live-signals")).toBeTruthy());
+      expect(screen.getByTestId("live-closed").textContent).toContain("市場休止中");
+      expect(screen.queryByTestId("live-next-close")).toBeNull();
+    }
+  });
+
   it("does not ask every few seconds when no bar is forming (the market is shut)", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const loadBars = vi.fn(async (pair: string, interval: string) => readFor(pair, interval, { nextClose: new Date(Date.now() - 3_600_000).toISOString() }));
