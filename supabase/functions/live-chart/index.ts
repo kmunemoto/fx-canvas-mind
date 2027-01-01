@@ -177,7 +177,7 @@ import {
 // v25 (docs §8.179): a New York share's bars to an hour have their timeframe's own times, are over
 // once a price from after them is in the answer's bars (the day's last one: the closing auction's),
 // and the read says when to ask again (newyork.ts)
-const FUNCTION_VERSION = "live-chart-v25-draft-2026-12-31";
+const FUNCTION_VERSION = "live-chart-v25-2027-01-01";
 // v3: Twelve Data fetches this instance may make in a minute for the
 // fallback, so a person flipping through every pair and timeframe cannot
 // spend the analysis's shared eight-a-minute key. #146: five — gold's
