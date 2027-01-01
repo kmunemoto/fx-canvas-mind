@@ -93,6 +93,7 @@ interface Meta { regularMarketPrice?: number; regularMarketTime?: number }
 interface Raw { meta: Meta; rows: { at: number; v: (number | null)[] }[] }
 const answers = new Map<string, Raw>(); // ... and its last answer on a share's timeframe
 const prices = new Map<string, { t: number; price: number; at: number }[]>(); // Yahoo's last prices of a share, as its answers came
+const gave = new Map<string, { sar: boolean; rsi: boolean }>(); // has the function's newest answer a SAR, and an RSI, of any bar (none where the bars are too few)
 const net = globalThis.fetch;
 let world: ((u: URL, now: number) => Response) | null = null;
 const yahoo = async (url: string, headers: HeadersInit = { "User-Agent": "Mozilla/5.0" }): Promise<Response> => {
@@ -141,6 +142,8 @@ const start = async () => {
       const body = JSON.parse(String(init!.body));
       const r = await handler!(new Request("https://x.invalid/live-chart", { method: "POST", headers: { Authorization: "Bearer t" }, body: JSON.stringify(body) }));
       note("asked", `${body.action} ${r.status}`);
+      const read = body.action === "bars" && r.ok ? (await r.clone().json()).read : null;
+      if (read) gave.set(`${body.pair} ${body.interval}`, { sar: (read.sar ?? []).some(Number.isFinite), rsi: (read.rsi ?? []).some(Number.isFinite) });
       return r;
     }
     // (nobody's login and no table: nothing of the app's is read, and nothing is written)
@@ -238,8 +241,9 @@ const look = (c: Track, secs: number) => {
     if (l.min < OPEN || l.min >= CLOSE) note("bars", `${c.iv}: outside the hours, ${nameOf(i, n)}`, secs);
   });
   if (step && new Set(s.candles.map((k) => slotOf(msOf(k.datetime), step))).size < n) note("bars", `${c.iv}: two bars of one time`, secs);
-  if (s.sar === n) note("bars", `${c.iv}: no SAR drawn`, secs);
-  if (s.rsi === n) note("bars", `${c.iv}: no RSI drawn`, secs);
+  const got = gave.get(c.key);
+  if (s.sar === n) note(got?.sar ? "bars" : "seconds", `${c.iv}: no SAR ${got?.sar ? "drawn" : "given"}`, secs);
+  if (s.rsi === n) note(got?.rsi ? "bars" : "seconds", `${c.iv}: no RSI ${got?.rsi ? "drawn" : "given"}`, secs);
   // (the RSI ends at the last bar over; the SAR at the newest, but for one the prices began since the bars were read)
   if (s.rsi !== undefined && s.rsi !== n && s.rsi !== s.unjudged) note("bars", `${c.iv}: the RSI ends ${s.rsi > s.unjudged ? "before" : "after"} the last bar over`, secs);
   if (s.sar !== undefined && s.sar !== n && s.sar > 0) note("seconds", `${c.iv}: no SAR on the newest bar yet`, secs);
