@@ -14,13 +14,16 @@ import { createRoot } from "react-dom/client";
 import { it, vi } from "vitest";
 import type { NumericCandle } from "@/lib/types";
 
+// (`sar`, `rsi`: how many bars before the newest it ends; all of them: nothing of it is drawn)
 interface Shown { candles: NumericCandle[]; unjudged: number; sar?: number; rsi?: number }
 const here = vi.hoisted(() => ({ shown: new Map<string, unknown>(), opening: "", chart: null as unknown }));
 vi.mock("@/components/PriceChart", async () => {
   const { createContext, useContext } = await import("react");
   here.chart ??= createContext("");
+  // PriceChart draws nothing of a list that is not as long as the candles'; of one that is, only its numbers
+  const ends = (v: unknown[] | undefined, n: number) => v && (v.length === n ? n - 1 - v.reduce<number>((last, x, i) => (Number.isFinite(x) ? i : last), -1) : n);
   const PriceChart = (p: { candles: NumericCandle[]; unjudged?: number; sar?: unknown[]; rsi?: unknown[] }) => {
-    here.shown.set(useContext(here.chart as Context<string>), { candles: p.candles, unjudged: p.unjudged ?? 0, sar: p.sar?.length, rsi: p.rsi?.length });
+    here.shown.set(useContext(here.chart as Context<string>), { candles: p.candles, unjudged: p.unjudged ?? 0, sar: ends(p.sar, p.candles.length), rsi: ends(p.rsi, p.candles.length) });
     return null;
   };
   return { default: PriceChart };
@@ -235,9 +238,11 @@ const look = (c: Track, secs: number) => {
     if (l.min < OPEN || l.min >= CLOSE) note("bars", `${c.iv}: outside the hours, ${nameOf(i, n)}`, secs);
   });
   if (step && new Set(s.candles.map((k) => slotOf(msOf(k.datetime), step))).size < n) note("bars", `${c.iv}: two bars of one time`, secs);
-  // (PriceChart draws the SAR, and the RSI, only where their list is as long as the candles')
-  if (s.sar !== undefined && s.sar !== n) note("bars", `${c.iv}: no SAR drawn`, secs);
-  if (s.rsi !== undefined && s.rsi !== n) note("bars", `${c.iv}: no RSI drawn`, secs);
+  if (s.sar === n) note("bars", `${c.iv}: no SAR drawn`, secs);
+  if (s.rsi === n) note("bars", `${c.iv}: no RSI drawn`, secs);
+  // (the RSI ends at the last bar over; the SAR at the newest, but for one the prices began since the bars were read)
+  if (s.rsi !== undefined && s.rsi !== n && s.rsi !== s.unjudged) note("bars", `${c.iv}: the RSI ends ${s.rsi > s.unjudged ? "before" : "after"} the last bar over`, secs);
+  if (s.sar !== undefined && s.sar !== n && s.sar > 0) note("seconds", `${c.iv}: no SAR on the newest bar yet`, secs);
   if (s === c.last) return;
   c.last = s;
   const there = new Set<number>();

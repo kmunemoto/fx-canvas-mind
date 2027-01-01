@@ -17,6 +17,9 @@ on:
       other:
         description: "Another count instead: closing (research/closing-rows.ts); days, the newest day in the daily answers at `times` (research/stock-rows-end.ts); app, the chart's function whole, the released one and this branch's side by side, at `times` (research/live-chart-real.ts); screen, shares' charts on the screen till `times` (research/live-chart-screen.test.tsx); or a day by the draft's own rule (research/tokyo-rule-day.ts), 2026-12-30"
         default: ""
+      against:
+        description: "app and screen: the version to hold this branch's against, by its whole commit id (main's without it)"
+        default: ""
   push:
     branches: [claude/app-confirmation-jvmk03]
     paths: [".github/workflows/stock-bars-late.yml"]
@@ -98,7 +101,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ inputs.against || 'main' }}
           path: released
       - uses: denoland/setup-deno@v2
         with:
@@ -121,7 +124,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ inputs.against || 'main' }}
           path: released
       - uses: actions/setup-node@v4
         with:
