@@ -2977,10 +2977,11 @@ describe("v42 the migration file (supabase/migrations/20261122010000_stockmacd_a
     const names = readdirSync("supabase/migrations").filter((f) => f.endsWith(".sql")).sort();
     // (v43's index of the kept 5-minute files is the one file after it; v48's interval check, gold's '30min', the next;
     // v55's table of the forming bars' states, public.macd_fade_state, the next; the morning check v23's three, read-only
-    // functions of the schema mc, the last)
+    // functions of the schema mc; and three of the watched positions, their fills and the push notices, docs §8.178)
     const at = names.indexOf("20261122010000_stockmacd_any_share.sql");
     expect(names.slice(at + 1)).toEqual(["20261128130000_gmo_kline_index.sql", "20261202090000_gold_macd_30min.sql", "20261217120000_macd_fade_state.sql",
-      "20261224120000_morning_check_v23_pairs.sql", "20261224120100_morning_check_v23_gold.sql", "20261224120200_morning_check_v23_morning.sql"]);
+      "20261219062344_profit_watch.sql", "20261224120000_morning_check_v23_pairs.sql", "20261224120100_morning_check_v23_gold.sql",
+      "20261224120200_morning_check_v23_morning.sql", "20261229110000_fill_ingest.sql", "20261231090000_web_push.sql"]);
     expect(names[at - 1]).toBe("20261113140000_morning_check_v9_fix.sql");
   });
 
@@ -3033,10 +3034,16 @@ describe("v42 the migration file (supabase/migrations/20261122010000_stockmacd_a
     expect(lock).toBeGreaterThan(guard);
     expect(count).toBeGreaterThan(lock);
     expect(mig.indexOf("update public.signal_alert_stocks s set last_bar_at = null, bars = null, noted_at = null")).toBeGreaterThan(mig.indexOf("return false;"));
+    // (two later ones take a lock of their own, by a hash of their own names: the watched positions', the push notices' keys')
+    const own: Record<string, string[]> = {
+      "20261229110000_fill_ingest.sql": ["(hashtext('watched_positions:' || p_user::text))", "(hashtext('watched_positions:' || p_user::text))"],
+      "20261231090000_web_push.sql": ["(hashtext('web_push_vapid_keys'))"],
+    };
     for (const f of readdirSync("supabase/migrations").filter((x) => x.endsWith(".sql") && x !== "20261122010000_stockmacd_any_share.sql")) {
       const text = readFileSync(`supabase/migrations/${f}`, "utf8");
       expect(text, f).not.toContain("391042");
-      expect(text, f).not.toContain("pg_advisory");
+      expect([...text.matchAll(/pg_(?:try_)?advisory\w*(\(.*\));/g)].map((m) => m[1]), f).toEqual(own[f] ?? []);
+      if (!own[f]) expect(text, f).not.toContain("pg_advisory");
     }
   });
 });

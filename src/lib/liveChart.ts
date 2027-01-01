@@ -106,7 +106,8 @@ export interface LiveRead {
   // an older function that does not say)
   formingOpen: number | null;
   // docs §8.176: when the bars are to be asked for again (ms), where that is not
-  // the close: a Tokyo share's prices come late. Null: at it, or an older function
+  // the close: a Tokyo share's prices come late, and a New York one's newest bar may
+  // not be whole yet (§8.179). Null: at it, or an older function
   askAt: number | null;
   at: string;
   // v3: "twelvedata" while GMO cannot be read, with why ("maintenance" |
@@ -301,13 +302,14 @@ export const unjudgedOf = (readLength: number, readForming: boolean, shownLength
   Math.max(0, shownLength - (readLength - (readForming ? 1 : 0)));
 
 // A new read: its candles, and after them the bars the prices made that
-// are newer than its own
-export const withRead = (candles: NumericCandle[], formingOpen: number | null, prev: LiveBars | null): LiveBars => {
+// are newer than its own (docs §8.179: none that begins while its newest one
+// lasts: that is the same bar, named otherwise)
+export const withRead = (candles: NumericCandle[], formingOpen: number | null, prev: LiveBars | null, endOf: (openMs: number) => number): LiveBars => {
   const base = { candles, formingOpen };
   if (!prev || candles.length === 0) return base;
   const newest = parseUtcCandleTime(candles[candles.length - 1].datetime);
   if (!Number.isFinite(newest)) return base;
-  const newer = prev.candles.filter((c) => parseUtcCandleTime(c.datetime) > newest);
+  const newer = prev.candles.filter((c) => parseUtcCandleTime(c.datetime) >= endOf(newest));
   return newer.length === 0 ? base : { candles: [...candles, ...newer], formingOpen: prev.formingOpen };
 };
 

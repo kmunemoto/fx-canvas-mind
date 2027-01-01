@@ -311,7 +311,7 @@ const LiveChart = ({
   const dev25Shown = indicatorsAllowed && !maMode && chartPrefs.overlays.dev25 && isDev25Chart(pair, interval);
   const method = dev25Shown && read?.pair === pair && read.interval === interval ? read.dev25 : null;
   const askAt = method?.ask_at ? Date.parse(method.ask_at) : null;
-  // (docs §8.176: a Tokyo share's prices come late: the function says when they are in)
+  // (docs §8.176, §8.179: a share's prices are not all in when its bar closes: the function says when to ask)
   const barsAt = read?.askAt ?? (read?.nextClose ? Date.parse(read.nextClose) : null);
   const barsDue = barsAt === null ? null : barsAt + AFTER_CLOSE_MS;
   useEffect(() => {
@@ -328,7 +328,7 @@ const LiveChart = ({
       // minutes on, as the function asks for them itself)
       ...(askAt !== null ? [askAt > Date.now() ? waitFor(askAt) : ASK_AGAIN_MS] : []),
     );
-    // (a Tokyo share's wait is an hour at night: a machine that sleeps holds a timer back
+    // (a share's wait is up to an hour at night: a machine that sleeps holds a timer back
     // while its clock goes on, so that is looked at every ten seconds)
     const [till, most] = [Date.now() + wait, read?.askAt != null ? 10_000 : Infinity];
     let [left, id] = [wait, 0];
@@ -633,7 +633,7 @@ const LiveChart = ({
     if (!read) return;
     setLive((prev) => {
       const mine = prev && prev.key === chartKey ? prev : null;
-      const got = withRead(read.candles, formingOpen, mine?.bars ?? null);
+      const got = withRead(read.candles, formingOpen, mine?.bars ?? null, endOf);
       const own = got.candles === read.candles;
       const was = mine?.bars ?? null;
       const at = Date.parse(method?.priced_at ?? "");
@@ -717,7 +717,15 @@ const LiveChart = ({
     if (refused === null) return all;
     return { candles: all.candles.filter((c) => c.datetime.slice(0, 10) !== refused), formingOpen: all.formingOpen === Date.parse(refused) ? null : all.formingOpen };
   }, [read, live, chartKey, formingOpen, refused]);
-  const candles = shown?.candles ?? [];
+  const candles = useMemo(() => shown?.candles ?? [], [shown]);
+  // (docs §8.179: a bar's RSI and SAR are the read's of that bar's time. One the prices began since
+  // has neither yet: a place for it in the lists, without which the chart would draw none of them
+  // till the next read)
+  const drawn = useMemo(() => {
+    const at = new Map((read?.candles ?? []).map((c, i) => [parseUtcCandleTime(c.datetime), i] as const));
+    const full = <T,>(v?: Array<T | null>) => (v?.length ? candles.map((c) => v[at.get(parseUtcCandleTime(c.datetime)) ?? -1] ?? null) : v);
+    return { rsi: full(read?.rsi), sar: full(read?.sar), sarBelow: full(read?.sarBelow) };
+  }, [read, candles]);
   const d = priceDecimals(pair);
   const intervals = t.control.intervals as Record<string, string>;
   // #124: what Zone Shift is computed over besides the chart's candles
@@ -759,11 +767,18 @@ const LiveChart = ({
   const unjudged = tokyoBars && read && shown ? shown.candles[read.candles.length - (formingOpen !== null ? 1 : 0)] : undefined;
   const formingMs = unjudged ? parseUtcCandleTime(unjudged.datetime) : shown?.formingOpen ?? null;
   const closeMs = formingMs !== null ? endOf(formingMs) : read?.nextClose ? Date.parse(read.nextClose) : null;
-  const idle = tokyoBars && formingMs === null && closeMs !== null &&
-    (tokyoLast(closeMs) < closeMs || tokyoLast(closeMs - step) > closeMs - step || (tickMs !== null && tickMs >= tokyoLast(closeMs)));
-  const nextCloseMs = closeMs === null || idle ? null : tokyo ? tokyoOver(closeMs) : closeMs;
-  // (the bars asked for since then, and it is not over: its last price is not in yet)
-  const held = read !== null && unjudged !== undefined && nextCloseMs !== null && nextCloseMs <= Math.min(now, Date.parse(read.at));
+  // (§8.179: nor on a New York share's while the market is shut, or Yahoo gives no price to tell it by)
+  const idle = isStock(pair) && step < 86_400_000 && formingMs === null && closeMs !== null && (tokyo
+    ? tokyoLast(closeMs) < closeMs || tokyoLast(closeMs - step) > closeMs - step || (tickMs !== null && tickMs >= tokyoLast(closeMs))
+    : !tick?.open);
+  // (and past that time, while it trades by the last price asked for, it is the bar of now's: the one over waits for its
+  // last price, or none has begun. Not on a day nothing has been traded on, a holiday)
+  const past = isStock(pair) && step < 86_400_000 && moves && tickAt !== null && closeMs !== null && tickAt >= closeMs ? Math.floor((tickAt - closeMs) / step) + 1 : 0;
+  const nextCloseMs = closeMs === null || idle ? null : tokyo ? tokyoOver(closeMs) : closeMs + past * step;
+  // (the bars asked for since then, and it is not over: its last price is not in yet. §8.179: so it is with a New York
+  // share's after the close, till the closing price is in, and while Yahoo gives no price)
+  const waits = tokyo ? unjudged !== undefined : isStock(pair) && step < 86_400_000 && !tick?.open;
+  const held = read !== null && waits && nextCloseMs !== null && nextCloseMs <= Math.min(now, Date.parse(read.at));
   const remain = nextCloseMs !== null ? Math.max(0, Math.round((nextCloseMs - now) / 1000)) : null;
   const hms = (sec: number) => `${Math.floor(sec / 3600)}:${String(Math.floor((sec % 3600) / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
   // #181: a week's and a month's bars close days away: the days said apart
@@ -1189,9 +1204,9 @@ const LiveChart = ({
         // the GA view is the clean chart the reference draws: candles
         // and the rule's labels, no RSI strip or SAR dots (#201: and the
         // moving averages' own chart, none of the signals' drawing)
-        rsi={view === "gainz" || maMode ? undefined : read?.rsi}
-        sar={maMode ? undefined : read?.sar}
-        sarBelow={maMode ? undefined : read?.sarBelow}
+        rsi={view === "gainz" || maMode ? undefined : drawn.rsi}
+        sar={maMode ? undefined : drawn.sar}
+        sarBelow={maMode ? undefined : drawn.sarBelow}
         // #115: the scalping indicator's drawing — each signal's
         // position box with an × where it settled, and the SAR as a band
         // (in the GA view, the band only: the rule does not read it)
